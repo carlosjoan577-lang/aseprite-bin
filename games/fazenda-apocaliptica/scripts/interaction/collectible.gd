@@ -10,11 +10,13 @@ signal collected(item: ItemDef, amount: int)
 @export var pickup_size: Vector3 = Vector3(0.5, 0.35, 0.5)
 
 var _collected: bool = false
+var _body: StaticBody3D
 
 
 func _ready() -> void:
 	super._ready()
 	var body := StaticBody3D.new()
+	_body = body
 	body.collision_layer = LAYER_INTERACTABLE
 	body.collision_mask = 0
 	var cs := CollisionShape3D.new()
@@ -55,11 +57,25 @@ func _perform(actor: Node3D) -> InteractResult:
 		amount -= accepted
 		return InteractResult.ok(tr("Coletado: %s (o resto não coube)") % taken)
 	var msg: String = tr("Coletado: %s") % _label()
-	_collected = true
+	set_collected(true)
 	collected.emit(item, amount)
-	remove_from_group(&"interactable")
-	queue_free()
 	return InteractResult.ok(msg)
+
+
+func is_collected() -> bool:
+	return _collected
+
+
+## Collected pickups stay in the tree, hidden and inert, so a loaded save can bring them back.
+func set_collected(value: bool) -> void:
+	_collected = value
+	visible = not value
+	if _body != null:
+		_body.collision_layer = 0 if value else LAYER_INTERACTABLE
+	if value:
+		remove_from_group(&"interactable")
+	else:
+		add_to_group(&"interactable")
 
 
 func _label() -> String:

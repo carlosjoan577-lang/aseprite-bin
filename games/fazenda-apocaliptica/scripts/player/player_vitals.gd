@@ -110,6 +110,17 @@ func consume(item: ItemDef) -> bool:
 	return true
 
 
+## Loads saved values (already validated by the caller): clears death/exhaustion flags first.
+func load_state(new_health: float, new_stamina: float, new_food: float) -> void:
+	_reset()
+	health = clampf(new_health, 0.01, config.max_health)
+	stamina = clampf(new_stamina, 0.0, config.max_stamina)
+	food = clampf(new_food, 0.0, config.max_food)
+	_update_exhaustion()
+	_update_food_state()
+	changed.emit()
+
+
 ## Brings the player back after death with a fraction of the maximums.
 func revive(health_ratio: float, food_ratio: float) -> void:
 	_reset()

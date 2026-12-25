@@ -74,9 +74,7 @@ func _start() -> void:
 	var day: int = _cycle.day() if _cycle != null else 1
 	var count: int = count_for_day(day)
 	var spawns: Array[Node] = _world.find_children("NightSpawn*", "Marker3D", false, false)
-	var points: Array[Vector3] = []
-	for p in _world.find_children("Patrol*", "Marker3D", false, false):
-		points.append((p as Marker3D).global_position)
+	var points: Array[Vector3] = _patrol_points()
 	if spawns.is_empty() or creature_scene == null:
 		return
 	for i in count:
@@ -92,6 +90,32 @@ func _start() -> void:
 		creatures.append(c)
 	night_started.emit(count)
 	message.emit(tr("Anoiteceu. Algo se move lá fora."))
+
+
+func _patrol_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	for p in _world.find_children("Patrol*", "Marker3D", false, false):
+		points.append((p as Marker3D).global_position)
+	return points
+
+
+## Persistence: replaces every creature with the saved ones (already validated by GameState).
+func restore(active: bool, entries: Array) -> void:
+	for n in get_tree().get_nodes_in_group(&"creature"):
+		n.remove_from_group(&"creature")
+		n.remove_from_group(&"noise_listeners")
+		n.queue_free()
+	creatures.clear()
+	night_active = active
+	var points: Array[Vector3] = _patrol_points()
+	for e: Dictionary in entries:
+		var c := creature_scene.instantiate() as Errante
+		_world.add_child(c)
+		var pos: Array = e["pos"]
+		c.activate(Vector3(pos[0], pos[1], pos[2]), points)
+		c.health = float(e["health"])
+		c.rotation.y = float(e["yaw"])
+		creatures.append(c)
 
 
 func _end() -> void:

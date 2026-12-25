@@ -1,15 +1,16 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc toggles pause (tree paused) and shows the minimal settings panel.
+## Esc toggles pause (tree paused): settings, save, load and back to the title.
 ## Runs with PROCESS_MODE_ALWAYS so it keeps receiving input while the tree is paused.
 
+signal save_requested
+signal load_requested
+signal title_requested
+
 var _panel: PanelContainer
-var _syncing: bool = false
-var _sens_slider: HSlider
-var _fov_slider: HSlider
-var _invert_box: CheckBox
-var _sens_label: Label
-var _fov_label: Label
+var _settings: SettingsPanel
+var _status: Label
+var _load_button: Button
 
 
 func _ready() -> void:
@@ -32,7 +33,13 @@ func set_open(open: bool) -> void:
 	get_tree().paused = open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 	if open:
-		_sync_from_settings()
+		_settings.sync()
+		_status.text = ""
+		_load_button.disabled = not SaveFile.exists("slot1")
+
+
+func show_status(text: String) -> void:
+	_status.text = text
 
 
 func _build_ui() -> void:
@@ -59,54 +66,23 @@ func _build_ui() -> void:
 	title.text = tr("Pausado")
 	title.add_theme_font_size_override("font_size", 24)
 	box.add_child(title)
+	_settings = SettingsPanel.new()
+	box.add_child(_settings)
 
-	_sens_label = Label.new()
-	box.add_child(_sens_label)
-	_sens_slider = _make_slider(box, &"sensitivity_scale", 0.05)
-	_fov_label = Label.new()
-	box.add_child(_fov_label)
-	_fov_slider = _make_slider(box, &"fov", 1.0)
-
-	_invert_box = CheckBox.new()
-	_invert_box.text = tr("Inverter eixo Y")
-	_invert_box.toggled.connect(func(on: bool) -> void:
-		if not _syncing:
-			Settings.set_value(&"invert_y", on))
-	box.add_child(_invert_box)
-
-	var resume := Button.new()
-	resume.text = tr("Continuar")
-	resume.pressed.connect(func() -> void: set_open(false))
-	box.add_child(resume)
-	var quit := Button.new()
-	quit.text = tr("Sair do jogo")
-	quit.pressed.connect(func() -> void: get_tree().quit())
-	box.add_child(quit)
+	var resume := _button(box, tr("Continuar"), func() -> void: set_open(false))
+	resume.grab_focus()
+	_button(box, tr("Salvar (F5)"), func() -> void: save_requested.emit())
+	_load_button = _button(box, tr("Carregar (F9)"), func() -> void: load_requested.emit())
+	_status = Label.new()
+	_status.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+	box.add_child(_status)
+	_button(box, tr("Voltar ao título"), func() -> void: title_requested.emit())
+	_button(box, tr("Sair do jogo"), func() -> void: get_tree().quit())
 
 
-func _make_slider(parent: Control, key: StringName, step: float) -> HSlider:
-	var def: Array = Settings.DEFS[key]
-	var s := HSlider.new()
-	s.min_value = float(def[1])
-	s.max_value = float(def[2])
-	s.step = step
-	s.value_changed.connect(func(v: float) -> void:
-		if not _syncing:
-			Settings.set_value(key, v)
-			_update_labels())
-	parent.add_child(s)
-	return s
-
-
-func _sync_from_settings() -> void:
-	_syncing = true
-	_sens_slider.value = Settings.sensitivity_scale
-	_fov_slider.value = Settings.fov
-	_invert_box.button_pressed = Settings.invert_y
-	_syncing = false
-	_update_labels()
-
-
-func _update_labels() -> void:
-	_sens_label.text = tr("Sensibilidade do mouse: %.2fx") % Settings.sensitivity_scale
-	_fov_label.text = tr("Campo de visão: %d°") % int(Settings.fov)
+func _button(parent: Control, text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(on_press)
+	parent.add_child(b)
+	return b

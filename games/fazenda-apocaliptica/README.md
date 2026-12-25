@@ -1,7 +1,7 @@
 # Fazenda Apocalíptica
 
 Sobrevivência, horror sobrenatural, agricultura, construção e exploração em primeira pessoa (Godot 4.4.1, GDScript).
-Estado atual: **V001.5 — Horror (ciclo dia/noite, criatura, defesa)** (veja `docs/STATUS.md`). Visão completa em `docs/design/`.
+Estado atual: **V001.6 — Persistência (fecha a V001, demo interna)** (veja `docs/STATUS.md`). Visão completa em `docs/design/`.
 
 ## Executar
 
@@ -13,7 +13,7 @@ godot --headless --path games/fazenda-apocaliptica --import      # importar asse
 godot --headless --path games/fazenda-apocaliptica -s res://tests/run_tests.gd   # testes (exit 0 = ok)
 ```
 
-Controles: WASD mover, mouse olhar, Shift correr (só para frente), Espaço pular, E interagir, Tab inventário, B construir (F/Q ou roda trocam a ferramenta, R gira, botão esquerdo confirma, direito cancela), botão esquerdo ataca com a clava fora do modo construção, Esc pausa/configurações, F3 debug.
+Controles: WASD mover, mouse olhar, Shift correr (só para frente), Espaço pular, E interagir, Tab inventário, B construir (F/Q ou roda trocam a ferramenta, R gira, botão esquerdo confirma, direito cancela), botão esquerdo ataca com a clava fora do modo construção, F5 salva, F9 carrega, Esc pausa/configurações, F3 debug.
 Gamepad: analógico esquerdo move, direito olha, A pula, L3 corre, Start pausa.
 
 ## Estrutura

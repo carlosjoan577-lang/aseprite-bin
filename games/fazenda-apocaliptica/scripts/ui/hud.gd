@@ -21,6 +21,8 @@ var _bars: Dictionary = {}
 
 func _ready() -> void:
 	layer = 10
+	if get_parent() != null and get_parent().has_signal(&"notice"):
+		get_parent().connect(&"notice", _toast)
 	var cross := ColorRect.new()
 	cross.color = Color(1, 1, 1, 0.75)
 	cross.set_anchors_preset(Control.PRESET_CENTER)

@@ -1,8 +1,29 @@
 # STATUS — Fazenda Apocalíptica
 
-**Marco atual:** V001.5 — Horror (versão 0.1.5). **Estado:** implementada; validada nos testes automatizados (headless) e em dois vídeos gravados por um robô que joga com input real (render por software); validação manual com GPU/mouse/gamepad reais pendente.
+**Marco atual:** V001.6 — Persistência (versão 0.1.6), que fecha a V001 (demo interna). **Estado:** implementada; validada nos testes automatizados (headless) e em vídeo gravado pelo robô; validação manual com GPU/mouse/gamepad reais pendente.
 V001.1 a V001.4 permanecem validadas (todos os seus testes seguem passando).
-**Próximo passo exato:** aguardar aprovação do relatório da V001.5 e iniciar V001.6 (save/load, menu inicial, configurações, primeira fase de polimento), conforme `ROADMAP.md`. `BuildManager.serialize/restore` já está pronto; falta serializar mundo, inventário, vitais, relógio e criaturas.
+**Próximo passo exato:** aguardar aprovação do relatório da V001.6 e iniciar a V002 (qualidade do ciclo, conforme `ROADMAP.md`): polir o ciclo jogável da V001, balanceamento, feedback, e validação manual em máquina com GPU e entrada real (pendente desde a V001.1).
+
+## Concluído na V001.6 (e como foi verificado)
+| Item | Verificação |
+|---|---|
+| Arquivo de save: ida e volta de tipos e acentos, sem temporário sobrando, nomes de slot (8 inválidos, 4 válidos), 8 formas de corrupção recusadas (lixo, vazio, truncado, não-objeto, magic, versão futura, payload adulterado, checksum adulterado), fallback para `.bak`, `latest_slot` | `test_save_file.gd` (5 testes) |
+| Estado completo pelo disco: o estado depois do load é idêntico (JSON canônico) ao de antes do save, com itens, vitais, canteiro plantado, porta aberta, gerador ligado, lâmpada acesa, noite e criatura | `full_roundtrip_through_the_disk` |
+| Coletável pego volta ao carregar um save anterior | `collected_pickup_comes_back...` |
+| 28 saves inválidos (item inexistente ou com `../`, pilha gigante, fração, saúde negativa/enorme, NaN, posição distante, tempo negativo/infinito, ids desconhecidos, parte inexistente, cabo para o nada, criatura imortal, 20 criaturas, seção ausente ou de tipo errado) são recusados e o mundo fica idêntico | `bad_saves_are_rejected...` |
+| API do jogo: slot inválido, nada para carregar, save corrompido usa o backup, sem backup dá erro e não muda nada, não salva morto | `main_save_load_api_errors` |
+| Autosave no amanhecer, válido | `autosave_at_dawn` |
+| Fluxo do título: Continuar desabilitado sem saves, Novo jogo, voltar ao título, Continuar mostra o save e carrega a posição | `title_flow_continue_and_back` |
+| Estabilidade: 25 loads seguidos (estado idêntico, nós estáveis) e 5 dias simulados (uma noite por noite, no máximo 3 criaturas, nenhuma sobra ao meio-dia, nós estáveis) | 2 testes |
+| Vídeo: título, configurações, novo jogo, coleta, F5, mudanças, F9 restaura (hora, vida, itens), pausa com Salvar/Carregar, voltar ao título, Continuar | quadros inspecionados |
+
+Resultado total (duas execuções seguidas): `RESULT tests=132 checks=923 failed=0`, exit code 0.
+
+## Problemas conhecidos / não verificado (V001.6)
+1. Um slot manual e um automático; sem tela de escolha de slot. Sem migração de versão de save (só a versão 1 existe; versão futura é recusada).
+2. A IA da criatura não salva o estado fino (volta patrulhando). Portas trancadas e estruturas destruídas não existem ainda, então não há o que salvar delas.
+3. Salvar é instantâneo em 1 arquivo; não medi o tempo com mundo grande (o mundo atual é pequeno).
+4. Sem GPU e sem entrada real: validação manual segue pendente.
 
 ## Concluído na V001.5 (e como foi verificado)
 | Item | Verificação |

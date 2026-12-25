@@ -1,7 +1,14 @@
+class_name Main
 extends Node3D
 ## Bootstrap: loads the world, spawns the player, owns mouse capture and the HUD/pause wiring.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+
+signal notice(text: String)
+signal title_requested
+
+const MANUAL_SLOT := "slot1"
+const AUTO_SLOT := "auto"
 
 @export var world_scene: PackedScene
 
@@ -24,6 +31,12 @@ func _ready() -> void:
 	pause_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	inventory_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	player.vitals.died.connect(_on_player_died)
+	pause_menu.save_requested.connect(func() -> void: _report(save_game(MANUAL_SLOT), tr("Jogo salvo")))
+	pause_menu.load_requested.connect(func() -> void: _report(load_game(MANUAL_SLOT), tr("Jogo carregado")))
+	pause_menu.title_requested.connect(func() -> void: title_requested.emit())
+	var cycle := world.get_node_or_null("DayCycle") as DayCycle
+	if cycle != null:  # the greybox test area has no day cycle (and no saves)
+		cycle.day_started.connect(_on_new_day)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -47,3 +60,47 @@ func _on_menu_visibility_changed() -> void:
 func _on_player_died() -> void:
 	respawn_player()
 	player.vitals.revive(0.5, 0.5)
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"quick_save") and not get_tree().paused:
+		_report(save_game(MANUAL_SLOT), tr("Jogo salvo"))
+	elif event.is_action_pressed(&"quick_load"):
+		_report(load_game(MANUAL_SLOT), tr("Jogo carregado"))
+
+
+## Writes the current state to `slot`. Returns "" or the reason.
+func save_game(slot: String) -> String:
+	if not GameState.supported(self):
+		return tr("Este mundo não tem save")
+	if player.vitals.dead:
+		return tr("Não dá para salvar agora")
+	return SaveFile.write(slot, GameState.capture(self), GameState.meta_of(self))
+
+
+## Loads `slot`. Returns "" or the reason; on failure the running game is untouched.
+func load_game(slot: String) -> String:
+	if not GameState.supported(self):
+		return tr("Este mundo não tem save")
+	var r: Dictionary = SaveFile.read(slot)
+	if not r["ok"]:
+		return String(r["error"])
+	var err: String = GameState.apply(self, r["state"])
+	if err == "" and bool(r.get("used_backup", false)):
+		notice.emit(tr("Save principal corrompido: carregado o backup"))
+	return err
+
+
+func notify(text: String) -> void:
+	notice.emit(text)
+
+
+func _report(err: String, ok_text: String) -> void:
+	var text: String = ok_text if err == "" else err
+	notice.emit(text)
+	pause_menu.show_status(text)
+
+
+func _on_new_day(_day: int) -> void:
+	if GameState.supported(self) and not player.vitals.dead and SaveFile.write(AUTO_SLOT, GameState.capture(self), GameState.meta_of(self)) == "":
+		notice.emit(tr("Salvo automaticamente"))

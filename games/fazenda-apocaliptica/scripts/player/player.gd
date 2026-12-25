@@ -48,6 +48,13 @@ func look(delta_rad: Vector2) -> void:
 	head.rotation.x = _pitch
 
 
+func set_pitch(value: float) -> void:
+	if is_finite(value):
+		var limit: float = deg_to_rad(config.pitch_limit_deg)
+		_pitch = clampf(value, -limit, limit)
+		head.rotation.x = _pitch
+
+
 func pitch() -> float:
 	return _pitch
 

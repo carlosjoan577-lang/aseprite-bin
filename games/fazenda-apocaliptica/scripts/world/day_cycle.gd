@@ -58,6 +58,15 @@ func advance(sim_delta: float) -> void:
 	_after_change(before_phase, before_day)
 
 
+## Restores saved elapsed time without emitting phase signals (the director restores its own state).
+func restore_elapsed(value: float) -> void:
+	if not is_finite(value) or value < 0.0:
+		return
+	elapsed = value
+	phase = DayClock.phase_for(hour())
+	_apply_visuals()
+
+
 ## Jumps to an hour of the current or next day (never backwards in total time).
 func set_hour(target: float) -> void:
 	var h: float = hour()

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.6 — V001.6 Persistência (2026-12-25)
+### Adicionado
+- Save/load completo (`SaveFile`, `GameState`): jogador, inventário, vitais, relógio, canteiros, coletáveis, portas, construções e rede, evento noturno e criaturas. Checksum SHA-256, escrita atômica, backup automático e fallback.
+- F5 salva, F9 carrega (slot `slot1`); autosave (`auto`) no amanhecer; mensagens no HUD.
+- Tela de título (Continuar com dia/hora do save, Novo jogo, Configurações, Sair) e pausa com Salvar, Carregar e Voltar ao título; `SettingsPanel` compartilhado.
+- Testes: 132 testes / 923 verificações (13 novos): formato e corrupção do arquivo, roundtrip completo pelo disco, 28 saves inválidos recusados sem efeito, fluxo do título, 25 loads seguidos sem vazar nós, 5 dias simulados.
+- Vídeo de persistência pelo robô (`playthrough.gd -- persist`).
+### Alterado
+- Coletáveis coletados ficam ocultos na árvore (antes eram liberados). Cena principal passou a ser `start.tscn`.
+
 ## 0.1.4 — V001.4 Construção e energia (2026-12-25)
 ### Adicionado
 - Modo construção (B): ferramentas Peças / Cabo / Remover, prévia verde ou vermelha com o motivo, grade de 0,5 m, rotação, empilhar sobre peças, área elegível da fazenda (`BuildZone`).

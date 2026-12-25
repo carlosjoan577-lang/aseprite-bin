@@ -117,3 +117,15 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 
 ## D-029 — Evento noturno
 - `NightDirector` envia criaturas ao anoitecer (1 na 1ª e 2ª noite, +1 a cada duas noites, máximo 3), avisa no entardecer, e ao amanhecer elas recuam e somem. Se o jogador "apaga", elas se afastam (a consequência provisória da V001.3 continua: acordar na entrada). Spawns e rotas são Marker3D do mundo.
+
+## D-030 — Formato de save: envelope + checksum + escrita atômica
+- `user://saves/<slot>.sav`: JSON `{magic, version, game, saved_at, day, hour, checksum, payload}`; `payload` é o estado como *string* JSON, e o SHA-256 cobre exatamente os bytes gravados (reserializar mudaria `3` para `3.0` e quebraria o checksum). Escrita: arquivo temporário, save anterior vira `.bak`, renomeia. Leitura cai no `.bak` se o principal estiver corrompido e avisa. Slots só aceitam `[a-z0-9_]{1,24}` (sem caminho). Limite de 8 MiB. Sem criptografia: save não é segredo.
+- Slots: `slot1` manual (F5/F9 e menu de pausa), `auto` no amanhecer de cada dia. "Continuar" abre o mais recente legível.
+
+## D-031 — Estado do jogo por ids estáveis, validado antes de aplicar
+- `GameState.capture/validate/apply`: jogador (posição, olhar, vitais, inventário por id de item), relógio, canteiros, coletáveis, portas, construções e evento noturno. Tudo é resolvido por id (`object_id`, id de item/peça), nunca por caminho informado pelo arquivo. `apply` valida TUDO primeiro (tipos, finitude, faixas, tamanhos, ids existentes, topologia da rede, limite de 8 criaturas); só depois muda o mundo. Teste: 28 variações corrompidas deixam o mundo byte a byte igual.
+- Coletáveis pegos agora ficam na árvore, ocultos e inertes (`set_collected`), em vez de `queue_free`, para um save anterior poder trazê-los de volta. Criaturas são salvas por posição, giro e vida e voltam patrulhando (a percepção as reposiciona em um quadro); estado fino da IA não é salvo.
+- Mundos sem `DayCycle/NightDirector/BuildManager` (a área de testes) respondem "Este mundo não tem save".
+
+## D-032 — Entrada do jogo e menus
+- Cena principal agora é `start.tscn`: título (Continuar, Novo jogo, Configurações, Sair) e, ao iniciar, `main.tscn` entra como filho; "Voltar ao título" libera o jogo. Testes e tours instanciam `main.tscn` direto. `SettingsPanel` é compartilhado entre título e pausa. "Novo jogo" não apaga saves.

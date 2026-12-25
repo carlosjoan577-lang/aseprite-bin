@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
-	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"attack", &"pause", &"toggle_debug",
+	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"attack", &"quick_save", &"quick_load", &"pause", &"toggle_debug",
 	&"look_left", &"look_right", &"look_up", &"look_down",
 ]
 
@@ -20,6 +20,8 @@ static func register_defaults() -> void:
 	_key(&"interact", KEY_E)
 	_key(&"inventory", KEY_TAB)
 	_key(&"build_mode", KEY_B)
+	_key(&"quick_save", KEY_F5)
+	_key(&"quick_load", KEY_F9)
 	_key(&"build_next", KEY_F)
 	_key(&"build_prev", KEY_Q)
 	_key(&"build_rotate", KEY_R)

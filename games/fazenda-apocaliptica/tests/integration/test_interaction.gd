@@ -178,7 +178,7 @@ func test_collect_item_updates_pocket_and_removes_node() -> void:
 	check(res != null and res.success, "collect succeeded")
 	check(_player.carried_count(&"wood_log") == 1, "pocket has 1 log")
 	await physics_frames(3)
-	check(not is_instance_valid(log_node), "log removed from the world")
+	check(log_node.is_collected() and not log_node.visible and not log_node.is_in_group(&"interactable"), "log is gone from the world (hidden and inert, kept for saves)")
 	check(_inter.focus == null, "focus cleared")
 	await _teardown()
 

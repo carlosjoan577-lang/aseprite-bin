@@ -9,9 +9,15 @@ var _player: Player
 var _world: Node3D
 var _cycle: DayCycle
 var _mgr: BuildManager
+var _start_scene: Node
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("persist"):
+		_start_scene = (load("res://scenes/bootstrap/start.tscn") as PackedScene).instantiate()
+		get_tree().root.add_child.call_deferred(_start_scene)
+		_persist.call_deferred()
+		return
 	_main = (load("res://scenes/bootstrap/main.tscn") as PackedScene).instantiate() as Node3D
 	get_tree().root.add_child.call_deferred(_main)
 	_run.call_deferred()
@@ -251,3 +257,55 @@ func _night() -> void:
 	await _frames(60)
 	await _time_lapse(5.6, 6.0)
 	await _frames(90)
+
+
+func _click(button: Button) -> void:
+	button.pressed.emit()
+
+
+func _persist() -> void:
+	SaveFile.delete("slot1")
+	SaveFile.delete("auto")
+	await _frames(60)
+	var title: TitleMenu = _start_scene.title
+	await _frames(40)
+	title._show_settings(true)  # show the settings page for a moment
+	await _frames(60)
+	title._show_settings(false)
+	await _frames(20)
+	_click(title._main_box.get_child(1) as Button)  # New game
+	await _frames(40)
+	var game: Main = _start_scene.game
+	_main = game
+	_player = game.player
+	_world = game.world
+	_cycle = _world.get_node("DayCycle") as DayCycle
+	_mgr = _world.get_node("BuildManager") as BuildManager
+	await _frames(30)
+	await _collect_nearest(2)
+	_give("plank", 6)
+	var saved_pos: Vector3 = _player.global_position
+	_press(&"quick_save")  # F5
+	await _frames(30)
+	# change the world after saving: wander off, collect more, hurt the player, let time pass
+	await _collect_nearest(2)
+	await _walk_to(saved_pos + Vector3(8.0, 0.0, -6.0), 1.0, true)
+	_player.vitals.take_damage(35.0)
+	_player.inventory.remove(&"plank", 6)
+	await _time_lapse(18.5, 8.0)
+	await _frames(60)
+	_press(&"quick_load")  # F9: back to the saved moment
+	await _frames(90)
+	# pause menu with save/load buttons
+	_press(&"pause")
+	await _frames(70)
+	_press(&"pause")
+	await _frames(20)
+	# back to the title and continue from the save
+	_press(&"pause")
+	await _frames(10)
+	game.pause_menu.title_requested.emit()  # the "Voltar ao título" button
+	await _frames(60)
+	_click(title._continue_button)
+	await _frames(90)
+	get_tree().quit()

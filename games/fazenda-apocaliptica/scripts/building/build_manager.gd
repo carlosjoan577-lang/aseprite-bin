@@ -141,9 +141,8 @@ func serialize() -> Dictionary:
 	return {"v": SAVE_VERSION, "next_id": _next_id, "structures": list, "cables": cables}
 
 
-## Rebuilds the world's structures from serialize() data. Validates everything first; on any problem
-## returns false and leaves the current structures untouched.
-func restore(data: Dictionary) -> bool:
+## True if `data` is a well-formed serialize() result that restore() would accept. Changes nothing.
+func validate(data: Dictionary) -> bool:
 	if int(data.get("v", -1)) != SAVE_VERSION or not data.get("structures") is Array or not data.get("cables") is Array:
 		return false
 	var ids: Dictionary = {}
@@ -172,6 +171,14 @@ func restore(data: Dictionary) -> bool:
 	for c: Variant in data["cables"]:
 		if not c is Array or (c as Array).size() != 2 or not probe.connect_nodes(StringName(String(c[0])), StringName(String(c[1]))):
 			return false
+	return true
+
+
+## Rebuilds the world's structures from serialize() data. Validates everything first; on any problem
+## returns false and leaves the current structures untouched.
+func restore(data: Dictionary) -> bool:
+	if not validate(data):
+		return false
 	clear_all()
 	for e: Dictionary in data["structures"]:
 		var part: BuildPartDef = catalog.find(StringName(String(e["part"])))

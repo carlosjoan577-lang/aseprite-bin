@@ -120,8 +120,8 @@ func to_dict() -> Dictionary:
 	return {"v": STATE_VERSION, "id": String(object_id), "state": int(state), "growth": growth, "moisture": moisture}
 
 
-## Restores a saved state. Returns false (and changes nothing) for malformed or out-of-range data.
-func from_dict(d: Dictionary) -> bool:
+## True if `d` is a well-formed saved state (nothing is modified).
+func can_load(d: Dictionary) -> bool:
 	if int(d.get("v", -1)) != STATE_VERSION or not d.has("state") or not d.has("growth") or not d.has("moisture"):
 		return false
 	var s: Variant = d["state"]
@@ -129,11 +129,16 @@ func from_dict(d: Dictionary) -> bool:
 	var m: Variant = d["moisture"]
 	if typeof(s) not in [TYPE_INT, TYPE_FLOAT] or typeof(g) not in [TYPE_INT, TYPE_FLOAT] or typeof(m) not in [TYPE_INT, TYPE_FLOAT]:
 		return false
-	if int(s) < 0 or int(s) > State.PLANTED or not is_finite(float(g)) or not is_finite(float(m)) or float(g) < 0.0:
+	return int(s) >= 0 and int(s) <= State.PLANTED and is_finite(float(g)) and is_finite(float(m)) and float(g) >= 0.0
+
+
+## Restores a saved state. Returns false (and changes nothing) for malformed or out-of-range data.
+func from_dict(d: Dictionary) -> bool:
+	if not can_load(d):
 		return false
-	state = int(s) as State
-	growth = minf(float(g), crop.total_growth_time()) if crop != null else 0.0
-	moisture = clampf(float(m), 0.0, 1.0)
+	state = int(d["state"]) as State
+	growth = minf(float(d["growth"]), crop.total_growth_time()) if crop != null else 0.0
+	moisture = clampf(float(d["moisture"]), 0.0, 1.0)
 	_refresh()
 	return true
 

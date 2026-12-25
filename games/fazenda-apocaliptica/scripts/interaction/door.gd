@@ -65,6 +65,14 @@ func _perform(_actor: Node3D) -> InteractResult:
 	return InteractResult.ok()
 
 
+## Persistence: snaps the leaf open/closed with no animation.
+func set_open_instant(open: bool) -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_leaf.rotation.y = _open_angle() if open else 0.0
+	state = State.OPEN if open else State.CLOSED
+
+
 func _dir() -> float:
 	return -1.0 if mirror else 1.0
 
