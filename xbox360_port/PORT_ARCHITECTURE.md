@@ -315,3 +315,22 @@ Repositórios públicos: `xenosworks/vulkan4xenon` (077b5e2) e `xenosworks/xsdk`
 - `engine/shaders/sprite.{vert,frag}` + `engine/Makefile.xenon` (`make shaders` roda o `build_shaders.py`; precisa de xost + glslang).
 - Verificado: sintaxe contra os headers reais do xsdk e do vulkan4xenon. **Não** compilado com a toolchain `powerpc-xsdk-elf`, não linkado, não executado em console.
 - Limite de áudio: cada stream é carregado inteiro na memória ao tocar (maior FtC: 7,7 MB).
+
+
+## 13. `Henry.swf` (launcher + 4 jogos que faltavam)
+
+`Henry.7z.001-.004` -> `Henry.swf` (122 MB, v32, 24 fps, 1280x720, 5610 sprites, 2064 símbolos, 342 streams MP3, 111 sons, 2076 classes AS3). Classe raiz `com.innersloth.henry.Main`.
+É o **executável da coletânea inteira**: carrega `HenryFtC.swf`, `HenryCtM.swf` e `HenryCtM2.swf` (os que já tínhamos) e contém tudo o mais.
+
+| Parte | Conteúdo no `Henry.swf` | Estado no port |
+|---|---|---|
+| Título + menu principal | `Titlescreen` (clique -> `exittrans`), `menu_MainMenu` (carrossel de 6 jogos: `btb etp std ita ftc ctm`, setas, `gameButtons`, `borders`, `bgs` com `transL/transR/loop`, `options`, `deleteConfirm`, `fullConfirm`, atalhos Fails/Ach/Bios), `MainScene` (desbloqueio, `PlayGame`, `skipIntro`, `settings.txt` com `subs=` e `fullscreen=`, `main.sav`) | **não portado** (o menu atual é provisório) |
+| BtB (Breaking the Bank) | 23 cenas | não portado |
+| EtP (Escaping the Prison) | 54 cenas (30 fps) | não portado |
+| StD (Stealing the Diamond) | 69 cenas (30 fps) | não portado |
+| ItA (Infiltrating the Airship) | 100 cenas (24 fps) | não portado |
+| Bios / Conquistas | `BioScreen`, `BioUnlock`, `AchievementScreen` (227 `BIO_*`, 20 `AchBu`, 20 `Biosbut`) | não portado |
+
+Gerado e versionado: `port_data/Henry_scenes.json` (1918 classes, 0 erros de parse) e `baked/Henry/scenes.hsp` (1892 cenas, 198 KB).
+Ainda não: tabela `obj.X = Classe` de cada `StartXxx` do `Main.as` (vira aliases/registry no pack), áudio e frames baked.
+Callees sem opcode (308 usos): `EtPMain.SetupMapButton` 57, `StDMain.SetupPainting` 50, `BiosMain.GotoSubPage/GotoGamePage/SetupHeader/CardState` 30, `MainScene.*` (`SetMenuUnlockedFrame`, `SetupBg`, `ScrollBackground`, `PlayGame`, `UpdateBorder`, ...) ~50, `ItAMain.SetBiggoronStage` 9, `EtPMain.SetupDonut` 6, `EndingCount` 10, `Mouse.show` 4.
