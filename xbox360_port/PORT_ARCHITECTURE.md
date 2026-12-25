@@ -206,8 +206,9 @@ deadzone do analógico esquerdo `7849`.
 
 `InputMapper`: borda de subida para botões; direção com repetição (350 ms depois 120 ms), D-Pad e analógico unificados, deadzone testada
 (7000 → ignora, 9000 → dispara).
-Navegação espacial precisa dos retângulos dos botões, que o `.hsp` ainda não carrega (§10, lacuna 3); por enquanto o foco percorre a lista
-de handlers, exibida em HUD no canto superior esquerdo.
+O foco é **espacial e visual**: `tools/bake_buttons.py` lê o display list do SWF, acha cada botão (retângulo) e renderiza o estado `over` do próprio clipe; o motor
+move o foco para o botão mais próximo na direção pressionada e desenha a arte `over` + um colchete pulsante. Só as telas baked têm isso
+(intro `9812@767`, `FtC_A1_Storage` `1112@313`); as demais caem numa lista de fallback até rodar o baker nelas.
 
 ## 8. Orçamento de memória e a decisão que falta (vetor)
 
@@ -274,7 +275,7 @@ Projeto de biblioteca estática com `src/{hsp_pack,game_state,scene_vm,input,ass
 1. **Renderização em escala** (§8) — sem decisão, só o protótipo existe.
 2. **Tempo de vida dos botões**: a VM mantém um handler até o próximo `goto`/troca de cena; no Flash, o listener morre quando o `MovieClip` filho sai do display list.
    Falta extrair, por frame, quais filhos existem (`PlaceObject`/`RemoveObject`) para o `.hsp`.
-3. **Retângulos dos botões** (navegação espacial e destaque) — mesma extração de PlaceObject + bounds das shapes.
+3. **Retângulos dos botões**: resolvido para 2 telas por `bake_buttons.py`; falta rodar em todas as telas de escolha e nas janelas cronometradas.
 4. **Clipes aninhados** (`CHILD_GOTO_*`, `SETUP_MAP_BUTTON`, mapa, bios, conquistas): ops lidas e empacotadas, VM ignora; o mapa (`FtC_0_Map`) não está implementado.
 5. **Áudio**: a VM toca o stream do símbolo da cena; streams de sub-clipes e as classes `Sound` embutidas (`StartMusic`, `hallwaychase`…) precisam do mapa símbolo→classe
    (`media/symbolClass/symbolClass.csv` já extraído) — o motor registra e ignora (`OnMusic`).

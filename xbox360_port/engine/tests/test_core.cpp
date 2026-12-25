@@ -170,9 +170,18 @@ static void TestGameFlow(const std::string& root) {
   CHECK(g.mode() == Mode::Playing && g.vm().frame() == 313);
   auto t = g.FocusableTargets();
   CHECK(t.size() == 4 && t[0] == "command");  // registration order == FtC_A1_Storage.frame313
-  g.Update(down, 0.016); g.Update(down, 0.016); g.Update(down, 0.016);  // sprint, wrap check
-  CHECK(g.focus() == 3);
-  g.Update(down, 0.016); CHECK(g.focus() == 0);
+  // Spatial focus on baked layout (1112@313): command is top-left, pickpocket top-right, whoopee bottom-left, sprint bottom-right.
+  g.Update(InputFrame{}, 0.016);
+  CHECK(g.focusTarget() == "command");
+  InputFrame right; right.right = true;
+  InputFrame dn; dn.down = true;
+  InputFrame lf; lf.left = true;
+  g.Update(right, 0.016); CHECK(g.focusTarget() == "pickpocket");
+  g.Update(dn, 0.016);    CHECK(g.focusTarget() == "sprint");
+  g.Update(lf, 0.016);    CHECK(g.focusTarget() == "whoopee");
+  InputFrame up; up.up = true;
+  g.Update(up, 0.016);    CHECK(g.focusTarget() == "command");
+  g.Render();             // draws the over-state overlay for the focused button
   g.Update(confirm, 0.016);
   CHECK(g.pack().Str(g.vm().scene()->name) == "FtC_A1_Command");
   for (int i = 0; i < 400 && g.mode() == Mode::Playing; ++i) g.StepTimeline();

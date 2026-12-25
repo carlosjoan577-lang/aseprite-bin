@@ -28,6 +28,7 @@ struct GameConfig {
 class Game : public VmHost {
  public:
   Game(const GameConfig& cfg, IRenderer& r, IAudio& a, IFileSystem& fs) : cfg_(cfg), r_(r), audio_(a), fs_(fs), vm_(pack_, state_, *this) {}
+  ~Game() override { for (auto& l : layouts_) for (auto& b : l.second) if (b.over != kNoTex) r_.DestroyTexture(b.over); }
   bool Init(std::string* err);
 
   void Update(const InputFrame& in, double dt);  // dt seconds; also steps the timeline at fps
@@ -42,6 +43,7 @@ class Game : public VmHost {
   const std::string& failRetryKey() const { return failRetry_; }
   std::vector<std::string> FocusableTargets() const;
   size_t focus() const { return focus_; }
+  const std::string& focusTarget() const { return focusTarget_; }
   const std::string& subtitle() const { return subtitleText_; }
   bool quitRequested() const { return quit_; }
   bool nextGameRequested() const { return nextGame_; }
@@ -72,6 +74,11 @@ class Game : public VmHost {
   void Text(const std::string& s, int x, int y, float sc, uint32_t c);
   void Log(const std::string& s) const { if (log_) log_(s); }
   bool IsChrome(const std::string& t) const;
+  struct Btn { std::string target; Rect r; TexId over = kNoTex; Rect overR; };
+  const std::vector<Btn>* LayoutFor(uint32_t symbol, uint32_t frame);
+  // Candidates for the focus ring: (handler index, button) when a baked layout exists.
+  std::vector<std::pair<size_t, const Btn*>> Ring();
+  void MoveFocus(int dx, int dy);
 
   GameConfig cfg_;
   IRenderer& r_;
@@ -89,6 +96,8 @@ class Game : public VmHost {
   Mode mode_ = Mode::MainMenu;
   Mode before_ = Mode::Playing;  // where Pause/Panel returns to
   size_t menuSel_ = 0, pauseSel_ = 0, focus_ = 0;
+  std::string focusTarget_;  // spatial mode: focus follows the target name
+  std::map<uint64_t, std::vector<Btn>> layouts_;
   double acc_ = 0, fps_ = 24;
   uint32_t uiTick_ = 0;
 

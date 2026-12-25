@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include <utility>
 
 namespace hs {
 namespace {
@@ -92,6 +93,68 @@ std::vector<std::string> Game::FocusableTargets() const {
   for (auto& h : vm_.handlers())
     if (h.event == Event::Click && !IsChrome(h.target)) v.push_back(h.target);
   return v;
+}
+
+// ---------------------------------------------------------------- button layout
+const std::vector<Game::Btn>* Game::LayoutFor(uint32_t symbol, uint32_t frame) {
+  uint64_t key = (uint64_t(symbol) << 32) | frame;
+  auto it = layouts_.find(key);
+  if (it != layouts_.end()) return it->second.empty() ? nullptr : &it->second;
+  auto& v = layouts_[key];
+  std::string base = std::to_string(symbol) + "_" + std::to_string(frame);
+  std::vector<uint8_t> tsv;
+  std::string dir = fs_.Join(cfg_.gameRoot, "buttons");
+  if (!fs_.ReadAll(fs_.Join(dir, base + ".tsv"), &tsv)) return nullptr;
+  std::istringstream in(std::string(tsv.begin(), tsv.end()));
+  std::string line;
+  while (std::getline(in, line)) {
+    char t[64], f[160];
+    int x, y, w, h, ox, oy;
+    if (std::sscanf(line.c_str(), "%63[^\t]\t%d\t%d\t%d\t%d\t%159[^\t]\t%d\t%d", t, &x, &y, &w, &h, f, &ox, &oy) != 8) continue;
+    Btn b{t, {x, y, w, h}, kNoTex, {ox, oy, 0, 0}};
+    std::vector<uint8_t> png;
+    Image img;
+    if (fs_.ReadAll(fs_.Join(dir, f), &png) && DecodePng(png, &img)) {
+      b.overR.w = img.w; b.overR.h = img.h;
+      b.over = r_.CreateTexture(img);
+    }
+    v.push_back(std::move(b));
+  }
+  return v.empty() ? nullptr : &v;
+}
+
+std::vector<std::pair<size_t, const Game::Btn*>> Game::Ring() {
+  std::vector<std::pair<size_t, const Btn*>> ring;
+  const Scene* sc = vm_.scene();
+  if (!sc) return ring;
+  auto& hs = vm_.handlers();
+  for (size_t i = 0; i < hs.size(); ++i) {
+    if (hs[i].event != Event::Click) continue;
+    const auto* lay = LayoutFor(sc->symbol, hs[i].frame);
+    if (!lay) continue;
+    for (auto& b : *lay) if (b.target == hs[i].target) ring.emplace_back(i, &b);
+  }
+  return ring;
+}
+
+// Nearest button in the pressed direction: primary axis distance + 2x lateral offset (classic spatial navigation).
+void Game::MoveFocus(int dx, int dy) {
+  auto ring = Ring();
+  const Btn* cur = nullptr;
+  for (auto& e : ring) if (e.second->target == focusTarget_) cur = e.second;
+  if (!cur) return;
+  double cx = cur->r.x + cur->r.w / 2.0, cy = cur->r.y + cur->r.h / 2.0, best = 1e18;
+  const Btn* pick = nullptr;
+  for (auto& e : ring) {
+    const Btn* b = e.second;
+    if (b == cur) continue;
+    double ex = b->r.x + b->r.w / 2.0 - cx, ey = b->r.y + b->r.h / 2.0 - cy;
+    double along = dx ? ex * dx : ey * dy, lateral = dx ? ey : ex;
+    if (along <= 1) continue;
+    double score = along + 2.0 * (lateral < 0 ? -lateral : lateral);
+    if (score < best) { best = score; pick = b; }
+  }
+  if (pick) focusTarget_ = pick->target;
 }
 
 // ---------------------------------------------------------------- VmHost
@@ -203,7 +266,22 @@ void Game::HandlePlaying(const InputFrame& in) {
     if (m < 0) m = byTarget("map");
     if (m >= 0) { vm_.Activate(size_t(m)); return; }
   }
-  // Focus ring over the scene's clickable choices, in registration order (spatial nav needs baked rects: FILL).
+  auto ring = Ring();
+  if (!ring.empty()) {  // spatial mode: focus sits on the button the player sees
+    bool have = false;
+    for (auto& e : ring) if (e.second->target == focusTarget_) have = true;
+    if (!have) {  // first non-chrome button (registration order), else the first of any
+      focusTarget_ = ring.front().second->target;
+      for (auto& e : ring) if (!IsChrome(e.second->target)) { focusTarget_ = e.second->target; break; }
+    }
+    if (in.left) MoveFocus(-1, 0);
+    if (in.right) MoveFocus(1, 0);
+    if (in.up) MoveFocus(0, -1);
+    if (in.down) MoveFocus(0, 1);
+    if (in.confirm) for (auto& e : ring) if (e.second->target == focusTarget_) { focusTarget_.clear(); vm_.Activate(e.first); break; }
+    return;
+  }
+  // No baked layout for this screen: fall back to a cycling list over the non-chrome handlers.
   std::vector<size_t> idx;
   for (size_t i = 0; i < hs.size(); ++i) if (hs[i].event == Event::Click && !IsChrome(hs[i].target)) idx.push_back(i);
   if (idx.empty()) { focus_ = 0; return; }
@@ -258,11 +336,27 @@ void Game::Render() {
     case Mode::Panel: {
       if (const Scene* s = vm_.scene()) DrawFrameOf(s->symbol, vm_.frame(), pack_.Str(s->name).c_str());
       else r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0));
-      auto names = FocusableTargets();
-      if (!names.empty()) {  // top-left so it never covers the scene's own Map/Menu/Ach/Bio chrome
-        r_.FillRect({16, 16, 300, int(names.size()) * 40 + 12}, Rgba(0, 0, 0, 150));
-        for (size_t i = 0; i < names.size(); ++i)
-          Text(std::string(i == focus_ ? "> " : "  ") + names[i], 26, 20 + int(i) * 40, 0.9f, i == focus_ ? Rgba(255, 255, 90) : Rgba(230, 230, 230));
+      auto ring = Ring();
+      if (!ring.empty()) {
+        if (mode_ == Mode::Playing) for (auto& e : ring) {
+          const Btn* b = e.second;
+          if (b->target != focusTarget_) continue;
+          // Same feedback as the original: the button clip jumps to its "over" frame (baked art).
+          if (b->over != kNoTex) r_.DrawTexture(b->over, {int(b->overR.x * W / 1280.0), int(b->overR.y * H / 720.0), int(b->overR.w * W / 1280.0), int(b->overR.h * H / 720.0)}, {0, 0, b->overR.w, b->overR.h}, 0xFFFFFFFF);
+          const int t = 4 + int(uiTick_ / 6 % 2) * 2;  // pulsing selection bracket
+          Rect q = b->r;
+          q.x -= 8; q.y -= 8; q.w += 16; q.h += 16;
+          uint32_t c = Rgba(255, 230, 60);
+          r_.FillRect({q.x, q.y, q.w, t}, c); r_.FillRect({q.x, q.y + q.h - t, q.w, t}, c);
+          r_.FillRect({q.x, q.y, t, q.h}, c); r_.FillRect({q.x + q.w - t, q.y, t, q.h}, c);
+        }
+      } else {
+        auto names = FocusableTargets();
+        if (!names.empty()) {
+          r_.FillRect({16, 16, 300, int(names.size()) * 40 + 12}, Rgba(0, 0, 0, 150));
+          for (size_t i = 0; i < names.size(); ++i)
+            Text(std::string(i == focus_ ? "> " : "  ") + names[i], 26, 20 + int(i) * 40, 0.9f, i == focus_ ? Rgba(255, 255, 90) : Rgba(230, 230, 230));
+        }
       }
       if (!subtitleText_.empty()) Text(subtitleText_, 200, H - 110, 0.9f, Rgba(255, 255, 255));
       if (mode_ == Mode::Pause) {

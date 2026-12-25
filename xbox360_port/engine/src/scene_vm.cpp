@@ -44,8 +44,8 @@ void SceneVM::EnterFrame(uint32_t f) {
       for (const Handler& h : fs->handlers) {
         std::string t = pack_.Str(h.target);
         bool replaced = false;
-        for (auto& a : handlers_) if (a.target == t && a.event == h.event) { a.ops = &h.ops; replaced = true; }
-        if (!replaced) handlers_.push_back({t, h.event, &h.ops});
+        for (auto& a : handlers_) if (a.target == t && a.event == h.event) { a.ops = &h.ops; a.frame = f; replaced = true; }
+        if (!replaced) handlers_.push_back({t, h.event, &h.ops, f});
       }
     }
   }

@@ -32,6 +32,7 @@ struct ActiveHandler {
   std::string target;  // instance name in the timeline ("command", "menu", "landing" ...)
   Event event = Event::Click;
   const std::vector<Op>* ops = nullptr;
+  uint32_t frame = 0;  // frame whose script registered it (key of the baked button layout)
 };
 
 class SceneVM {
