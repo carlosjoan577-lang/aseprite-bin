@@ -33,3 +33,9 @@ animações `walk` (24 quadros) e `idle` (48 quadros). Gerado por `tools/make_vi
     bv/bin/python tools/make_visitante.py assets/visitante.glb [pasta_de_previews]
 
 No Godot o `stalker.gd` troca os materiais do Blender pelo shader PSX e amostra a animação em 12 fps (passo a passo).
+
+## Ferramentas de pipeline
+
+- `third_party/prisma-render` (Mdx2025/prisma-render): renderizador C++ em CPU. `make build/studio` e depois `./prisma render modelo.glb --out out.png`.
+- `gltfpack` (meshoptimizer): `cmake -S third_party/meshoptimizer -B build -DMESHOPT_BUILD_GLTFPACK=ON && cmake --build build --target gltfpack`.
+- `@gltf-transform/cli` (npm global): `gltf-transform inspect assets/visitante.glb`.

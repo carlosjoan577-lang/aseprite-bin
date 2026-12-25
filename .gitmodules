@@ -29,3 +29,6 @@
 [submodule "third_party/FastNoiseLite"]
 	path = third_party/FastNoiseLite
 	url = https://github.com/Auburn/FastNoiseLite
+[submodule "third_party/prisma-render"]
+	path = third_party/prisma-render
+	url = https://github.com/Mdx2025/prisma-render
