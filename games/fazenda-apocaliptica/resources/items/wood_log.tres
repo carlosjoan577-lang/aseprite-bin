@@ -10,6 +10,7 @@ description = "Um tronco partido, seco o bastante para queimar."
 category = 0
 stack_size = 10
 weight = 2.0
+fuel_liters = 0.0
 food_value = 0.0
 health_value = 0.0
 stamina_value = 0.0

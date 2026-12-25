@@ -23,3 +23,10 @@ Regra da bíblia visual: arte conceitual não vira textura final. Antes de qualq
 |---|---|
 | `resources/items/*.tres` (10 itens), `resources/recipes/*.tres`, `resources/crops/corn.tres` | Dados de jogo gerados por `tools/gen_data.py`; nomes, descrições e números são provisórios |
 | Meshes de itens, canteiros e milho | Primitivas (cilindro, caixa, cone), sem arte |
+
+## V001.4 (placeholders, obra própria)
+| Arquivo | Descrição |
+|---|---|
+| `scenes/building/*.tscn` (5 peças) | Geradas por `tools/gen_build.py`: caixas, cilindros e esferas com a textura de grade; sem arte final |
+| `resources/build/*.tres` | Definições de peça e catálogo (custos e tamanhos provisórios) |
+| `resources/items/fuel_can.tres` | Galão de combustível |

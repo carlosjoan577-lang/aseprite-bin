@@ -11,8 +11,9 @@ S.ext("Script", "res://scripts/interaction/door.gd", "door")
 S.ext("Script", "res://scripts/interaction/collectible.gd", "collectible")
 S.ext("Script", "res://scripts/interaction/inspectable.gd", "inspectable")
 S.ext("Script", "res://scripts/farming/farm_plot.gd", "farm_plot")
+S.ext("Script", "res://scripts/building/build_manager.gd", "build_manager")
 S.ext("Resource", "res://resources/crops/corn.tres", "crop_corn")
-for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "watering_can"):
+for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "watering_can", "fuel_can"):
     S.ext("Resource", f"res://resources/items/{item}.tres", f"item_{item}")
 
 
@@ -218,6 +219,20 @@ for i, p in enumerate([(7.0, 0, 7.0), (12.6, 0, 8.0), (9.3, 0, 12.8)]):
     pickup(f"Seed{i+1:02d}", "corn_seed", p, seed_mesh, "M_HAY", f"farm.pickup.corn_seed.{i+1:02d}", amount=3, mesh_pos=(0, 0.03, 0))
 pickup("Hoe01", "hoe", (-19.5, 0, -10), hoe_mesh, "M_WOOD", "farm.pickup.hoe.01", mesh_pos=(0, 0.04, 0), mesh_rot=(0, 20, 0))
 pickup("WateringCan01", "watering_can", (-12.8, 0, -9.5), can_mesh, "M_METAL", "farm.pickup.watering_can.01", mesh_pos=(0, 0.13, 0))
+
+fuel_mesh = S.sub("fuel_mesh", "BoxMesh", "size = Vector3(0.3, 0.4, 0.2)")
+for i, p in enumerate([(-13.0, 0, -4.5), (-20.0, 0, -9.0), (-16.5, 0, -13.2)]):
+    pickup(f"Fuel{i+1:02d}", "fuel_can", p, fuel_mesh, "M_WOOD", f"farm.pickup.fuel_can.{i+1:02d}", mesh_pos=(0, 0.2, 0))
+for i, (p, n) in enumerate([((-11.8, 0, -3.0), 2), ((-20.0, 0, -13.5), 2), ((14, 0, 26.5), 2), ((-9.0, 0, 26.0), 2)]):
+    pickup(f"ScrapB{i+1:02d}", "scrap_metal", p, scrap_mesh, "M_METAL", f"farm.pickup.scrap.{i+5:02d}", amount=n, mesh_pos=(0, 0.06, 0), mesh_rot=(0, 30 * i, 5))
+for i, (x, z) in enumerate([(-27.0, -16.0), (-28.0, 12.0), (26.0, -16.0), (28.0, 14.0)]):
+    pickup(f"LogB{i+1:02d}", "wood_log", (x, 0, z), log_mesh, "M_TRUNK", f"farm.pickup.log.{i+7:02d}", rot_deg=(0, 40 * i, 0), mesh_pos=(0, 0.14, 0), mesh_rot=(90, 0, 0))
+
+# build zone (eligible area) and the build manager
+S.node("BuildZone", "Area3D", ".", {"collision_layer": 32, "collision_mask": 0, "monitoring": "false"})
+zone_shape = S.sub("zone_shape", "BoxShape3D", "size = Vector3(62, 12, 66)")
+S.node("Shape", "CollisionShape3D", "BuildZone", {"position": "Vector3(0, 5, 8)", "shape": f'SubResource("{zone_shape}")'})
+S.node("BuildManager", "Node3D", ".", {"script": 'ExtResource("build_manager")'})
 
 # garden: 2 x 2 plots (placeholder crop plots)
 S.node("Garden", "Node3D", ".")

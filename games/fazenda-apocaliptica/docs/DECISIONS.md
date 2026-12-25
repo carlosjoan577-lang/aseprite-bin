@@ -84,3 +84,20 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 
 ## D-020 — Receitas como dados
 - `RecipeDef`/`RecipeBook` em .tres; `Crafting.craft` é atômico (reverte se as saídas não couberem) e já aceita `station` (bancadas na V001.4). Receitas atuais: Tábua, Milho assado.
+
+## D-021 — Colocação: regras no `BuildManager`, não no controle
+- Fluxo da spec §7: peça -> prévia -> validar -> materiais -> confirmar -> instanciar. `BuildManager.place` valida tudo (alcance 6 m, área elegível `BuildZone` na camada 6, colisão por consulta de caixa nas camadas mundo/jogador/construção, materiais), na ordem em que a mensagem é mais útil, e devolve o motivo exato. `BuildController` só mira (raio da câmera, grade de 0,5 m, rotação de 90°), mostra a prévia verde/vermelha e repassa. Qualquer outro chamador (teste, futuro servidor) tem as mesmas regras.
+- Peças podem ser empilhadas sobre peças (camada 5 "buildable"). Não há encaixe magnético ainda; só grade e rotação.
+- Remover devolve 100% do custo (e dos cabos ligados); recusa se o inventário não comportar o reembolso. Combustível no tanque do gerador removido é perdido.
+
+## D-022 — Energia: lógica pura separada da apresentação
+- `PowerGrid` (RefCounted, sem nós): fonte, consumidor, interruptor. Redes = partes conexas; interruptor aberto é beco sem saída. Produção = fontes ligadas; demanda = consumidores ativos. Demanda > produção = **sobrecarga**: a proteção desarma e ninguém na parte recebe energia (regra simples e legível; disjuntor reativável e consumo parcial ficam para a V005). Laços são recusados na ligação; no máximo 6 cabos por ponto.
+- Dispositivos (`Generator`, `Lamp`, `PowerSwitch`) só apresentam o veredito (`apply_power`). Lâmpada sem energia apaga (testado). O `BuildManager` reavalia a rede a cada mudança (construir, remover, cabo, ligar/desligar, falta de combustível).
+- Ids de estrutura são nomes de nó (`build_0001`): o Godot reescreve caracteres inválidos em nomes (`.` virava `_` e quebrou o mapeamento id->nó numa versão inicial).
+
+## D-023 — Combustível e gerador
+- 100 W de saída; queima 0,004 L/s + 0,0002 L/s por W de carga, em tempo simulado, exato para ticks longos (ao esvaziar no meio do tick, só queima até zerar). Tanque de 20 L; galão de 10 L só é aceito se couber inteiro (nada se desperdiça). Duas interações separadas no gerador (ligar/desligar e abastecer) como filhos `DeviceInteractable`.
+
+## D-024 — Salvamento já previsto
+- `BuildManager.serialize()/restore()` (versão 1) valida versão, ids únicos, peças do catálogo, números finitos e a topologia (sem laços); falha deixa o mundo intacto. Estado dos dispositivos (`fuel`, `running`, `closed`) vai junto. Ainda não ligado a nenhum arquivo de save (V001.6).
+- O catálogo é carregado com `load()` em `_ready` e não `preload`: catálogo -> cenas das peças -> scripts que citam `BuildManager` formaria um ciclo de carga (aconteceu).

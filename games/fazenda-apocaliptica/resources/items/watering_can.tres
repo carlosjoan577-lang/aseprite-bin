@@ -10,6 +10,7 @@ description = "Regador de lata. Nenhum poço por perto ainda: está sempre cheio
 category = 3
 stack_size = 1
 weight = 1.2
+fuel_liters = 0.0
 food_value = 0.0
 health_value = 0.0
 stamina_value = 0.0

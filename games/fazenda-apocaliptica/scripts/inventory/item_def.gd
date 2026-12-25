@@ -11,6 +11,8 @@ enum Category { RESOURCE, FOOD, SEED, TOOL, MATERIAL }
 @export var category: Category = Category.RESOURCE
 @export_range(1, 999) var stack_size: int = 10
 @export var weight: float = 0.0  ## kg
+@export_group("Other data")
+@export var fuel_liters: float = 0.0  ## fuel this item adds to a generator tank
 @export_group("Use effects (consumed on use)")
 @export var food_value: float = 0.0
 @export var health_value: float = 0.0

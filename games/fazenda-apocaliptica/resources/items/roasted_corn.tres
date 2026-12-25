@@ -10,6 +10,7 @@ description = "Milho assado na brasa. Enche e faz bem."
 category = 1
 stack_size = 10
 weight = 0.3
+fuel_liters = 0.0
 food_value = 40.0
 health_value = 4.0
 stamina_value = 0.0

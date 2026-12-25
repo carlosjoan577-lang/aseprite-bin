@@ -10,6 +10,7 @@ description = "Sementes para uma cova de milho."
 category = 2
 stack_size = 20
 weight = 0.01
+fuel_liters = 0.0
 food_value = 0.0
 health_value = 0.0
 stamina_value = 0.0

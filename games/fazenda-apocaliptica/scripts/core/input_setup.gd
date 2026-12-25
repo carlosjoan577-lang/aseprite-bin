@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
-	&"sprint", &"jump", &"interact", &"inventory", &"pause", &"toggle_debug",
+	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"pause", &"toggle_debug",
 	&"look_left", &"look_right", &"look_up", &"look_down",
 ]
 
@@ -19,6 +19,14 @@ static func register_defaults() -> void:
 	_key(&"jump", KEY_SPACE)
 	_key(&"interact", KEY_E)
 	_key(&"inventory", KEY_TAB)
+	_key(&"build_mode", KEY_B)
+	_key(&"build_next", KEY_F)
+	_key(&"build_prev", KEY_Q)
+	_key(&"build_rotate", KEY_R)
+	_mouse(&"build_confirm", MOUSE_BUTTON_LEFT)
+	_mouse(&"build_cancel", MOUSE_BUTTON_RIGHT)
+	_mouse(&"build_next", MOUSE_BUTTON_WHEEL_DOWN)
+	_mouse(&"build_prev", MOUSE_BUTTON_WHEEL_UP)
 	_key(&"pause", KEY_ESCAPE)
 	_key(&"toggle_debug", KEY_F3)
 	# Gamepad (Xbox layout): left stick moves, right stick looks.
@@ -34,6 +42,12 @@ static func register_defaults() -> void:
 	_button(&"sprint", JOY_BUTTON_LEFT_STICK)
 	_button(&"interact", JOY_BUTTON_X)
 	_button(&"inventory", JOY_BUTTON_Y)
+	_button(&"build_mode", JOY_BUTTON_DPAD_UP)
+	_button(&"build_next", JOY_BUTTON_RIGHT_SHOULDER)
+	_button(&"build_prev", JOY_BUTTON_LEFT_SHOULDER)
+	_button(&"build_rotate", JOY_BUTTON_DPAD_RIGHT)
+	_button(&"build_cancel", JOY_BUTTON_B)
+	_axis(&"build_confirm", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_button(&"pause", JOY_BUTTON_START)
 
 
@@ -46,6 +60,13 @@ static func _key(action: StringName, keycode: Key) -> void:
 	_ensure(action)
 	var ev := InputEventKey.new()
 	ev.physical_keycode = keycode
+	InputMap.action_add_event(action, ev)
+
+
+static func _mouse(action: StringName, button: MouseButton) -> void:
+	_ensure(action)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
 	InputMap.action_add_event(action, ev)
 
 

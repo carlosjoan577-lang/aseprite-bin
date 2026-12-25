@@ -10,6 +10,7 @@ description = "Tábua serrada de forma tosca."
 category = 4
 stack_size = 20
 weight = 1.0
+fuel_liters = 0.0
 food_value = 0.0
 health_value = 0.0
 stamina_value = 0.0

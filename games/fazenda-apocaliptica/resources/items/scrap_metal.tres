@@ -10,6 +10,7 @@ description = "Chapas e peças de metal enferrujado."
 category = 0
 stack_size = 20
 weight = 0.5
+fuel_liters = 0.0
 food_value = 0.0
 health_value = 0.0
 stamina_value = 0.0

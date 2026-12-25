@@ -9,6 +9,8 @@ var _toast_time: float = 0.0
 var _player: Player
 var _interactor: PlayerInteractor
 var _vitals: PlayerVitals
+var _builder: BuildController
+var _build_label: Label
 var _bars: Dictionary = {}
 
 
@@ -25,7 +27,7 @@ func _ready() -> void:
 	add_child(cross)
 
 	var hint := Label.new()
-	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Tab inventário  |  Esc pausa  |  F3 debug")
+	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Tab inventário  |  B construir  |  Esc pausa  |  F3 debug")
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -51,6 +53,8 @@ func _ready() -> void:
 		box.add_child(bar)
 		_bars[spec[0]] = bar
 
+	_build_label = _make_center_label(-340.0)
+	_build_label.add_theme_color_override("font_color", Color(0.7, 0.95, 0.7))
 	_prompt_label = _make_center_label(40.0)
 	_toast_label = _make_center_label(86.0)
 	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7, 1.0))
@@ -125,6 +129,8 @@ func _process(delta: float) -> void:
 		_interactor = _player.get_node("Interactor") as PlayerInteractor
 		_interactor.interacted.connect(_on_interacted)
 		_vitals = _player.vitals
+		_builder = _player.get_node("Builder") as BuildController
+		_builder.message.connect(_toast)
 		_vitals.food_state_changed.connect(_on_food_state)
 		_vitals.exhausted_changed.connect(_on_exhausted)
 		_vitals.died.connect(_on_died)
@@ -132,6 +138,7 @@ func _process(delta: float) -> void:
 		(_bars["health"] as StatBar).ratio = _vitals.health / _vitals.config.max_health
 		(_bars["stamina"] as StatBar).ratio = _vitals.stamina / _vitals.config.max_stamina
 		(_bars["food"] as StatBar).ratio = _vitals.food / _vitals.config.max_food
+	_build_label.text = _builder.status_text()
 	var prompt: String = _interactor.prompt()
 	if prompt.is_empty():
 		_prompt_label.text = ""

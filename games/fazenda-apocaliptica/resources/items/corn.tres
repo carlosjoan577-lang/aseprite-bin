@@ -10,6 +10,7 @@ description = "Espigas colhidas. Dá para comer cru, mas rende pouco."
 category = 1
 stack_size = 20
 weight = 0.3
+fuel_liters = 0.0
 food_value = 12.0
 health_value = 0.0
 stamina_value = 0.0

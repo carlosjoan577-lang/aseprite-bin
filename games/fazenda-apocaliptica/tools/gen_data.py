@@ -14,6 +14,7 @@ ITEMS = [
     ("corn_seed", "Semente de milho", "Sementes para uma cova de milho.", "SEED", 20, 0.01, 0, 0, 0),
     ("corn", "Milho", "Espigas colhidas. Dá para comer cru, mas rende pouco.", "FOOD", 20, 0.3, 12, 0, 0),
     ("roasted_corn", "Milho assado", "Milho assado na brasa. Enche e faz bem.", "FOOD", 10, 0.3, 40, 4, 0),
+    ("fuel_can", "Galão de combustível", "Dez litros de combustível para o gerador.", "RESOURCE", 3, 8.0, 0, 0, 0),
     ("hoe", "Enxada", "Serve para preparar o solo.", "TOOL", 1, 1.5, 0, 0, 0),
     ("watering_can", "Regador", "Regador de lata. Nenhum poço por perto ainda: está sempre cheio.", "TOOL", 1, 1.2, 0, 0, 0),
 ]
@@ -23,7 +24,7 @@ for i, name, desc, cat, stack, w, food, hp, st in ITEMS:
         f'[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]\n\n'
         f'[ext_resource type="Script" path="{ITEM_SCRIPT}" id="1_item"]\n\n[resource]\nscript = ExtResource("1_item")\n'
         f'id = &"{i}"\ndisplay_name = "{name}"\ndescription = "{desc}"\ncategory = {RES.index(cat)}\nstack_size = {stack}\n'
-        f'weight = {w}\nfood_value = {float(food)}\nhealth_value = {float(hp)}\nstamina_value = {float(st)}\n')
+        f'weight = {w}\nfuel_liters = {10.0 if i == "fuel_can" else 0.0}\nfood_value = {float(food)}\nhealth_value = {float(hp)}\nstamina_value = {float(st)}\n')
 
 # recipes: id, name, inputs [(item, n)], outputs [(item, n)]
 RECIPES = [

@@ -10,6 +10,7 @@ description = "Comida enlatada. Ainda fecha direito."
 category = 1
 stack_size = 5
 weight = 0.4
+fuel_liters = 0.0
 food_value = 35.0
 health_value = 0.0
 stamina_value = 0.0

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.4 — V001.4 Construção e energia (2026-12-25)
+### Adicionado
+- Modo construção (B): ferramentas Peças / Cabo / Remover, prévia verde ou vermelha com o motivo, grade de 0,5 m, rotação, empilhar sobre peças, área elegível da fazenda (`BuildZone`).
+- 5 peças em dados: Plataforma e Parede de tábuas, Gerador, Poste de lâmpada, Interruptor. Custos em materiais, reembolso na remoção.
+- Energia: `PowerGrid` (lógica pura), `Generator` (combustível, abastecer com galão), `Lamp`, `PowerSwitch`, cabos com custo, comprimento máximo e sem laços, sobrecarga com desarme.
+- Item Galão de combustível (3 no celeiro) e mais lenha e sucata espalhadas pelo mapa.
+- `BuildManager.serialize/restore` validados (pronto para a V001.6).
+- Ações: B construir, F/Q (roda do mouse) trocar ferramenta, R girar, botão esquerdo confirmar, direito cancelar; gamepad equivalente.
+- Testes: 95 testes / 615 verificações (24 novos: rede elétrica, validação de colocação, remoção, cabos, combustível, sobrecarga, salvamento, modo construção por input real), tour visual `tour_build.gd`.
+### Alterado
+- `InteractResult` ganhou `payload`; `PowerGrid` limita 6 cabos por ponto; `ItemDef` ganhou `fuel_liters`.
+
 ## 0.1.3 — V001.3 Sobrevivência (2026-12-25)
 ### Adicionado
 - Inventário por espaços (`Inventory`, `ItemDef` ampliado com categoria, pilha, peso e efeitos de uso, `ItemStack`), menu de inventário (Tab / botão Y): mover, juntar, trocar, dividir, usar.
