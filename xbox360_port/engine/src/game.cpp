@@ -572,13 +572,6 @@ void Game::Render() {
           r_.FillRect({q.x, q.y, q.w, t}, c); r_.FillRect({q.x, q.y + q.h - t, q.w, t}, c);
           r_.FillRect({q.x, q.y, t, q.h}, c); r_.FillRect({q.x + q.w - t, q.y, t, q.h}, c);
         }
-      } else if (!player_) {
-        auto names = FocusableTargets();
-        if (!names.empty()) {
-          r_.FillRect({16, 16, 300, int(names.size()) * 40 + 12}, Rgba(0, 0, 0, 150));
-          for (size_t i = 0; i < names.size(); ++i)
-            Text(std::string(i == focus_ ? "> " : "  ") + names[i], 26, 20 + int(i) * 40, 0.9f, i == focus_ ? Rgba(255, 255, 90) : Rgba(230, 230, 230));
-        }
       }
       if (!subtitleText_.empty()) Text(subtitleText_, 200, H - 110, 0.9f, Rgba(255, 255, 255));
       if (mode_ == Mode::Pause) {
