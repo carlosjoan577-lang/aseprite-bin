@@ -1,0 +1,30 @@
+[submodule "third_party/WickedEngine"]
+	path = third_party/WickedEngine
+	url = https://github.com/turanszkij/WickedEngine
+[submodule "third_party/JoltPhysics"]
+	path = third_party/JoltPhysics
+	url = https://github.com/jrouwe/JoltPhysics
+[submodule "third_party/Effekseer"]
+	path = third_party/Effekseer
+	url = https://github.com/effekseer/Effekseer
+[submodule "third_party/Terrain3D"]
+	path = third_party/Terrain3D
+	url = https://github.com/TokisanGames/Terrain3D
+[submodule "third_party/godot_voxel"]
+	path = third_party/godot_voxel
+	url = https://github.com/Zylann/godot_voxel
+[submodule "third_party/material-maker"]
+	path = third_party/material-maker
+	url = https://github.com/RodZill4/material-maker
+[submodule "third_party/recastnavigation"]
+	path = third_party/recastnavigation
+	url = https://github.com/recastnavigation/recastnavigation
+[submodule "third_party/ozz-animation"]
+	path = third_party/ozz-animation
+	url = https://github.com/guillaumeblanc/ozz-animation
+[submodule "third_party/meshoptimizer"]
+	path = third_party/meshoptimizer
+	url = https://github.com/zeux/meshoptimizer
+[submodule "third_party/FastNoiseLite"]
+	path = third_party/FastNoiseLite
+	url = https://github.com/Auburn/FastNoiseLite
