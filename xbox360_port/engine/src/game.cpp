@@ -70,7 +70,10 @@ bool Game::Init(std::string* err) {
   subs_["b_acrobatics_stop"] = "HEY STOP!";
   subs_["b_item_where"] = "Where did he...";
   if (!cfg_.subsFile.empty() && fs_.ReadAll(cfg_.subsFile, &bytes)) ParseSubs(std::string(bytes.begin(), bytes.end()), subs_);
-  mode_ = Mode::MainMenu;
+  if (!cfg_.uiRoot.empty()) {
+    ui_ = std::make_unique<TextureCache>(r_, fs_, fs_.Join(cfg_.uiRoot, "frames"), size_t(48) << 20);
+    mode_ = Mode::Title; titleFrame_ = 1; titleExit_ = false;
+  } else mode_ = Mode::MainMenu;
   return true;
 }
 
@@ -211,12 +214,14 @@ void Game::OnSave() {
 void Game::StepTimeline() {
   if (mode_ == Mode::Playing) vm_.Tick();
   else if (mode_ == Mode::Fail) ++failTick_;
+  else if (mode_ == Mode::Title) StepTitle();
 }
 
 void Game::Update(const InputFrame& in, double dt) {
   ++uiTick_;
   switch (mode_) {
-    case Mode::MainMenu: HandleMenu(in); break;
+    case Mode::Title: HandleTitle(in, dt); return;
+    case Mode::MainMenu: if (ui_) HandleLauncher(in, dt); else HandleMenu(in); return;
     case Mode::Playing: HandlePlaying(in); break;
     case Mode::Fail: HandleFail(in); break;
     case Mode::Pause:
@@ -234,6 +239,38 @@ void Game::Update(const InputFrame& in, double dt) {
     for (int n = 0; acc_ >= step && n < 4; ++n, acc_ -= step) StepTimeline();
     if (acc_ > 4 * step) acc_ = 0;
   }
+}
+
+// Titlescreen.as: plays to frame 76 and stops; a click runs gotoAndPlay("exittrans") (frame 106); frame 137 hands over to the menu.
+void Game::StepTitle() {
+  if (!titleExit_ && titleFrame_ >= 76) titleFrame_ = 76;
+  else ++titleFrame_;
+  if (titleFrame_ > 137) mode_ = Mode::MainMenu;
+}
+
+void Game::HandleTitle(const InputFrame& in, double dt) {
+  uiAcc_ += dt;
+  for (; uiAcc_ >= 1.0 / 24.0; uiAcc_ -= 1.0 / 24.0) { StepTitle(); if (mode_ != Mode::Title) return; }
+  if (!titleExit_ && titleFrame_ >= 76 && (in.confirm || in.pause)) { titleExit_ = true; titleFrame_ = 106; }
+}
+
+// MainScene/menu_MainMenu: six games in a carousel (btb etp std ita ftc ctm), PLAY and Skip Intro under the logo.
+void Game::HandleLauncher(const InputFrame& in, double) {
+  if (noticeTicks_ > 0) --noticeTicks_;
+  if (in.left && menuGame_ > 0) --menuGame_;
+  if (in.right && menuGame_ < 5) ++menuGame_;
+  if (in.up || in.down) menuFocus_ ^= 1;
+  if (in.altX) menuFocus_ = 1, menuGame_ = menuGame_;  // X jumps to Skip Intro like clicking it
+  if (!(in.confirm || in.altX)) return;
+  if (menuGame_ != 4) { noticeTicks_ = 120; return; }  // only Fleeing the Complex is ported so far
+  if (menuFocus_ == 0 && !in.altX) StartNewGame(); else BeginPlay("mainchoice");
+}
+
+void Game::DrawUi(uint32_t symbol, uint32_t frame) {
+  int tw = 0, th = 0;
+  TexId t = ui_ ? ui_->Get(symbol, frame, &tw, &th) : kNoTex;
+  if (t != kNoTex) r_.DrawTexture(t, {0, 0, r_.Width(), r_.Height()}, {0, 0, tw, th}, 0xFFFFFFFF);
+  else r_.FillRect({0, 0, r_.Width(), r_.Height()}, Rgba(20, 24, 48));
 }
 
 void Game::HandleMenu(const InputFrame& in) {
@@ -319,7 +356,22 @@ void Game::Render() {
   r_.Begin(Rgba(0, 0, 0));
   const int W = r_.Width(), H = r_.Height();
   switch (mode_) {
+    case Mode::Title: DrawUi(32325, uint32_t(titleFrame_)); break;
     case Mode::MainMenu: {
+      if (ui_) {
+        DrawUi(900001, uint32_t(menuGame_ + 1));
+        const bool play = menuFocus_ == 0;
+        Rect q = play ? Rect{562, 428, 168, 82} : Rect{562, 508, 168, 36};
+        const int t = 4 + int(uiTick_ / 6 % 2) * 2;
+        const uint32_t c = Rgba(255, 230, 60);
+        r_.FillRect({q.x, q.y, q.w, t}, c); r_.FillRect({q.x, q.y + q.h - t, q.w, t}, c);
+        r_.FillRect({q.x, q.y, t, q.h}, c); r_.FillRect({q.x + q.w - t, q.y, t, q.h}, c);
+        if (noticeTicks_ > 0) {
+          r_.FillRect({240, 300, 800, 90}, Rgba(0, 0, 0, 200));
+          Text("Not ported yet - only Fleeing the Complex plays", 270, 325, 0.8f, Rgba(255, 255, 255));
+        }
+        break;
+      }
       // Backdrop: the game's own cell art (intro choice screen), dimmed. The original menu is not in these SWFs.
       if (frames_.Has(9812)) DrawFrameOf(9812, 767, "menu"); else r_.FillRect({0, 0, W, H}, Rgba(20, 24, 48));
       r_.FillRect({0, 0, W, H}, Rgba(8, 10, 24, 215));

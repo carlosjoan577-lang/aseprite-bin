@@ -334,3 +334,9 @@ Repositórios públicos: `xenosworks/vulkan4xenon` (077b5e2) e `xenosworks/xsdk`
 Gerado e versionado: `port_data/Henry_scenes.json` (1918 classes, 0 erros de parse) e `baked/Henry/scenes.hsp` (1892 cenas, 198 KB).
 Ainda não: tabela `obj.X = Classe` de cada `StartXxx` do `Main.as` (vira aliases/registry no pack), áudio e frames baked.
 Callees sem opcode (308 usos): `EtPMain.SetupMapButton` 57, `StDMain.SetupPainting` 50, `BiosMain.GotoSubPage/GotoGamePage/SetupHeader/CardState` 30, `MainScene.*` (`SetMenuUnlockedFrame`, `SetupBg`, `ScrollBackground`, `PlayGame`, `UpdateBorder`, ...) ~50, `ItAMain.SetBiggoronStage` 9, `EtPMain.SetupDonut` 6, `EndingCount` 10, `Mouse.show` 4.
+
+### 13.1 Título e menu originais (feito)
+
+`tools/bake_layers.py` compõe um sprite de UI num estado escolhido: renderiza cada filho nomeado no frame/label pedido (o que `MainScene` faz com `gotoAndStop(label)`), posicionado pela matriz acumulada do display list, e compõe por profundidade. Saída: `baked/Henry/frames/900001/1..6.png` (menu com cada jogo selecionado: btb etp std ita ftc ctm) e `baked/Henry/frames/32325/1..137.png` (`Titlescreen`, 137 frames: logo InnerSloth, título, "Press Start", `exittrans` a partir do 106).
+Motor: `Mode::Title` (para no frame 76 até confirmar, toca 106..137) e `Mode::MainMenu` (carrossel esquerda/direita, cima/baixo alterna PLAY / Skip Intro, A confirma, X = Skip Intro). Só FtC é jogável; os outros mostram aviso. Uso: `hsdemo --root baked/HenryFtC --ui baked/Henry ...`.
+Pendentes do menu: animação de transição entre jogos (`bgs`: transR/transL), estado `over` dos botões, opções (legendas/tela cheia/apagar dados), Fails/Conquistas/Bios do launcher, bloqueio por progresso.

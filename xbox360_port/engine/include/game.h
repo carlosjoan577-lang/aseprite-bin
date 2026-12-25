@@ -13,11 +13,12 @@
 
 namespace hs {
 
-enum class Mode { MainMenu, Playing, Fail, Pause, Panel };
+enum class Mode { Title, MainMenu, Playing, Fail, Pause, Panel };
 
 struct GameConfig {
   std::string gameRoot;                 // baked/HenryFtC  (scenes.hsp, frames/, audio/, ui/, fail_words.tsv)
   std::string saveDir;                  // host: any dir.  Xenon: "hdd1:/HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
+  std::string uiRoot;                   // baked/Henry (title screen + launcher menu frames); empty => legacy authored menu
   std::string saveName = "ftc.hsv";
   std::string subsFile;                 // optional ftc_<lang>.txt (key=value lines); not shipped inside the SWF
   size_t textureBudget = 160u << 20;    // POT bytes; leaves room for audio buffers, code and the OS under 512 MB
@@ -70,6 +71,9 @@ class Game : public VmHost {
   void HandlePlaying(const InputFrame& in);
   void HandleFail(const InputFrame& in);
   void HandleMenu(const InputFrame& in);
+  void StepTitle();
+  void HandleTitle(const InputFrame& in, double dt);
+  void HandleLauncher(const InputFrame& in, double dt);
   void DrawFrameOf(uint32_t symbol, uint32_t frame, const char* fallbackTitle);
   void Text(const std::string& s, int x, int y, float sc, uint32_t c);
   void Log(const std::string& s) const { if (log_) log_(s); }
@@ -95,6 +99,11 @@ class Game : public VmHost {
 
   Mode mode_ = Mode::MainMenu;
   Mode before_ = Mode::Playing;  // where Pause/Panel returns to
+  std::unique_ptr<TextureCache> ui_;
+  int titleFrame_ = 1, menuGame_ = 4, menuFocus_ = 0, noticeTicks_ = 0;
+  bool titleExit_ = false;
+  double uiAcc_ = 0;
+  void DrawUi(uint32_t symbol, uint32_t frame);
   size_t menuSel_ = 0, pauseSel_ = 0, focus_ = 0;
   std::string focusTarget_;  // spatial mode: focus follows the target name
   std::map<uint64_t, std::vector<Btn>> layouts_;

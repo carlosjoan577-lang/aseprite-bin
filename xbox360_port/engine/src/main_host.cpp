@@ -1,7 +1,7 @@
 // main_host.cpp - headless/desktop driver: runs a scripted session and writes PNG snapshots.
 // Usage: hsdemo --root <baked/HenryFtC> --save <dir> --out <dir> [--start <sceneKey>] [--script "a,b,c"] [-v]
 //   script steps: press:A|B|X|Y|S|U|D|L|R   tick:N (timeline frames, rendered)   fast:N (no render)   snap:name
-//                 menu:N (move menu N down)  expect:<mode>  (Menu|Playing|Fail|Pause|Panel) -> exit 3 on mismatch
+//                 menu:N (move menu N down)  expect:<mode>  (Title|Menu|Playing|Fail|Pause|Panel) -> exit 3 on mismatch
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,7 +13,7 @@
 using namespace hs;
 
 static const char* ModeName(Mode m) {
-  switch (m) { case Mode::MainMenu: return "Menu"; case Mode::Playing: return "Playing"; case Mode::Fail: return "Fail";
+  switch (m) { case Mode::Title: return "Title"; case Mode::MainMenu: return "Menu"; case Mode::Playing: return "Playing"; case Mode::Fail: return "Fail";
                case Mode::Pause: return "Pause"; case Mode::Panel: return "Panel"; }
   return "?";
 }
@@ -29,6 +29,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--out")) next(out);
     else if (!std::strcmp(argv[i], "--start")) next(start);
     else if (!std::strcmp(argv[i], "--script")) next(script);
+    else if (!std::strcmp(argv[i], "--ui")) next(cfg.uiRoot);
     else if (!std::strcmp(argv[i], "--subs")) next(cfg.subsFile);
     else if (!std::strcmp(argv[i], "-v")) verbose = true;
     else { std::fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }
