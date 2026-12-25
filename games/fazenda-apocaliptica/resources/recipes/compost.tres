@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="RecipeDef" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/recipe_def.gd" id="recipe"]
+[ext_resource type="Script" path="res://scripts/inventory/item_stack.gd" id="stack"]
+[ext_resource type="Resource" path="res://resources/items/corn.tres" id="item_corn"]
+[ext_resource type="Resource" path="res://resources/items/compost.tres" id="item_compost"]
+
+[sub_resource type="Resource" id="Stack_0"]
+script = ExtResource("stack")
+item = ExtResource("item_corn")
+count = 2
+
+[sub_resource type="Resource" id="Stack_1"]
+script = ExtResource("stack")
+item = ExtResource("item_compost")
+count = 1
+
+[resource]
+script = ExtResource("recipe")
+id = &"compost"
+display_name = "Adubo"
+inputs = Array[ExtResource("stack")]([SubResource("Stack_0")])
+outputs = Array[ExtResource("stack")]([SubResource("Stack_1")])

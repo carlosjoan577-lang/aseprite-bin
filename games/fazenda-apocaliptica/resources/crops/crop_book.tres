@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CropBook" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/farming/crop_book.gd" id="book"]
+[ext_resource type="Script" path="res://scripts/farming/crop_def.gd" id="crop"]
+[ext_resource type="Resource" path="res://resources/crops/corn.tres" id="c_corn"]
+[ext_resource type="Resource" path="res://resources/crops/potato.tres" id="c_potato"]
+[ext_resource type="Resource" path="res://resources/crops/tomato.tres" id="c_tomato"]
+[ext_resource type="Resource" path="res://resources/crops/wheat.tres" id="c_wheat"]
+
+[resource]
+script = ExtResource("book")
+crops = Array[ExtResource("crop")]([ExtResource("c_corn"), ExtResource("c_potato"), ExtResource("c_tomato"), ExtResource("c_wheat")])

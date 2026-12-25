@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/item_def.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"fuel_can"
+display_name = "Galão de combustível"
+description = "Dez litros de combustível para o gerador."
+category = 0
+stack_size = 3
+weight = 8.0
+fuel_liters = 10.0
+food_value = 0.0
+health_value = 0.0
+stamina_value = 0.0

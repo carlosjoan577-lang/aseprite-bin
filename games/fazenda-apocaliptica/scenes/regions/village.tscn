@@ -1,0 +1,2287 @@
+[gd_scene load_steps=88 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/tex_barn.png" id="tex_barn"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_ground.png" id="tex_ground"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_hay.png" id="tex_hay"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_leaves.png" id="tex_leaves"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_metal.png" id="tex_metal"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_road.png" id="tex_road"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_roof.png" id="tex_roof"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_soil.png" id="tex_soil"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_stone.png" id="tex_stone"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_trunk.png" id="tex_trunk"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_wall.png" id="tex_wall"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_wood.png" id="tex_wood"]
+[ext_resource type="Script" path="res://scripts/interaction/collectible.gd" id="collectible"]
+[ext_resource type="Script" path="res://scripts/interaction/inspectable.gd" id="inspectable"]
+[ext_resource type="Resource" path="res://resources/items/ration.tres" id="item_ration"]
+[ext_resource type="Resource" path="res://resources/items/plank.tres" id="item_plank"]
+[ext_resource type="Resource" path="res://resources/items/scrap_metal.tres" id="item_scrap_metal"]
+[ext_resource type="Resource" path="res://resources/items/fuel_can.tres" id="item_fuel_can"]
+[ext_resource type="Resource" path="res://resources/items/repair_kit.tres" id="item_repair_kit"]
+[ext_resource type="Resource" path="res://resources/items/potato_seed.tres" id="item_potato_seed"]
+[ext_resource type="Resource" path="res://resources/items/wheat_seed.tres" id="item_wheat_seed"]
+[ext_resource type="Resource" path="res://resources/items/tomato_seed.tres" id="item_tomato_seed"]
+[ext_resource type="Resource" path="res://resources/items/compost.tres" id="item_compost"]
+[ext_resource type="Resource" path="res://resources/items/wood_log.tres" id="item_wood_log"]
+[ext_resource type="Resource" path="res://resources/items/stone.tres" id="item_stone"]
+[ext_resource type="Resource" path="res://resources/items/corn_seed.tres" id="item_corn_seed"]
+
+[sub_resource type="StandardMaterial3D" id="M_GROUND"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_ground")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_ROAD"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_road")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_WALL"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_wall")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_BARN"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_barn")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_ROOF"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_roof")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_WOOD"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_wood")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_HAY"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_hay")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_TRUNK"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_trunk")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_LEAVES"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_leaves")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_STONE"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_stone")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_METAL"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_metal")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="M_SOIL"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_soil")
+texture_filter = 0
+roughness = 1.0
+uv1_scale = Vector3(1.0, 1.0, 1.0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_12"]
+size = Vector3(160, 1, 160)
+
+[sub_resource type="BoxMesh" id="BoxMesh_13"]
+size = Vector3(160, 1, 160)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_14"]
+size = Vector3(160, 0.06, 6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_15"]
+size = Vector3(160, 0.06, 6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_16"]
+size = Vector3(1.2, 2.8, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_17"]
+size = Vector3(1.2, 2.8, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_18"]
+size = Vector3(1.2, 1, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_19"]
+size = Vector3(1.2, 1, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_20"]
+size = Vector3(1.2, 0.8, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_21"]
+size = Vector3(1.2, 0.8, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_22"]
+size = Vector3(6.6, 2.8, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_23"]
+size = Vector3(6.6, 2.8, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_24"]
+size = Vector3(4, 2.8, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_25"]
+size = Vector3(4, 2.8, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_26"]
+size = Vector3(1, 0.8, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_27"]
+size = Vector3(1, 0.8, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_28"]
+size = Vector3(0.2, 2.8, 7)
+
+[sub_resource type="BoxMesh" id="BoxMesh_29"]
+size = Vector3(0.2, 2.8, 7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_30"]
+size = Vector3(9.6, 0.25, 7.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_31"]
+size = Vector3(9.6, 0.25, 7.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_32"]
+size = Vector3(9, 0.12, 7)
+
+[sub_resource type="BoxMesh" id="BoxMesh_33"]
+size = Vector3(9, 0.12, 7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_34"]
+size = Vector3(1.2, 4.4, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_35"]
+size = Vector3(1.2, 4.4, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_36"]
+size = Vector3(1.2, 2.4, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_37"]
+size = Vector3(1.2, 2.4, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_38"]
+size = Vector3(7.6, 4.4, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_39"]
+size = Vector3(7.6, 4.4, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_40"]
+size = Vector3(4.5, 4.4, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_41"]
+size = Vector3(4.5, 4.4, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_42"]
+size = Vector3(1, 2.4, 0.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_43"]
+size = Vector3(1, 2.4, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_44"]
+size = Vector3(0.2, 4.4, 14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_45"]
+size = Vector3(0.2, 4.4, 14)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_46"]
+size = Vector3(10.6, 0.25, 14.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_47"]
+size = Vector3(10.6, 0.25, 14.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_48"]
+size = Vector3(10, 0.12, 14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_49"]
+size = Vector3(10, 0.12, 14)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_50"]
+size = Vector3(4, 11, 4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_51"]
+size = Vector3(4, 11, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_52"]
+size = Vector3(2.4, 0.9, 2.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_53"]
+size = Vector3(2.4, 0.9, 2.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_54"]
+size = Vector3(3.2, 0.9, 1.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_55"]
+size = Vector3(3.2, 0.9, 1.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_56"]
+size = Vector3(0.35, 0.12, 0.25)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_57"]
+radius = 0.25
+height = 2.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_58"]
+top_radius = 0.18
+bottom_radius = 0.26
+height = 2.4
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_59"]
+top_radius = 0.0
+bottom_radius = 1.4
+height = 3.4
+radial_segments = 6
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_60"]
+size = Vector3(1.6, 0.1, 0.1)
+
+[node name="Village" type="Node3D"]
+
+[node name="Terrain" type="Node3D" parent="."]
+
+[node name="Buildings" type="Node3D" parent="."]
+
+[node name="Pickups" type="Node3D" parent="."]
+
+[node name="Props" type="Node3D" parent="."]
+
+[node name="Forest" type="Node3D" parent="."]
+
+[node name="Ground" type="StaticBody3D" parent="Terrain"]
+position = Vector3(0, -0.5, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Terrain/Ground"]
+shape = SubResource("BoxShape3D_12")
+
+[node name="Mesh" type="MeshInstance3D" parent="Terrain/Ground"]
+mesh = SubResource("BoxMesh_13")
+surface_material_override/0 = SubResource("M_GROUND")
+
+[node name="Road" type="MeshInstance3D" parent="Terrain"]
+position = Vector3(0, 0, 0)
+rotation = Vector3(0, 0, 0)
+mesh = SubResource("BoxMesh_15")
+surface_material_override/0 = SubResource("M_ROAD")
+
+[node name="House1" type="Node3D" parent="Buildings"]
+position = Vector3(-45, 0, -16)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(-3.9, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallN1"]
+shape = SubResource("BoxShape3D_16")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallN1"]
+mesh = SubResource("BoxMesh_17")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(-2.7, 0.5, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallN2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallN2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(-2.7, 2.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallN3"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallN3"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN4" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(1.2, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallN4"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallN4"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(-2.5, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallS1"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallS1"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(0, 2.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallS2"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallS2"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(2.5, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallS3"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallS3"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(-4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallW1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallW1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/WallE1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/WallE1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(0, 2.925, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/Roof"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/Roof"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/House1"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House1/Floor"]
+shape = SubResource("BoxShape3D_32")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House1/Floor"]
+mesh = SubResource("BoxMesh_33")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="House2" type="Node3D" parent="Buildings"]
+position = Vector3(-15, 0, -16)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(-3.9, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallN1"]
+shape = SubResource("BoxShape3D_16")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallN1"]
+mesh = SubResource("BoxMesh_17")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(-2.7, 0.5, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallN2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallN2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(-2.7, 2.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallN3"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallN3"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN4" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(1.2, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallN4"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallN4"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(-2.5, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallS1"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallS1"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(0, 2.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallS2"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallS2"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(2.5, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallS3"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallS3"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(-4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallW1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallW1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/WallE1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/WallE1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(0, 2.925, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/Roof"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/Roof"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/House2"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House2/Floor"]
+shape = SubResource("BoxShape3D_32")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House2/Floor"]
+mesh = SubResource("BoxMesh_33")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="House3" type="Node3D" parent="Buildings"]
+position = Vector3(20, 0, -16)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(-3.9, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallN1"]
+shape = SubResource("BoxShape3D_16")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallN1"]
+mesh = SubResource("BoxMesh_17")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(-2.7, 0.5, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallN2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallN2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(-2.7, 2.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallN3"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallN3"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN4" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(1.2, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallN4"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallN4"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(-2.5, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallS1"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallS1"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(0, 2.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallS2"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallS2"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(2.5, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallS3"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallS3"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(-4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallW1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallW1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/WallE1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/WallE1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(0, 2.925, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/Roof"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/Roof"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/House3"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House3/Floor"]
+shape = SubResource("BoxShape3D_32")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House3/Floor"]
+mesh = SubResource("BoxMesh_33")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="House4" type="Node3D" parent="Buildings"]
+position = Vector3(-35, 0, 16)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(-2.5, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallN1"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallN1"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(0, 2.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallN2"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallN2"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(2.5, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallN3"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallN3"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(-1.2, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallS1"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallS1"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(2.7, 0.5, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallS2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallS2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(2.7, 2.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallS3"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallS3"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS4" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(3.9, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallS4"]
+shape = SubResource("BoxShape3D_16")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallS4"]
+mesh = SubResource("BoxMesh_17")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(-4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallW1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallW1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/WallE1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/WallE1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(0, 2.925, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/Roof"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/Roof"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/House4"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House4/Floor"]
+shape = SubResource("BoxShape3D_32")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House4/Floor"]
+mesh = SubResource("BoxMesh_33")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="House5" type="Node3D" parent="Buildings"]
+position = Vector3(-5, 0, 16)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(-2.5, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallN1"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallN1"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(0, 2.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallN2"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallN2"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(2.5, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallN3"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallN3"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(-1.2, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallS1"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallS1"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(2.7, 0.5, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallS2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallS2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(2.7, 2.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallS3"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallS3"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS4" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(3.9, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallS4"]
+shape = SubResource("BoxShape3D_16")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallS4"]
+mesh = SubResource("BoxMesh_17")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(-4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallW1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallW1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/WallE1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/WallE1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(0, 2.925, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/Roof"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/Roof"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/House5"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House5/Floor"]
+shape = SubResource("BoxShape3D_32")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House5/Floor"]
+mesh = SubResource("BoxMesh_33")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="House6" type="Node3D" parent="Buildings"]
+position = Vector3(28, 0, 16)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(-2.5, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallN1"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallN1"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(0, 2.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallN2"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallN2"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(2.5, 1.4, -3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallN3"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallN3"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(-1.2, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallS1"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallS1"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(2.7, 0.5, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallS2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallS2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(2.7, 2.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallS3"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallS3"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallS4" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(3.9, 1.4, 3.5)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallS4"]
+shape = SubResource("BoxShape3D_16")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallS4"]
+mesh = SubResource("BoxMesh_17")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(-4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallW1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallW1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(4.5, 1.4, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/WallE1"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/WallE1"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("M_WALL")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(0, 2.925, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/Roof"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/Roof"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/House6"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/House6/Floor"]
+shape = SubResource("BoxShape3D_32")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/House6/Floor"]
+mesh = SubResource("BoxMesh_33")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Church" type="Node3D" parent="Buildings"]
+position = Vector3(45, 0, -18)
+
+[node name="WallN1" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(-4.4, 2.2, -7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallN1"]
+shape = SubResource("BoxShape3D_34")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallN1"]
+mesh = SubResource("BoxMesh_35")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallN2" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(-3.2, 0.5, -7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallN2"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallN2"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallN3" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(-3.2, 3.2, -7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallN3"]
+shape = SubResource("BoxShape3D_36")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallN3"]
+mesh = SubResource("BoxMesh_37")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallN4" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(1.2, 2.2, -7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallN4"]
+shape = SubResource("BoxShape3D_38")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallN4"]
+mesh = SubResource("BoxMesh_39")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallS1" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(-2.75, 2.2, 7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallS1"]
+shape = SubResource("BoxShape3D_40")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallS1"]
+mesh = SubResource("BoxMesh_41")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallS2" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(0, 3.2, 7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallS2"]
+shape = SubResource("BoxShape3D_42")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallS2"]
+mesh = SubResource("BoxMesh_43")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallS3" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(2.75, 2.2, 7)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallS3"]
+shape = SubResource("BoxShape3D_40")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallS3"]
+mesh = SubResource("BoxMesh_41")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallW1" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(-5, 2.2, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallW1"]
+shape = SubResource("BoxShape3D_44")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallW1"]
+mesh = SubResource("BoxMesh_45")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WallE1" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(5, 2.2, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/WallE1"]
+shape = SubResource("BoxShape3D_44")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/WallE1"]
+mesh = SubResource("BoxMesh_45")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="Roof" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(0, 4.525, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/Roof"]
+shape = SubResource("BoxShape3D_46")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/Roof"]
+mesh = SubResource("BoxMesh_47")
+surface_material_override/0 = SubResource("M_ROOF")
+
+[node name="Floor" type="StaticBody3D" parent="Buildings/Church"]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Church/Floor"]
+shape = SubResource("BoxShape3D_48")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Church/Floor"]
+mesh = SubResource("BoxMesh_49")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Tower" type="StaticBody3D" parent="Buildings"]
+position = Vector3(45, 5.5, -26)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Buildings/Tower"]
+shape = SubResource("BoxShape3D_50")
+
+[node name="Mesh" type="MeshInstance3D" parent="Buildings/Tower"]
+mesh = SubResource("BoxMesh_51")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WellRing" type="Node3D" parent="Props"]
+position = Vector3(0, 0, 0)
+
+[node name="WellBase" type="StaticBody3D" parent="Props"]
+position = Vector3(0, 0.45, 6)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Props/WellBase"]
+shape = SubResource("BoxShape3D_52")
+
+[node name="Mesh" type="MeshInstance3D" parent="Props/WellBase"]
+mesh = SubResource("BoxMesh_53")
+surface_material_override/0 = SubResource("M_STONE")
+
+[node name="WagonWreck" type="StaticBody3D" parent="Props"]
+position = Vector3(-25, 0.45, 4)
+rotation = Vector3(0, 0.20944, 0.069813)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Props/WagonWreck"]
+shape = SubResource("BoxShape3D_54")
+
+[node name="Mesh" type="MeshInstance3D" parent="Props/WagonWreck"]
+mesh = SubResource("BoxMesh_55")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot01" type="Node3D" parent="Pickups"]
+position = Vector3(-45, 0.12, -17)
+script = ExtResource("collectible")
+object_id = &"village.pickup.01"
+item = ExtResource("item_ration")
+amount = 1
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot01"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot02" type="Node3D" parent="Pickups"]
+position = Vector3(-45.8, 0.12, -14.8)
+script = ExtResource("collectible")
+object_id = &"village.pickup.02"
+item = ExtResource("item_plank")
+amount = 3
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot02"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot03" type="Node3D" parent="Pickups"]
+position = Vector3(-15, 0.12, -17)
+script = ExtResource("collectible")
+object_id = &"village.pickup.03"
+item = ExtResource("item_scrap_metal")
+amount = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot03"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_METAL")
+
+[node name="Loot04" type="Node3D" parent="Pickups"]
+position = Vector3(-14, 0.12, -14.5)
+script = ExtResource("collectible")
+object_id = &"village.pickup.04"
+item = ExtResource("item_ration")
+amount = 1
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot04"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot05" type="Node3D" parent="Pickups"]
+position = Vector3(20, 0.12, -17)
+script = ExtResource("collectible")
+object_id = &"village.pickup.05"
+item = ExtResource("item_potato_seed")
+amount = 3
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot05"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot06" type="Node3D" parent="Pickups"]
+position = Vector3(21, 0.12, -14.6)
+script = ExtResource("collectible")
+object_id = &"village.pickup.06"
+item = ExtResource("item_fuel_can")
+amount = 1
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot06"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_METAL")
+
+[node name="Loot07" type="Node3D" parent="Pickups"]
+position = Vector3(-35, 0.12, 17)
+script = ExtResource("collectible")
+object_id = &"village.pickup.07"
+item = ExtResource("item_wood_log")
+amount = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot07"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot08" type="Node3D" parent="Pickups"]
+position = Vector3(-34, 0.12, 14.5)
+script = ExtResource("collectible")
+object_id = &"village.pickup.08"
+item = ExtResource("item_compost")
+amount = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot08"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot09" type="Node3D" parent="Pickups"]
+position = Vector3(-5, 0.12, 17)
+script = ExtResource("collectible")
+object_id = &"village.pickup.09"
+item = ExtResource("item_ration")
+amount = 1
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot09"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot10" type="Node3D" parent="Pickups"]
+position = Vector3(-4, 0.12, 14.5)
+script = ExtResource("collectible")
+object_id = &"village.pickup.10"
+item = ExtResource("item_scrap_metal")
+amount = 3
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot10"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_METAL")
+
+[node name="Loot11" type="Node3D" parent="Pickups"]
+position = Vector3(28, 0.12, 17)
+script = ExtResource("collectible")
+object_id = &"village.pickup.11"
+item = ExtResource("item_wheat_seed")
+amount = 3
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot11"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot12" type="Node3D" parent="Pickups"]
+position = Vector3(29, 0.12, 14.8)
+script = ExtResource("collectible")
+object_id = &"village.pickup.12"
+item = ExtResource("item_plank")
+amount = 4
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot12"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot13" type="Node3D" parent="Pickups"]
+position = Vector3(45, 0.12, -19)
+script = ExtResource("collectible")
+object_id = &"village.pickup.13"
+item = ExtResource("item_repair_kit")
+amount = 1
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot13"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_METAL")
+
+[node name="Loot14" type="Node3D" parent="Pickups"]
+position = Vector3(44, 0.12, -14)
+script = ExtResource("collectible")
+object_id = &"village.pickup.14"
+item = ExtResource("item_ration")
+amount = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot14"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Loot15" type="Node3D" parent="Pickups"]
+position = Vector3(-60, 0, 8)
+script = ExtResource("collectible")
+object_id = &"village.pickup.15"
+item = ExtResource("item_scrap_metal")
+amount = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot15"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_METAL")
+
+[node name="Loot16" type="Node3D" parent="Pickups"]
+position = Vector3(10, 0, -6)
+script = ExtResource("collectible")
+object_id = &"village.pickup.16"
+item = ExtResource("item_stone")
+amount = 3
+
+[node name="Mesh" type="MeshInstance3D" parent="Pickups/Loot16"]
+position = Vector3(0, 0.06, 0)
+mesh = SubResource("BoxMesh_56")
+surface_material_override/0 = SubResource("M_WOOD")
+
+[node name="Note1" type="Node3D" parent="Buildings"]
+position = Vector3(-44, 1, -17.5)
+script = ExtResource("inspectable")
+object_id = &"village.note.baker"
+prompt_text = "Ler bilhete"
+text = "Bilhete na bancada: Fechei a padaria. Quem ficou diz que escuta passos no telhado quando a lua some. Levei o fermento e o cachorro."
+size = Vector3(0.5, 0.5, 0.5)
+
+[node name="Note2" type="Node3D" parent="Buildings"]
+position = Vector3(28, 1, 17.5)
+script = ExtResource("inspectable")
+object_id = &"village.note.window"
+prompt_text = "Ler diário"
+text = "Diário: dia 9. A luz afasta eles, mas o gerador da igreja secou. Se alguém ler isto: há combustível na casa do lado leste."
+size = Vector3(0.5, 0.5, 0.5)
+
+[node name="Note3" type="Node3D" parent="Buildings"]
+position = Vector3(45, 1, -22)
+script = ExtResource("inspectable")
+object_id = &"village.note.church"
+prompt_text = "Ler recado"
+text = "Recado no altar: Não toquem o sino. Eles respondem ao sino."
+size = Vector3(0.5, 0.5, 0.5)
+
+[node name="Tree001" type="StaticBody3D" parent="Forest"]
+position = Vector3(-27.482, 0, -54.468)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree001"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree001"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree001"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree002" type="StaticBody3D" parent="Forest"]
+position = Vector3(23.546, 0, -66.7)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree002"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree002"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree002"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree003" type="StaticBody3D" parent="Forest"]
+position = Vector3(-67.103, 0, -63.849)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree003"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree003"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree003"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree004" type="StaticBody3D" parent="Forest"]
+position = Vector3(-11.775, 0, 50.989)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree004"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree004"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree004"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree005" type="StaticBody3D" parent="Forest"]
+position = Vector3(-58.687, 0, -43.175)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree005"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree005"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree005"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree006" type="StaticBody3D" parent="Forest"]
+position = Vector3(19.88, 0, 69.843)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree006"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree006"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree006"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree007" type="StaticBody3D" parent="Forest"]
+position = Vector3(74.296, 0, -70.733)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree007"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree007"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree007"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree008" type="StaticBody3D" parent="Forest"]
+position = Vector3(55.921, 0, -32.821)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree008"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree008"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree008"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree009" type="StaticBody3D" parent="Forest"]
+position = Vector3(-55.496, 0, -59.624)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree009"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree009"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree009"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree010" type="StaticBody3D" parent="Forest"]
+position = Vector3(-29.877, 0, 49.316)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree010"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree010"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree010"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree011" type="StaticBody3D" parent="Forest"]
+position = Vector3(7.4481, 0, -68.205)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree011"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree011"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree011"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree012" type="StaticBody3D" parent="Forest"]
+position = Vector3(-68.702, 0, -45.87)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree012"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree012"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree012"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree013" type="StaticBody3D" parent="Forest"]
+position = Vector3(-7.3032, 0, -31.236)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree013"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree013"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree013"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree014" type="StaticBody3D" parent="Forest"]
+position = Vector3(45.923, 0, 31.043)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree014"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree014"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree014"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree015" type="StaticBody3D" parent="Forest"]
+position = Vector3(3.9307, 0, 58.521)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree015"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree015"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree015"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree016" type="StaticBody3D" parent="Forest"]
+position = Vector3(35.793, 0, -33.082)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree016"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree016"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree016"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree017" type="StaticBody3D" parent="Forest"]
+position = Vector3(74.907, 0, -59.582)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree017"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree017"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree017"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree018" type="StaticBody3D" parent="Forest"]
+position = Vector3(-12.773, 0, 40.114)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree018"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree018"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree018"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree019" type="StaticBody3D" parent="Forest"]
+position = Vector3(58.575, 0, -29.055)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree019"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree019"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree019"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree020" type="StaticBody3D" parent="Forest"]
+position = Vector3(53.035, 0, 69.37)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree020"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree020"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree020"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree021" type="StaticBody3D" parent="Forest"]
+position = Vector3(-68.536, 0, 31.433)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree021"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree021"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree021"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree022" type="StaticBody3D" parent="Forest"]
+position = Vector3(22.952, 0, 76.923)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree022"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree022"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree022"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree023" type="StaticBody3D" parent="Forest"]
+position = Vector3(50.22, 0, -33.603)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree023"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree023"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree023"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree024" type="StaticBody3D" parent="Forest"]
+position = Vector3(-51.784, 0, -59.733)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree024"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree024"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree024"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree025" type="StaticBody3D" parent="Forest"]
+position = Vector3(-68.803, 0, 41.844)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree025"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree025"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree025"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree026" type="StaticBody3D" parent="Forest"]
+position = Vector3(-57.823, 0, -39.372)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree026"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree026"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree026"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree027" type="StaticBody3D" parent="Forest"]
+position = Vector3(-17.012, 0, 57.942)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree027"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree027"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree027"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree028" type="StaticBody3D" parent="Forest"]
+position = Vector3(7.7126, 0, 59.808)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree028"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree028"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree028"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree029" type="StaticBody3D" parent="Forest"]
+position = Vector3(49.808, 0, 56.782)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree029"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree029"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree029"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree030" type="StaticBody3D" parent="Forest"]
+position = Vector3(-22.032, 0, 59.934)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree030"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree030"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree030"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree031" type="StaticBody3D" parent="Forest"]
+position = Vector3(71.406, 0, -54.456)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree031"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree031"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree031"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree032" type="StaticBody3D" parent="Forest"]
+position = Vector3(-50.51, 0, -41.815)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree032"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree032"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree032"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree033" type="StaticBody3D" parent="Forest"]
+position = Vector3(13.903, 0, -37.012)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree033"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree033"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree033"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree034" type="StaticBody3D" parent="Forest"]
+position = Vector3(70.683, 0, 29.717)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree034"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree034"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree034"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree035" type="StaticBody3D" parent="Forest"]
+position = Vector3(27.487, 0, -69.577)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree035"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree035"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree035"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")
+
+[node name="Tree036" type="StaticBody3D" parent="Forest"]
+position = Vector3(62.327, 0, 43.675)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Forest/Tree036"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_57")
+
+[node name="Trunk" type="MeshInstance3D" parent="Forest/Tree036"]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("CylinderMesh_58")
+surface_material_override/0 = SubResource("M_TRUNK")
+
+[node name="Crown" type="MeshInstance3D" parent="Forest/Tree036"]
+position = Vector3(0, 3.5, 0)
+mesh = SubResource("CylinderMesh_59")
+surface_material_override/0 = SubResource("M_LEAVES")

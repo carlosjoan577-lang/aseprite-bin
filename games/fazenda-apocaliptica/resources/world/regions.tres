@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="RegionBook" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/region_def.gd" id="def"]
+[ext_resource type="Script" path="res://scripts/world/region_book.gd" id="book"]
+[ext_resource type="PackedScene" path="res://scenes/regions/village.tscn" id="scene_village"]
+[ext_resource type="PackedScene" path="res://scenes/regions/depot.tscn" id="scene_depot"]
+[ext_resource type="PackedScene" path="res://scenes/regions/marsh.tscn" id="scene_marsh"]
+
+[sub_resource type="Resource" id="R_farm"]
+script = ExtResource("def")
+id = &"farm"
+display_name = "Fazenda"
+center = Vector3(0, 0, 5)
+size = Vector2(100, 90)
+danger = 0
+blurb = "Casa, celeiro e horta. O único lugar onde a luz ainda funciona."
+poi_names = PackedStringArray("Casa da fazenda", "Celeiro", "Horta", "Poço")
+poi_positions = PackedVector3Array(0, 0, -4, -16, 0, -2, 9, 0, 11, 6, 0, 8)
+
+[sub_resource type="Resource" id="R_village"]
+script = ExtResource("def")
+id = &"village"
+display_name = "Vila Abandonada"
+scene = ExtResource("scene_village")
+center = Vector3(190, 0, 30)
+size = Vector2(110, 70)
+danger = 1
+blurb = "Casas vazias ao longo da estrada. Alguém saiu com pressa."
+poi_names = PackedStringArray("Igreja", "Casa da padaria", "Praça do poço")
+poi_positions = PackedVector3Array(235, 0, 12, 145, 0, 14, 190, 0, 30)
+
+[sub_resource type="Resource" id="R_depot"]
+script = ExtResource("def")
+id = &"depot"
+display_name = "Depósito Industrial"
+scene = ExtResource("scene_depot")
+center = Vector3(-190, 0, 30)
+size = Vector2(100, 70)
+danger = 2
+blurb = "Galpões e silos. Sucata e combustível, e sombras entre os contêineres."
+poi_names = PackedStringArray("Armazém", "Silo", "Pátio dos contêineres")
+poi_positions = PackedVector3Array(-210, 0, 16, -165, 0, 14, -190, 0, 48)
+
+[sub_resource type="Resource" id="R_marsh"]
+script = ExtResource("def")
+id = &"marsh"
+display_name = "Pântano"
+scene = ExtResource("scene_marsh")
+center = Vector3(0, 0, -190)
+size = Vector2(120, 110)
+danger = 2
+blurb = "Água parada, árvores mortas e um barraco no meio do nada."
+poi_names = PackedStringArray("Barraco do pescador", "Trilha morta", "Lagoa escura")
+poi_positions = PackedVector3Array(0, 0, -190, 0, 0, -150, -30, 0, -215)
+
+[resource]
+script = ExtResource("book")
+regions = Array[ExtResource("def")]([SubResource("R_farm"), SubResource("R_village"), SubResource("R_depot"), SubResource("R_marsh")])

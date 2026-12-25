@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="RecipeBook" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/recipe_book.gd" id="book"]
+[ext_resource type="Script" path="res://scripts/inventory/recipe_def.gd" id="recipe"]
+[ext_resource type="Resource" path="res://resources/recipes/plank.tres" id="r_plank"]
+[ext_resource type="Resource" path="res://resources/recipes/roasted_corn.tres" id="r_roasted_corn"]
+[ext_resource type="Resource" path="res://resources/recipes/baked_potato.tres" id="r_baked_potato"]
+[ext_resource type="Resource" path="res://resources/recipes/bread.tres" id="r_bread"]
+[ext_resource type="Resource" path="res://resources/recipes/salad.tres" id="r_salad"]
+[ext_resource type="Resource" path="res://resources/recipes/compost.tres" id="r_compost"]
+[ext_resource type="Resource" path="res://resources/recipes/repair_kit.tres" id="r_repair_kit"]
+
+[resource]
+script = ExtResource("book")
+recipes = Array[ExtResource("recipe")]([ExtResource("r_plank"), ExtResource("r_roasted_corn"), ExtResource("r_baked_potato"), ExtResource("r_bread"), ExtResource("r_salad"), ExtResource("r_compost"), ExtResource("r_repair_kit")])

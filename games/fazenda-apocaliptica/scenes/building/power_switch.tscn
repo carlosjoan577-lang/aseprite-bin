@@ -1,0 +1,46 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/energy/power_switch.gd" id="main"]
+[ext_resource type="Script" path="res://scripts/energy/switch_toggle.gd" id="toggle"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_metal.png" id="grid"]
+
+[sub_resource type="StandardMaterial3D" id="M_Main"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("grid")
+texture_filter = 0
+roughness = 1.0
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(0.4, 1.1, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2"]
+size = Vector3(0.4, 1.1, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_3"]
+size = Vector3(0.06, 0.25, 0.06)
+
+[node name="PowerSwitch" type="StaticBody3D"]
+collision_layer = 17
+collision_mask = 0
+script = ExtResource("main")
+socket_height = 0.9
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.55, 0)
+shape = SubResource("BoxShape3D_1")
+
+[node name="Box" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.55, 0)
+mesh = SubResource("BoxMesh_2")
+surface_material_override/0 = SubResource("M_Main")
+
+[node name="Lever" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.75, 0.17)
+mesh = SubResource("BoxMesh_3")
+
+[node name="Toggle" type="Node3D" parent="."]
+position = Vector3(0, 0.75, 0.17)
+script = ExtResource("toggle")
+box_size = Vector3(0.3, 0.35, 0.2)

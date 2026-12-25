@@ -1,0 +1,68 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/workbench.gd" id="main"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_wood.png" id="grid"]
+
+[sub_resource type="StandardMaterial3D" id="M_Main"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("grid")
+texture_filter = 0
+roughness = 1.0
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(1.6, 0.9, 0.7)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2"]
+size = Vector3(1.6, 0.9, 0.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(1.6, 0.1, 0.7)
+
+[sub_resource type="BoxMesh" id="BoxMesh_4"]
+size = Vector3(1.6, 0.1, 0.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5"]
+size = Vector3(0.12, 0.8, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_6"]
+size = Vector3(0.12, 0.8, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7"]
+size = Vector3(0.12, 0.8, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_8"]
+size = Vector3(0.12, 0.8, 0.6)
+
+[node name="Workbench" type="StaticBody3D"]
+collision_layer = 17
+collision_mask = 0
+script = ExtResource("main")
+
+[node name="Shape0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.85, 0)
+shape = SubResource("BoxShape3D_3")
+
+[node name="Mesh0" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.85, 0)
+mesh = SubResource("BoxMesh_4")
+surface_material_override/0 = SubResource("M_Main")
+
+[node name="Shape1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.7, 0.4, 0)
+shape = SubResource("BoxShape3D_5")
+
+[node name="Mesh1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.7, 0.4, 0)
+mesh = SubResource("BoxMesh_6")
+surface_material_override/0 = SubResource("M_Main")
+
+[node name="Shape2" type="CollisionShape3D" parent="."]
+position = Vector3(0.7, 0.4, 0)
+shape = SubResource("BoxShape3D_7")
+
+[node name="Mesh2" type="MeshInstance3D" parent="."]
+position = Vector3(0.7, 0.4, 0)
+mesh = SubResource("BoxMesh_8")
+surface_material_override/0 = SubResource("M_Main")

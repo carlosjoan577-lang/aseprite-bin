@@ -1,0 +1,82 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/creatures/errante.gd" id="main"]
+[ext_resource type="Resource" path="res://resources/creatures/errante.tres" id="cfg"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_skin.png" id="grid"]
+
+[sub_resource type="StandardMaterial3D" id="M_Skin"]
+albedo_color = Color(0.7, 0.68, 0.72, 1)
+albedo_texture = ExtResource("grid")
+texture_filter = 0
+roughness = 1.0
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
+radius = 0.38
+height = 1.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_2"]
+size = Vector3(0.16, 0.9, 0.18)
+
+[sub_resource type="BoxMesh" id="BoxMesh_3"]
+size = Vector3(0.5, 0.75, 0.28)
+
+[sub_resource type="BoxMesh" id="BoxMesh_4"]
+size = Vector3(0.12, 1.1, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_5"]
+size = Vector3(0.24, 0.28, 0.24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_6"]
+size = Vector3(0.2, 0.05, 0.03)
+
+[node name="Errante" type="CharacterBody3D"]
+collision_layer = 8
+collision_mask = 3
+script = ExtResource("main")
+config = ExtResource("cfg")
+floor_snap_length = 0.4
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.95, 0)
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="LegL" type="MeshInstance3D" parent="Model"]
+position = Vector3(-0.14, 0.45, 0)
+mesh = SubResource("BoxMesh_2")
+surface_material_override/0 = SubResource("M_Skin")
+
+[node name="LegR" type="MeshInstance3D" parent="Model"]
+position = Vector3(0.14, 0.45, 0)
+mesh = SubResource("BoxMesh_2")
+surface_material_override/0 = SubResource("M_Skin")
+
+[node name="Torso" type="MeshInstance3D" parent="Model"]
+position = Vector3(0, 1.25, 0)
+mesh = SubResource("BoxMesh_3")
+surface_material_override/0 = SubResource("M_Skin")
+rotation_degrees = Vector3(8, 0, 0)
+
+[node name="ArmL" type="MeshInstance3D" parent="Model"]
+position = Vector3(-0.42, 1.05, -0.08)
+mesh = SubResource("BoxMesh_4")
+surface_material_override/0 = SubResource("M_Skin")
+rotation_degrees = Vector3(-10, 0, 6)
+
+[node name="ArmR" type="MeshInstance3D" parent="Model"]
+position = Vector3(0.42, 1.05, -0.08)
+mesh = SubResource("BoxMesh_4")
+surface_material_override/0 = SubResource("M_Skin")
+rotation_degrees = Vector3(-10, 0, -6)
+
+[node name="Head" type="MeshInstance3D" parent="Model"]
+position = Vector3(0, 1.85, -0.1)
+mesh = SubResource("BoxMesh_5")
+surface_material_override/0 = SubResource("M_Skin")
+
+[node name="Eyes" type="MeshInstance3D" parent="Model"]
+position = Vector3(0, 1.88, -0.23)
+mesh = SubResource("BoxMesh_6")

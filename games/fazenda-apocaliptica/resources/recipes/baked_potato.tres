@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="RecipeDef" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/recipe_def.gd" id="recipe"]
+[ext_resource type="Script" path="res://scripts/inventory/item_stack.gd" id="stack"]
+[ext_resource type="Resource" path="res://resources/items/potato.tres" id="item_potato"]
+[ext_resource type="Resource" path="res://resources/items/wood_log.tres" id="item_wood_log"]
+[ext_resource type="Resource" path="res://resources/items/baked_potato.tres" id="item_baked_potato"]
+
+[sub_resource type="Resource" id="Stack_0"]
+script = ExtResource("stack")
+item = ExtResource("item_potato")
+count = 1
+
+[sub_resource type="Resource" id="Stack_1"]
+script = ExtResource("stack")
+item = ExtResource("item_wood_log")
+count = 1
+
+[sub_resource type="Resource" id="Stack_2"]
+script = ExtResource("stack")
+item = ExtResource("item_baked_potato")
+count = 1
+
+[resource]
+script = ExtResource("recipe")
+id = &"baked_potato"
+display_name = "Batata assada"
+inputs = Array[ExtResource("stack")]([SubResource("Stack_0"), SubResource("Stack_1")])
+outputs = Array[ExtResource("stack")]([SubResource("Stack_2")])

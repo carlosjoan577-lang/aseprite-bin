@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="RecipeDef" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/recipe_def.gd" id="recipe"]
+[ext_resource type="Script" path="res://scripts/inventory/item_stack.gd" id="stack"]
+[ext_resource type="Resource" path="res://resources/items/corn.tres" id="item_corn"]
+[ext_resource type="Resource" path="res://resources/items/wood_log.tres" id="item_wood_log"]
+[ext_resource type="Resource" path="res://resources/items/roasted_corn.tres" id="item_roasted_corn"]
+
+[sub_resource type="Resource" id="Stack_0"]
+script = ExtResource("stack")
+item = ExtResource("item_corn")
+count = 1
+
+[sub_resource type="Resource" id="Stack_1"]
+script = ExtResource("stack")
+item = ExtResource("item_wood_log")
+count = 1
+
+[sub_resource type="Resource" id="Stack_2"]
+script = ExtResource("stack")
+item = ExtResource("item_roasted_corn")
+count = 1
+
+[resource]
+script = ExtResource("recipe")
+id = &"roasted_corn"
+display_name = "Milho assado"
+inputs = Array[ExtResource("stack")]([SubResource("Stack_0"), SubResource("Stack_1")])
+outputs = Array[ExtResource("stack")]([SubResource("Stack_2")])
