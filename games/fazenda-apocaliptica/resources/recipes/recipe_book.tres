@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="RecipeBook" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/recipe_book.gd" id="book"]
+[ext_resource type="Script" path="res://scripts/inventory/recipe_def.gd" id="recipe"]
+[ext_resource type="Resource" path="res://resources/recipes/plank.tres" id="r_plank"]
+[ext_resource type="Resource" path="res://resources/recipes/roasted_corn.tres" id="r_roasted_corn"]
+
+[resource]
+script = ExtResource("book")
+recipes = Array[ExtResource("recipe")]([ExtResource("r_plank"), ExtResource("r_roasted_corn")])

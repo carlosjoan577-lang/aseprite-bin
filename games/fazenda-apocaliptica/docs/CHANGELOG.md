@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3 — V001.3 Sobrevivência (2026-12-25)
+### Adicionado
+- Inventário por espaços (`Inventory`, `ItemDef` ampliado com categoria, pilha, peso e efeitos de uso, `ItemStack`), menu de inventário (Tab / botão Y): mover, juntar, trocar, dividir, usar.
+- Fabricação atômica por receitas em dados (`RecipeDef`, `RecipeBook`, `Crafting`): Tábua e Milho assado.
+- Sinais vitais (`PlayerVitals`, `VitalsConfig`): saúde, fôlego e fome, com HUD (barras e avisos), sprint e pulo que gastam fôlego, dano por fome, regeneração, morte e retorno provisório.
+- `GameClock` (tempo simulado) como autoload.
+- Agricultura: `CropDef` (milho), `FarmPlot` (preparar, plantar, regar, crescer, colher), horta de 4 canteiros na fazenda.
+- Novos itens no mundo: 3 latas de conserva na casa, 3 pacotes de sementes, enxada e regador no celeiro.
+- Testes: 71 testes / 405 verificações (34 novos: inventário, fabricação, vitais, canteiro, fluxo completo pela UI e pelo mundo), tour visual `tour_survival.gd`.
+### Alterado
+- `Collectible` aceita coleta parcial e recusa com inventário cheio; `Player.receive_item` devolve quantas unidades coube; `ItemDef` foi movido para `scripts/inventory/`.
+
 ## 0.1.2 — V001.2 Mundo e interação (2026-12-25)
 ### Adicionado
 - Contrato de interação (`Interactable`, `InteractResult`), `PlayerInteractor` (raio da câmera), ação `interact` (E / botão X) e prompt/aviso no HUD.

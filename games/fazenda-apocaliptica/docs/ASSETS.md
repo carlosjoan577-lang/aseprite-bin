@@ -17,3 +17,9 @@ Regra da bíblia visual: arte conceitual não vira textura final. Antes de qualq
 | `scenes/world/farm.tscn` | Mundo greybox gerado por `tools/gen_farm.py`: caixas com textura de grade, cilindros/cones de 6 lados para árvores |
 | `resources/items/{wood_log,stone,scrap_metal}.tres` | Definições mínimas de item (ID e nome) |
 | Textos de `Inspectable` (bilhete, caixa de correio, placa) | Texto provisório de teste, **não é narrativa oficial** |
+
+## V001.3 (placeholders, obra própria)
+| Arquivo | Descrição |
+|---|---|
+| `resources/items/*.tres` (10 itens), `resources/recipes/*.tres`, `resources/crops/corn.tres` | Dados de jogo gerados por `tools/gen_data.py`; nomes, descrições e números são provisórios |
+| Meshes de itens, canteiros e milho | Primitivas (cilindro, caixa, cone), sem arte |

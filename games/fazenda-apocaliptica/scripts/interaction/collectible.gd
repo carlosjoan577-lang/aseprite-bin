@@ -41,14 +41,22 @@ func _state_block_reason(actor: Node3D) -> String:
 		return tr("Nada para coletar")
 	if not actor.has_method(&"receive_item"):
 		return tr("Não é possível carregar")
+	if actor.has_method(&"can_receive") and not actor.call(&"can_receive", item, 1):
+		return tr("Inventário cheio")
 	return ""
 
 
 func _perform(actor: Node3D) -> InteractResult:
-	_collected = true
-	actor.call(&"receive_item", item, amount)
-	collected.emit(item, amount)
+	var accepted: int = int(actor.call(&"receive_item", item, amount))
+	if accepted <= 0:
+		return InteractResult.fail(tr("Inventário cheio"))
+	if accepted < amount:  # partial pickup: the remainder stays in the world
+		var taken: String = "%s x%d" % [item.display_name, accepted]
+		amount -= accepted
+		return InteractResult.ok(tr("Coletado: %s (o resto não coube)") % taken)
 	var msg: String = tr("Coletado: %s") % _label()
+	_collected = true
+	collected.emit(item, amount)
 	remove_from_group(&"interactable")
 	queue_free()
 	return InteractResult.ok(msg)

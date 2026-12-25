@@ -8,6 +8,8 @@ var _toast_label: Label
 var _toast_time: float = 0.0
 var _player: Player
 var _interactor: PlayerInteractor
+var _vitals: PlayerVitals
+var _bars: Dictionary = {}
 
 
 func _ready() -> void:
@@ -23,7 +25,7 @@ func _ready() -> void:
 	add_child(cross)
 
 	var hint := Label.new()
-	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Esc pausa  |  F3 debug")
+	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Tab inventário  |  Esc pausa  |  F3 debug")
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -33,6 +35,21 @@ func _ready() -> void:
 	hint.offset_bottom = -12.0
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
+
+	var box := VBoxContainer.new()
+	box.position = Vector2(14, 0)
+	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.offset_left = 14.0
+	box.offset_bottom = -40.0
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(box)
+	for spec: Array in [["health", "Saúde", Color(0.75, 0.2, 0.2)], ["stamina", "Fôlego", Color(0.85, 0.75, 0.25)], ["food", "Fome", Color(0.35, 0.6, 0.25)]]:
+		var bar := StatBar.new()
+		bar.fill_color = spec[2]
+		bar.caption = tr(spec[1])
+		box.add_child(bar)
+		_bars[spec[0]] = bar
 
 	_prompt_label = _make_center_label(40.0)
 	_toast_label = _make_center_label(86.0)
@@ -73,6 +90,27 @@ static func key_label(action: StringName) -> String:
 	return "?"
 
 
+func _toast(text: String) -> void:
+	_toast_label.text = text
+	_toast_time = 3.5
+
+
+func _on_food_state(state: StringName) -> void:
+	if state == &"hungry":
+		_toast(tr("Você está com fome."))
+	elif state == &"starving":
+		_toast(tr("Você está faminto. Sua saúde está caindo."))
+
+
+func _on_exhausted(exhausted: bool) -> void:
+	if exhausted:
+		_toast(tr("Sem fôlego."))
+
+
+func _on_died() -> void:
+	_toast(tr("Você apagou e acordou na entrada da fazenda."))
+
+
 func _on_interacted(_target: Interactable, result: InteractResult) -> void:
 	if not result.message.is_empty():
 		_toast_label.text = result.message
@@ -86,6 +124,14 @@ func _process(delta: float) -> void:
 			return
 		_interactor = _player.get_node("Interactor") as PlayerInteractor
 		_interactor.interacted.connect(_on_interacted)
+		_vitals = _player.vitals
+		_vitals.food_state_changed.connect(_on_food_state)
+		_vitals.exhausted_changed.connect(_on_exhausted)
+		_vitals.died.connect(_on_died)
+	if _vitals != null:
+		(_bars["health"] as StatBar).ratio = _vitals.health / _vitals.config.max_health
+		(_bars["stamina"] as StatBar).ratio = _vitals.stamina / _vitals.config.max_stamina
+		(_bars["food"] as StatBar).ratio = _vitals.food / _vitals.config.max_food
 	var prompt: String = _interactor.prompt()
 	if prompt.is_empty():
 		_prompt_label.text = ""

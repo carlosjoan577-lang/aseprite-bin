@@ -1,8 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://resources/characters/player_default.tres" id="2_cfg"]
 [ext_resource type="Script" path="res://scripts/player/player_interactor.gd" id="3_inter"]
+
+[ext_resource type="Script" path="res://scripts/player/player_vitals.gd" id="4_vit"]
+[ext_resource type="Resource" path="res://resources/characters/vitals_default.tres" id="5_vcfg"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -31,3 +34,7 @@ far = 400.0
 
 [node name="Interactor" type="Node" parent="."]
 script = ExtResource("3_inter")
+
+[node name="Vitals" type="Node" parent="."]
+script = ExtResource("4_vit")
+config = ExtResource("5_vcfg")

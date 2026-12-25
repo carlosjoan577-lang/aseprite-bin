@@ -12,20 +12,21 @@ signal item_received(item: ItemDef, amount: int)
 
 var input_enabled: bool = true
 var is_sprinting: bool = false
-## Temporary pocket contents (item id -> count). V001.3 replaces this with the real inventory.
-var carried: Dictionary = {}
+var inventory: Inventory
 
 var _pitch: float = 0.0
 var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
+@onready var vitals: PlayerVitals = $Vitals
 
 
 func _ready() -> void:
 	if config == null:
 		config = PlayerConfig.new()
 	head.position.y = config.eye_height
+	inventory = Inventory.new(config.inventory_slots)
 	_apply_settings()
 	Settings.changed.connect(_on_settings_changed)
 
@@ -51,14 +52,34 @@ func pitch() -> float:
 	return _pitch
 
 
-## Receives an item from the world (Collectible). Contract kept when the inventory arrives in V001.3.
-func receive_item(item: ItemDef, amount: int) -> void:
-	carried[item.id] = carried_count(item.id) + amount
-	item_received.emit(item, amount)
+## Receives an item from the world (Collectible). Returns how many units were accepted.
+func receive_item(item: ItemDef, amount: int) -> int:
+	var accepted: int = amount - inventory.add(item, amount)
+	if accepted > 0:
+		item_received.emit(item, accepted)
+	return accepted
+
+
+func can_receive(item: ItemDef, amount: int = 1) -> bool:
+	return inventory.can_add(item, amount)
 
 
 func carried_count(item_id: StringName) -> int:
-	return int(carried.get(item_id, 0))
+	return inventory.count(item_id)
+
+
+## Uses the item in an inventory slot (food, medicine). The item is removed only when the effect applies.
+func use_inventory_slot(slot: int) -> InteractResult:
+	var item: ItemDef = inventory.get_item(slot)
+	if item == null:
+		return InteractResult.fail(tr("Espaço vazio"))
+	if not item.is_consumable():
+		return InteractResult.fail(tr("%s não pode ser usado") % item.display_name)
+	if not vitals.can_consume(item):
+		return InteractResult.fail(tr("Não precisa agora"))
+	inventory.remove_from_slot(slot, 1)
+	vitals.consume(item)
+	return InteractResult.ok(tr("Usou: %s") % item.display_name)
 
 
 ## Teleports the player (also clears velocity) and sets the yaw.
@@ -77,12 +98,13 @@ func _physics_process(delta: float) -> void:
 	if input_enabled:
 		move_input = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 		jump_pressed = Input.is_action_just_pressed(&"jump")
-		wants_sprint = Input.is_action_pressed(&"sprint")
+		wants_sprint = Input.is_action_pressed(&"sprint") and vitals.can_sprint()
 		var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
 		if stick != Vector2.ZERO:
 			look(stick * Settings.gamepad_sensitivity * delta)
 
 	is_sprinting = wants_sprint and move_input.y < -0.1
+	vitals.tick_stamina(delta, is_sprinting)
 	var top_speed: float = config.sprint_speed if is_sprinting else config.walk_speed
 	var wish: Vector3 = global_transform.basis * Vector3(move_input.x, 0.0, move_input.y) * top_speed
 
@@ -96,7 +118,7 @@ func _physics_process(delta: float) -> void:
 
 	if on_floor:
 		velocity.y = maxf(velocity.y, 0.0)
-		if jump_pressed:
+		if jump_pressed and vitals.try_spend_stamina(vitals.config.jump_cost):
 			velocity.y = config.jump_velocity
 	else:
 		velocity.y -= _gravity * delta

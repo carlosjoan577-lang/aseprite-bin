@@ -64,3 +64,23 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 ## D-015 — Mundo da V001.2 é greybox gerado por script
 - `tools/gen_farm.py` (+ `tools/tscn.py`) gera `scenes/world/farm.tscn`: terreno plano 220x220, estrada, casa, celeiro, 110 árvores (semente fixa), coletáveis e marcadores de teste. Placeholder, sem arte final. O terreno plano é uma decisão provisória; relevo (heightmap) fica para quando houver conteúdo que o peça.
 - Árvores são nós individuais (≈330 nós no total); trocar por MultiMesh/instanciamento é tarefa de otimização (V025).
+
+## D-016 — Inventário por espaços (V001.3)
+- `Inventory` (RefCounted): N espaços (20, em `PlayerConfig.inventory_slots`), pilha por item (`ItemDef.stack_size`). `add` devolve a sobra; `remove` é tudo-ou-nada; `move` junta/troca; `split`. Probes "e se" (`simulate`, `can_add_all`, `Crafting.block_reason`) restauram o estado sem emitir `changed` (uma versão inicial emitia e a UI entrou em recursão infinita; há teste cobrindo o fluxo pela UI).
+- Peso é dado no item (`weight`), mas **não é limite** ainda. A capacidade é só por espaços. Não há registro id->ItemDef: será necessário na V001.6 (save).
+- A UI de inventário **pausa o jogo** (um jogador). Rever na V016 (multiplayer).
+- Itens não podem ser descartados pela UI (evita perder itens essenciais por clique errado). Soltar no mundo fica para depois.
+
+## D-017 — Tempo simulado: autoload `GameClock`
+- Segundo autoload (D-007 previa só `Settings`). Emite `ticked(sim_delta)`; fome, saúde e plantações integram por `sim_delta`, nunca por quadro; ticks longos são divididos em passos de no máximo 1 s (resultado igual a muitos ticks pequenos, testado). `advance()` permite testes e a recuperação de tempo ao carregar um save (V001.6). Pausa junto com a árvore. `time_scale` = 1 por enquanto; dia/noite virá na V001.5.
+
+## D-018 — Sinais vitais
+- `PlayerVitals` + `VitalsConfig` (dados). Fome e saúde em tempo simulado; fôlego em tempo real (segue as ações). Sprint e pulo gastam fôlego; ao zerar, o jogador fica "sem fôlego" e só volta a correr acima de 25%. Fome zerada causa dano contínuo; saúde regenera com fome >= 50%. Comer com tudo cheio é recusado e o item é mantido.
+- Morte (provisória, até a V001.5 definir ameaças): acorda na entrada da fazenda com 50% de saúde e fome, mantendo o inventário.
+- Todos os números são placeholders de balanceamento (V002).
+
+## D-019 — Agricultura mínima
+- `CropDef` (dados) + `FarmPlot` (interagível). Fluxo: preparar solo (enxada) -> plantar (semente) -> regar (regador) -> crescer só enquanto úmido -> colher (3 milhos + 1 semente). Simplificações declaradas: regador sempre cheio (sem fonte de água), sem nutrientes, sem murchar. Estado serializável (`to_dict/from_dict`, validado) para a V001.6.
+
+## D-020 — Receitas como dados
+- `RecipeDef`/`RecipeBook` em .tres; `Crafting.craft` é atômico (reverte se as saídas não couberem) e já aceita `station` (bancadas na V001.4). Receitas atuais: Tábua, Milho assado.

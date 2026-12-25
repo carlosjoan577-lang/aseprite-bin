@@ -15,5 +15,8 @@ extends Resource
 @export var eye_height: float = 1.62  ## m above the feet
 @export_range(10.0, 89.0) var pitch_limit_deg: float = 85.0
 
+@export_group("Inventory")
+@export_range(4, 60) var inventory_slots: int = 20
+
 @export_group("Safety")
 @export var fall_limit_y: float = -30.0  ## below this the player is returned to the spawn point

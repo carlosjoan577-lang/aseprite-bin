@@ -10,7 +10,9 @@ S.ext("Texture2D", "res://assets/textures/placeholder_grid.png", "grid")
 S.ext("Script", "res://scripts/interaction/door.gd", "door")
 S.ext("Script", "res://scripts/interaction/collectible.gd", "collectible")
 S.ext("Script", "res://scripts/interaction/inspectable.gd", "inspectable")
-for item in ("wood_log", "stone", "scrap_metal"):
+S.ext("Script", "res://scripts/farming/farm_plot.gd", "farm_plot")
+S.ext("Resource", "res://resources/crops/corn.tres", "crop_corn")
+for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "watering_can"):
     S.ext("Resource", f"res://resources/items/{item}.tres", f"item_{item}")
 
 
@@ -206,6 +208,23 @@ scraps = [((-12.5, 0, -13), 2), ((-19.2, 0, -3.5), 1), ((-16, 0, -6), 3), ((22, 
 for i, (p, n) in enumerate(scraps):
     pickup(f"Scrap{i+1:02d}", "scrap_metal", p, scrap_mesh, "M_METAL", f"farm.pickup.scrap.{i+1:02d}", amount=n, mesh_pos=(0, 0.06, 0), mesh_rot=(0, 20 * i, 6))
 
+ration_mesh = S.sub("ration_mesh", "CylinderMesh", "top_radius = 0.07\nbottom_radius = 0.07\nheight = 0.12\nradial_segments = 8\nrings = 1")
+seed_mesh = S.sub("seed_mesh", "BoxMesh", "size = Vector3(0.18, 0.05, 0.12)")
+hoe_mesh = S.sub("hoe_mesh", "BoxMesh", "size = Vector3(0.06, 0.05, 1.1)")
+can_mesh = S.sub("can_mesh", "CylinderMesh", "top_radius = 0.12\nbottom_radius = 0.14\nheight = 0.26\nradial_segments = 8\nrings = 1")
+for i, p in enumerate([(3.0, FLOOR, -2.2), (-3.2, FLOOR, -6.2), (3.4, FLOOR, -5.0)]):
+    pickup(f"Ration{i+1:02d}", "ration", p, ration_mesh, "M_METAL", f"farm.pickup.ration.{i+1:02d}", mesh_pos=(0, 0.06, 0))
+for i, p in enumerate([(7.0, 0, 7.0), (12.6, 0, 8.0), (9.3, 0, 12.8)]):
+    pickup(f"Seed{i+1:02d}", "corn_seed", p, seed_mesh, "M_HAY", f"farm.pickup.corn_seed.{i+1:02d}", amount=3, mesh_pos=(0, 0.03, 0))
+pickup("Hoe01", "hoe", (-19.5, 0, -10), hoe_mesh, "M_WOOD", "farm.pickup.hoe.01", mesh_pos=(0, 0.04, 0), mesh_rot=(0, 20, 0))
+pickup("WateringCan01", "watering_can", (-12.8, 0, -9.5), can_mesh, "M_METAL", "farm.pickup.watering_can.01", mesh_pos=(0, 0.13, 0))
+
+# garden: 2 x 2 plots (placeholder crop plots)
+S.node("Garden", "Node3D", ".")
+for i, (x, z) in enumerate([(8.6, 9.0), (10.0, 9.0), (8.6, 10.4), (10.0, 10.4)]):
+    S.node(f"Plot{i+1:02d}", "Node3D", "Garden", {"position": vec((x, 0, z)), "script": 'ExtResource("farm_plot")',
+                                                  "object_id": f'&"farm.garden.plot.{i+1:02d}"', "crop": 'ExtResource("crop_corn")'})
+
 # ------------------------------------------------------------ forest (deterministic)
 variants = {}
 for tag, k in (("S", 0.8), ("M", 1.0), ("L", 1.25)):
@@ -249,6 +268,7 @@ marker("HouseBackInside", (2.5, FLOOR + 0.05, -6.2), 0)
 marker("HouseCenter", (0, FLOOR + 0.05, -4.0), 0)
 marker("BarnLeftApproach", (-16.9, 0.05, 1.2), 0)
 marker("BarnRightApproach", (-15.1, 0.05, 1.2), 0)
+marker("GardenApproach", (8.6, 0.05, 7.4), 180)
 marker("Log01Approach", (-24, 0.05, -12.5), 0)
 marker("Scrap01Approach", (-12.5, 0.05, -11.5), 0)
 
