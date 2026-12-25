@@ -304,3 +304,14 @@ python3 -I tools/render_sprite.py HenryFtC.swf ffdec-cli.jar baked/HenryFtC/fram
 
 `extracted_assets/` (2,5 GB) e `baked/*/{audio,frames}` estão no `.gitignore`; `port_data/*.json`, `baked/*/scenes.hsp`, `baked/*/ui`, `fail_words.tsv`,
 `tools/`, `engine/` e `prototype_snapshots/` são o que entra no repositório.
+
+
+## 12. Vulkan4Xenon / xsdk (alvo real)
+
+Repositórios: `xenosworks/vulkan4xenon` (clonado, commit 077b5e2) e o SDK homebrew `xsdk` (`Xbox-360-SDK`, **inacessível daqui**: 403).
+- `engine/src/platform_xenon_vk.cpp`: `IRenderer` completo em Vulkan 1.0 conforme `docs/SUPPORT.md` (instância com `VK_KHR_display`,
+  swapchain B8G8R8A8 1280x720 FIFO, memória tipo 0, texturas R8G8B8A8 POT, quad unitário + push constants, blend alfa reto).
+  Verificado: sintaxe contra os headers Khronos do vulkan4xenon. Não linkado, não executado.
+- `engine/shaders/sprite.{vert,frag}` + `engine/Makefile.xenon` (`make shaders` roda o `build_shaders.py` do vulkan4xenon; precisa de xost + glslang).
+- `engine/src/main_xenon.cpp`: entrada `main(void)`. Pendências `// FILL:`: leitura do controle, áudio, `xsdk_splash_show`, mount/separador de `hdd1:`/`game:`.
+- Sem XSDK local não há `.xex`. Com o repositório do xsdk, as 4 FILLs se resolvem lendo `include/xsdk/*.h`.

@@ -17,7 +17,7 @@ enum class Mode { MainMenu, Playing, Fail, Pause, Panel };
 
 struct GameConfig {
   std::string gameRoot;                 // baked/HenryFtC  (scenes.hsp, frames/, audio/, ui/, fail_words.tsv)
-  std::string saveDir;                  // host: any dir.  Xenon: "hdd1:\\HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
+  std::string saveDir;                  // host: any dir.  Xenon: "hdd1:/HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
   std::string saveName = "ftc.hsv";
   std::string subsFile;                 // optional ftc_<lang>.txt (key=value lines); not shipped inside the SWF
   size_t textureBudget = 160u << 20;    // POT bytes; leaves room for audio buffers, code and the OS under 512 MB

@@ -1,0 +1,44 @@
+# Console build of the port against xsdk + vulkan4xenon (mirrors vulkan4xenon/Makefile). Run in WSL Debian after building
+# xsdk and vulkan4xenon:   make -f Makefile.xenon XSDK=../../../Xbox-360-SDK V4X=../../../vulkan4xenon
+# NOT run here: neither xsdk (repo answers 403) nor the powerpc-xsdk-elf toolchain is available in this container.
+XSDK ?= ../../../Xbox-360-SDK
+V4X ?= ../../../vulkan4xenon
+TOOLCHAIN ?= $(HOME)/xsdk-gcc/bin/powerpc-xsdk-elf-
+CXX := $(TOOLCHAIN)g++
+CC := $(TOOLCHAIN)gcc
+PYTHON ?= python3
+BUILD := build-xenon
+
+INCLUDES := -Iinclude -Ithird_party -Isrc -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include -I$(XSDK)/include
+CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti -DHS_XENON_VK $(INCLUDES) -MMD -MP
+LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
+LIBS := -Wl,--start-group $(V4X)/build/libvulkan4xenon.a -lstdc++ $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
+
+SRC := src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp \
+	src/platform_host.cpp src/platform_xenon.cpp src/platform_xenon_vk.cpp src/main_xenon.cpp
+OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRC)) $(BUILD)/sprite_shaders.o
+
+.PHONY: all shaders clean
+all: $(BUILD)/henry.xex
+
+# GLSL -> SPIR-V -> Xenos container; writes src/sprite_shaders.{c,h} and the v4x_shader_bundle the layer looks SPIR-V up in.
+# Needs xost + glslang (Windows glslang.exe under xost, as vulkan4xenon's tools/build_shaders.py expects).
+shaders:
+	$(PYTHON) $(V4X)/tools/build_shaders.py --xost $(XSDK)/xenos-toolchain --output src/sprite_shaders \
+		shaders/sprite.vert shaders/sprite.frag
+
+$(BUILD)/%.o: src/%.cpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+$(BUILD)/sprite_shaders.o: src/sprite_shaders.c
+	@mkdir -p $(BUILD)
+	$(CC) -mcpu=cell -fno-pic -std=gnu17 -O2 -g $(INCLUDES) -c $< -o $@
+
+$(BUILD)/henry.elf: $(OBJ)
+	$(CXX) $(LDFLAGS) -o $@ $(OBJ) $(LIBS)
+$(BUILD)/henry.xex: $(BUILD)/henry.elf $(XSDK)/tools/elf2xex.py
+	$(PYTHON) $(XSDK)/tools/elf2xex.py $< $@
+
+clean:
+	rm -rf $(BUILD)
+-include $(BUILD)/*.d

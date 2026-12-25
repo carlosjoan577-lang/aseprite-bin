@@ -1,21 +1,15 @@
-// platform_xenon.cpp - Xbox 360 (Xenon, PowerPC big-endian) back-end.
-//
-// What is real here: the file/IO plumbing (stdio) and the XInput polling, both written against APIs that are
-// identical in every Xbox 360 toolchain (XInputGetState/XINPUT_STATE are the same struct as on Windows).
-// What is NOT here and cannot be written from the material at hand: anything specific to Vulkan4Xenon or to the
-// XSDK audio/video entry points.  Those are the // FILL: blocks below - each one states the exact job and how to
-// find the symbol.  Nothing in this file has been compiled against the XSDK; HS_XENON_SDK is undefined on host.
+// platform_xenon.cpp - Xbox 360 back-end pieces that are not video: stdio filesystem, pad polling, audio.
+// Target: the xsdk homebrew SDK (xenosworks) + vulkan4xenon. Video lives in platform_xenon_vk.cpp (real API, from
+// vulkan4xenon's headers and docs). The xsdk repository itself is not reachable from this container (it answers 403
+// to anonymous clones), so every xsdk entry point other than xsdk_log_write / xsdk_splash_show (seen in vulkan4xenon's
+// own sources) is a // FILL: with the exact job. Nothing here was compiled against xsdk or run on a console.
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "platform.h"
-
-#if defined(HS_XENON_SDK)
-#include <xtl.h>  // FILL: confirm umbrella header name for your SDK drop (XDK: <xtl.h>, libxenon: <xenon_soc/xenon_power.h> etc.)
-#include <xinput.h>
-#endif
 
 namespace hs {
 
@@ -71,38 +65,24 @@ class XenonFs : public IFileSystem {
   }
 };
 
+std::unique_ptr<IFileSystem> CreateXenonFs() { return std::make_unique<XenonFs>(); }
+
 // ---- input ---------------------------------------------------------------------------------------------------
-// Polls pad 0.  Returns false when no controller is connected.
+// Polls pad 0 into hs::PadState (bit layout == hs::pad::*, i.e. XInput's wButtons; lx/ly signed 16-bit, +y up).
+// Returns false when no controller is connected.
 bool XenonPollPad(PadState* out) {
-#if defined(HS_XENON_SDK)
-  XINPUT_STATE st;
-  std::memset(&st, 0, sizeof st);
-  if (XInputGetState(0, &st) != ERROR_SUCCESS) return false;
-  out->buttons = st.Gamepad.wButtons;       // bit layout == hs::pad::*
-  out->lx = st.Gamepad.sThumbLX;
-  out->ly = st.Gamepad.sThumbLY;
-  return true;
-#else
   (void)out;
+  // FILL: xsdk's controller read. Find it with: grep -rn "pad\|input\|controller\|xinput" -i <xsdk>/include/xsdk/*.h
+  //       Copy the buttons into out->buttons using hs::pad::* (map by name, do not assume XInput bit values),
+  //       and the left stick into out->lx/ly (convert to int16, +y up).
   return false;
-#endif
 }
 
-// ---- video ---------------------------------------------------------------------------------------------------
-// Vulkan4Xenon renderer.  Implements IRenderer (see platform.h).  Everything below is FILL: no Vulkan4Xenon
-// header or documentation was available when this was written, so no entry point is named here.
-//   FILL: instance/device/swapchain creation, 1280x720 back buffer, present path.
-//   FILL: one textured-quad pipeline: vertex = dst rect corners + src uv, fragment = tex * tint (straight alpha blend).
-//   FILL: CreateTexture(img): allocate NextPow2(w) x NextPow2(h) RGBA8, upload top-left aligned, return handle.
-//         If the driver wants big-endian texel order or tiled layout, convert here, never in the game code.
-//   FILL: FillRect via the same pipeline bound to a 1x1 white texture.
-//   FILL: texture memory must stay inside GameConfig::textureBudget (TextureCache enforces it by POT bytes).
-// How to find the symbols: open the Vulkan4Xenon sample that clears the screen and presents; copy its init sequence
-// into XenonVkRenderer::XenonVkRenderer(), its per-frame record/submit into Begin()/End().
-
 // ---- audio ---------------------------------------------------------------------------------------------------
-// IAudio over the SDK's streaming voice API.  Data source: baked WAV (little-endian PCM16) read through
-// hs::WavStream, which already swaps to host order, so the voice receives big-endian samples on Xenon.
-//   FILL: voice/stream creation, buffer ring (2-3 x 32 KB), refill from WavStream::Read on the audio callback or game tick.
+// IAudio over xsdk's audio output. Data: baked WAV (LE PCM16, 32 kHz stereo) via hs::WavStream, which returns host-order
+// samples (big-endian on Xenon).
+//   FILL: xsdk audio output (grep -rn "audio\|sound\|xma\|voice" -i <xsdk>/include/xsdk/*.h): open a PCM16 stream,
+//         ring of 2-3 x 32 KB buffers refilled from WavStream::Read on the game tick, loop flag, volume, StopAll.
+//   Until then main_xenon.cpp runs with NullAudio (silent).
 
 }  // namespace hs
