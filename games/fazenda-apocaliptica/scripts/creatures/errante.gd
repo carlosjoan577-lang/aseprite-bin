@@ -106,6 +106,11 @@ func take_hit(damage: float, from_position: Vector3) -> void:
 	_set_state(State.STAGGER)
 
 
+func _weather_sight() -> float:
+	var w := get_tree().get_first_node_in_group(&"weather") as WeatherSystem
+	return w.model.sight_factor() if w != null else 1.0
+
+
 ## True when `pos` is inside the light of any lit lamp (creatures keep out of it).
 static func lit_at(tree: SceneTree, pos: Vector3, radius: float) -> bool:
 	for n in tree.get_nodes_in_group(&"lamp"):
@@ -150,7 +155,7 @@ func _perceive() -> void:
 		var eye: Vector3 = global_position + Vector3(0.0, 1.7, 0.0)
 		var chest: Vector3 = player.global_position + Vector3(0.0, 1.2, 0.0)
 		var near: bool = Vector2(global_position.x - player.global_position.x, global_position.z - player.global_position.z).length() <= config.sense_radius
-		var in_view: bool = near or Perception.in_view(eye, -global_basis.z, chest, config.sight_range, config.sight_fov_deg)
+		var in_view: bool = near or Perception.in_view(eye, -global_basis.z, chest, config.sight_range * _weather_sight(), config.sight_fov_deg)
 		sees = in_view and not _line_blocked(eye, chest)
 		if sees:
 			_last_seen = player.global_position

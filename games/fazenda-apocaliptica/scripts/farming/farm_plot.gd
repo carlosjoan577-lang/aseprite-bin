@@ -44,6 +44,11 @@ func _ready() -> void:
 	_refresh()
 
 
+## Called by the weather while rain falls on the plot: refreshes the look (moisture changed outside simulate).
+func notify_rained_on() -> void:
+	_refresh()
+
+
 func is_ripe() -> bool:
 	return state == State.PLANTED and crop != null and growth >= crop.total_growth_time()
 

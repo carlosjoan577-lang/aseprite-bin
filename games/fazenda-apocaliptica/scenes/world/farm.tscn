@@ -1,4 +1,4 @@
-[gd_scene load_steps=128 format=3]
+[gd_scene load_steps=129 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/textures/tex_barn.png" id="tex_barn"]
 [ext_resource type="Texture2D" path="res://assets/textures/tex_ground.png" id="tex_ground"]
@@ -19,6 +19,7 @@
 [ext_resource type="Script" path="res://scripts/world/day_cycle.gd" id="day_cycle"]
 [ext_resource type="Script" path="res://scripts/audio/ambient_audio.gd" id="ambient"]
 [ext_resource type="Script" path="res://scripts/world/region_manager.gd" id="region_manager"]
+[ext_resource type="Script" path="res://scripts/world/weather_system.gd" id="weather_system"]
 [ext_resource type="Script" path="res://scripts/world/night_director.gd" id="night_director"]
 [ext_resource type="Script" path="res://scripts/farming/water_source.gd" id="water_source"]
 [ext_resource type="Script" path="res://scripts/inventory/storage_chest.gd" id="storage_chest"]
@@ -1588,6 +1589,9 @@ script = ExtResource("ambient")
 
 [node name="Regions" type="Node" parent="."]
 script = ExtResource("region_manager")
+
+[node name="Weather" type="Node3D" parent="."]
+script = ExtResource("weather_system")
 
 [node name="NightDirector" type="Node" parent="."]
 script = ExtResource("night_director")

@@ -83,6 +83,7 @@ func test_cycle_phases_signals_and_lighting() -> void:
 	check_near(_cycle.hour(), 17.0, 0.05, "starts at 17h")
 	_cycle.set_hour(12.0)
 	check(_cycle.day() == 2 and _cycle.phase == DayClock.Phase.DAY, "set_hour never goes back in time: next day noon")
+	(_world.get_node("Weather") as WeatherSystem).force(WeatherModel.Type.CLEAR, true)  # compare light, not clouds
 	var noon_energy: float = sun.light_energy
 	_cycle.set_hour(18.5)
 	check(_cycle.phase == DayClock.Phase.DUSK, "dusk")

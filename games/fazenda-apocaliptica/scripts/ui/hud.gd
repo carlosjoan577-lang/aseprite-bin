@@ -204,7 +204,8 @@ func _process(delta: float) -> void:
 		if director != null:
 			director.message.connect(_toast)
 	if _cycle != null:
-		_clock_label.text = "%s   %s   %s" % [Calendar.label(_cycle.day()), DayClock.format_hour(_cycle.hour()), DayClock.phase_name(_cycle.phase)]
+		var wx := get_tree().get_first_node_in_group(&"weather") as WeatherSystem
+		_clock_label.text = "%s   %s   %s%s" % [Calendar.label(_cycle.day()), DayClock.format_hour(_cycle.hour()), DayClock.phase_name(_cycle.phase), "" if wx == null else "   " + tr(wx.label())]
 	_tip_time -= delta
 	if _tip_time <= 0.0:
 		_tip_label.visible = false

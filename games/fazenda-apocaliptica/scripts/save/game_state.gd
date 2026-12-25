@@ -56,6 +56,7 @@ static func capture(main: Node) -> Dictionary:
 		"build": (world.get_node("BuildManager") as BuildManager).serialize(),
 		"night": {"active": director.night_active, "creatures": creatures},
 		"chests": chests,
+		"weather": (world.get_node("Weather") as WeatherSystem).to_dict() if world.has_node("Weather") else {},
 		"regions": (world.get_node("Regions") as RegionManager).to_dict() if world.has_node("Regions") else {},
 		"tips": (main.get("tutorial") as Tutorial).seen_list() if main.get("tutorial") != null else [],
 	}
@@ -114,6 +115,8 @@ static func validate(main: Node, d: Dictionary) -> String:
 				return cerr
 	if p.has("water") and (not _is_num(p["water"]) or float(p["water"]) < 0.0 or float(p["water"]) > Player.WATER_MAX):
 		return "Água inválida"
+	if d.has("weather") and not (d["weather"] as Dictionary).is_empty() and not WeatherSystem.valid_dict(d["weather"]):
+		return "Clima inválido"
 	if d.has("regions") and not (d["regions"] as Dictionary).is_empty() and not RegionManager.valid_dict(d["regions"]):
 		return "Regiões inválidas"
 	if d.has("tips") and not Tutorial.valid_ids(d["tips"]):
@@ -171,6 +174,8 @@ static func apply(main: Node, d: Dictionary) -> String:
 	var chest_nodes2 := _by_id(world, "StorageChest")
 	for id: String in chest_nodes2:
 		(chest_nodes2[id] as StorageChest).load_array(d["chests"][id] if d.has("chests") and d["chests"].has(id) else [])
+	if world.has_node("Weather") and d.has("weather") and not (d["weather"] as Dictionary).is_empty():
+		(world.get_node("Weather") as WeatherSystem).restore(d["weather"])
 	if world.has_node("Regions") and d.has("regions") and not (d["regions"] as Dictionary).is_empty():
 		(world.get_node("Regions") as RegionManager).restore(d["regions"])
 	if main.get("tutorial") != null:

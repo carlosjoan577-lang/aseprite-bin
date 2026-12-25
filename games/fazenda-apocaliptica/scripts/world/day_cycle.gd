@@ -17,6 +17,8 @@ var _sun: DirectionalLight3D
 var _env: Environment
 var _sky: ProceduralSkyMaterial
 var _last_visual_hour: float = -1.0
+var _w_light: float = 1.0  ## weather: multiplier on direct light (clouds)
+var _w_fog: float = 0.0  ## weather: 0..1 extra fog
 
 
 func _ready() -> void:
@@ -88,6 +90,15 @@ func _after_change(before_phase: DayClock.Phase, _before_day: int) -> void:
 		phase_changed.emit(now)
 
 
+## Weather input: `light` multiplies the sun, `fog` (0..1) thickens the fog. Cheap enough to call every tick.
+func apply_weather(light: float, fog: float) -> void:
+	if is_equal_approx(light, _w_light) and is_equal_approx(fog, _w_fog):
+		return
+	_w_light = clampf(light, 0.0, 1.0)
+	_w_fog = clampf(fog, 0.0, 1.0)
+	_apply_visuals()
+
+
 func _apply_visuals() -> void:
 	var h: float = hour()
 	_last_visual_hour = h
@@ -98,12 +109,13 @@ func _apply_visuals() -> void:
 		_sun.rotation_degrees = Vector3(-(8.0 + 62.0 * sun_elev) if light > 0.0 else -50.0, -35.0, 0.0)
 		var day_col: Color = Color(1.0, 0.93, 0.78).lerp(Color(1.0, 0.55, 0.3), warm)
 		_sun.light_color = Color(0.45, 0.55, 0.95).lerp(day_col, light)
-		_sun.light_energy = lerpf(0.22, 1.25, light)
+		_sun.light_energy = lerpf(0.22, 1.25, light) * lerpf(1.0, _w_light, light)
 	if _env != null:
 		_env.ambient_light_color = Color(0.22, 0.27, 0.45).lerp(Color(0.62, 0.62, 0.66), light)
 		_env.ambient_light_energy = lerpf(0.55, 0.85, light)
 		_env.fog_light_color = Color(0.05, 0.07, 0.13).lerp(Color(0.72, 0.62, 0.55).lerp(Color(0.8, 0.48, 0.35), warm), light)
-		_env.fog_density = lerpf(0.011, 0.004, light)
+		_env.fog_density = lerpf(0.011, 0.004, light) + _w_fog * 0.035
+		_env.ambient_light_energy *= lerpf(1.0, 0.8, 1.0 - _w_light)
 	if _sky != null:
 		var top_day: Color = Color(0.28, 0.5, 0.85).lerp(Color(0.25, 0.28, 0.5), warm)
 		var hor_day: Color = Color(0.78, 0.84, 0.9).lerp(Color(0.95, 0.55, 0.3), warm)

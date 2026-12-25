@@ -19,6 +19,7 @@ const TIPS: Dictionary = {
 	&"repair": "Construções sofrem dano das criaturas. No modo construção, escolha Reparar: tábua cura 40%, kit de reparo cura tudo (fabrique na bancada).",
 	&"breaker": "O disjuntor desarma sozinho na sobrecarga. Reduza a demanda (ou ligue outro gerador/bateria) e rearme-o com E.",
 	&"map": "M abre o mapa. Regiões e pontos de interesse aparecem conforme você explora; a bússola no alto mostra o rumo.",
+	&"rain": "Chuva rega canteiros a céu aberto, mas apaga sua visão: neblina e tempestade também encurtam a visão das criaturas.",
 	&"save": "F5 salva o jogo, F9 carrega. O jogo também salva sozinho ao amanhecer.",
 }
 
@@ -44,6 +45,11 @@ func _ready() -> void:
 	_player.get_node("Builder").tool_changed.connect(func() -> void:
 		if (_player.get_node("Builder") as BuildController).tool_kind() == BuildController.KIND_REPAIR:
 			trigger(&"repair"))
+	var wx := get_tree().get_first_node_in_group(&"weather") as WeatherSystem
+	if wx != null:
+		wx.weather_changed.connect(func(t: int) -> void:
+			if t == WeatherModel.Type.RAIN or t == WeatherModel.Type.STORM:
+				trigger(&"rain"))
 	var rm := get_tree().get_first_node_in_group(&"region_manager") as RegionManager
 	if rm != null:
 		rm.poi_discovered.connect(func(_r: RegionDef, _n: String) -> void: trigger(&"map"))
