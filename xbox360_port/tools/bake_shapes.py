@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """bake_shapes.py - tessellate every DefineShape of a SWF into a big-endian mesh pack (HVG1) for the GPU renderer.
 
-Layout (all BE): 'HVG1' u32 version=1, u32 shapeCount, u32 paintCount
+Layout (all BE): 'HVG1' u32 version=2, u32 shapeCount, u32 paintCount, u32 morphTableOffset
+  morph table (at offset): u32 n, n x (u16 char, u16 ratio, u16 shapeId, u16 pad) - shapeId >= 40000 are baked morph steps (48 per morph)
   paintOffsets[paintCount] u32 (from file start)           paints = gradient / bitmap fill descriptors
   paint : u8 type(1 linear,2 radial,3 focal,4 bitmap) u8 spread u8 interp u8 nstops | f32 matrix[6] (twips) | f32 focal |
           u16 bitmapId u8 repeat u8 smooth | stops: nstops x (u8 ratio, u8 r,g,b,a)
@@ -12,9 +13,20 @@ Coordinates are twips in the shape's local space (y down). Usage: bake_shapes.py
 """
 import argparse, logging, multiprocessing as mp, os, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import swfshape
+import swfshape, swfextra
 
 log = logging.getLogger("bake_shapes")
+
+MORPH_STEPS = 48
+SYNTH_BASE = 40000
+
+def parts_of(sh):
+    t = swfshape.tessellate(sh); parts = []
+    for kind, lst in ((0, t["fills"]), (1, t["lines"])):
+        for it in lst:
+            if len(it["tris"]) == 0: continue
+            parts.append((kind, it["def"], it["tris"].v, it["tris"].i))
+    return parts
 
 def work(args):
     swf, lo, hi = args
@@ -46,6 +58,21 @@ def main():
         for k, r in enumerate(pool.imap(work, jobs)):
             shapes += r
             if k % 5 == 0: log.info("%d/%d shapes (%.0fs)", len(shapes), n, time.time() - t0)
+    morph_table = []
+    try:
+        for tid, sh in swfextra.static_texts(a.swf).items():
+            try: shapes.append((tid, sh["bounds"], parts_of(sh), None))
+            except Exception as e: shapes.append((tid, [0, 0, 0, 0], [], repr(e)))
+        nxt = SYNTH_BASE
+        for mid, m in swfextra.morph_shapes(a.swf).items():
+            for k in range(MORPH_STEPS + 1):
+                sh = m.at(k / MORPH_STEPS)
+                try: shapes.append((nxt, sh["bounds"], parts_of(sh), None))
+                except Exception as e: shapes.append((nxt, [0, 0, 0, 0], [], repr(e)))
+                morph_table.append((mid, round(k * 65535 / MORPH_STEPS), nxt)); nxt += 1
+    except Exception as e:
+        log.warning("extras failed: %r", e)
+    log.info("extras: %d morph entries", len(morph_table))
     paints, pidx = [], {}
     def paint_index(d):
         if d is None or d["type"] == "solid": return 0xFFFF
@@ -75,17 +102,19 @@ def main():
             b += struct.pack(">3f", ox, oy, sc) + struct.pack(">%dh" % len(q), *q)
             b += struct.pack((">%dI" if big else ">%dH") % len(idx), *idx)
         blobs.append(b)
-    head = 16 + 4 * len(paints) + 24 * len(shapes)
+    head = 20 + 4 * len(paints) + 24 * len(shapes)
     pofs, off = [], head
     for p in paints: pofs.append(off); off += len(p)
     sofs = []
     for b in blobs: sofs.append(off); off += len(b)
+    mtab = b"".join(struct.pack(">HHHH", c, r, sid, 0) for c, r, sid in morph_table); mofs = off; off += 4 + len(mtab)
     with open(a.out, "wb") as f:
-        f.write(b"HVG1" + struct.pack(">III", 1, len(shapes), len(paints)))
+        f.write(b"HVG1" + struct.pack(">IIII", 2, len(shapes), len(paints), mofs))
         f.write(struct.pack(">%dI" % len(paints), *pofs))
         for (sid, bounds, _, _), o in zip(shapes, sofs): f.write(struct.pack(">HH4fI", sid, 0, *bounds, o))
         for p in paints: f.write(p)
         for b in blobs: f.write(b)
+        f.write(struct.pack(">I", len(morph_table)) + mtab)
     log.info("%d shapes, %d paints, %d errors, %.1f MB, %.0fs -> %s", len(shapes), len(paints), errs, off / 1e6, time.time() - t0, a.out)
 
 if __name__ == "__main__":

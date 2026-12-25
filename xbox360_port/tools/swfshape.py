@@ -89,7 +89,13 @@ def parse_shape(b, pos, code):
     sid = struct.unpack_from("<H", b, pos)[0]; bounds, p = rect(b, pos + 2)
     if code == 83: _, p = rect(b, p); p += 1
     fills, p = fillstyles(b, p, code); lines, p = linestyles(b, p, code)
-    r = Bits(b, p); nf, nl = r.u(4), r.u(4)
+    r = Bits(b, p)
+    groups = read_records(b, r, code, fills, lines)
+    return {"id": sid, "bounds": bounds, "groups": groups}
+
+def read_records(b, r, code, fills, lines, allow_styles=True):
+    """Reads NumFillBits/NumLineBits + shape records from Bits r. Returns style groups with their paths."""
+    nf, nl = r.u(4), r.u(4)
     groups = [{"fills": fills, "lines": lines, "paths": []}]
     g = groups[0]; x = y = 0; f0 = f1 = ln = 0; cur = None
     def newpath():
@@ -115,13 +121,14 @@ def parse_shape(b, pos, code):
             if s0: f0 = r.u(nf)
             if s1: f1 = r.u(nf)
             if sl: ln = r.u(nl)
-            if ns:
+            if ns and allow_styles:
                 r.align(); p = r.pos
                 fs, p = fillstyles(b, p, code); ls, p = linestyles(b, p, code)
                 r = Bits(b, p); nf, nl = r.u(4), r.u(4)
                 g = {"fills": fs, "lines": ls, "paths": []}; groups.append(g); f0 = f1 = ln = 0
             newpath()
-    return {"id": sid, "bounds": bounds, "groups": groups}
+    r.align()
+    return groups
 
 def flat_quad(p0, c, p1, tol=2.0):
     d = math.hypot(p0[0] - 2 * c[0] + p1[0], p0[1] - 2 * c[1] + p1[1])

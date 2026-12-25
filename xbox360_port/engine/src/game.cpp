@@ -1,4 +1,5 @@
 #include "game.h"
+#include "vector_frames.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -47,6 +48,12 @@ bool Game::Init(std::string* err) {
 
   frames_.Scan(fs_, fs_.Join(cfg_.gameRoot, "frames"));
   cache_ = std::make_unique<TextureCache>(r_, fs_, fs_.Join(cfg_.gameRoot, "frames"), cfg_.textureBudget);
+  if (!cfg_.vectorRoot.empty()) {
+    vec_ = std::make_unique<VectorFrames>(cfg_.vectorZoom, 1280, 720);
+    std::string ve;
+    if (vec_->Open(fs_, cfg_.vectorRoot, &ve)) { frames_.SetSource(vec_.get()); cache_->SetSource(vec_.get()); Log("vector frames: " + cfg_.vectorRoot); }
+    else { Log("vector packs not used: " + ve); vec_.reset(); }
+  }
   if (const Scene* s = pack_.FindScene(cfg_.failScreenClass)) failScreenSym_ = s->symbol;
 
   std::vector<uint8_t> tsv;  // "#symbol <id>" then "label<TAB>first<TAB>last"

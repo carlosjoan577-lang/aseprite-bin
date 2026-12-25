@@ -14,7 +14,7 @@ CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti -D
 LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
 LIBS := -Wl,--start-group $(V4X)/build/libvulkan4xenon.a -lstdc++ $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
 
-SRC := src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp \
+SRC := src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp src/vector.cpp src/vector_frames.cpp \
 	src/platform_host.cpp src/platform_xenon.cpp src/platform_xenon_vk.cpp src/main_xenon.cpp
 OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRC)) $(BUILD)/sprite_shaders.o
 

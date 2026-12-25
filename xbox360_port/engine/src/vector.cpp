@@ -27,8 +27,8 @@ bool ShapePack::Open(std::vector<uint8_t> bytes, std::string* err) {
   b_ = std::move(bytes);
   Rd r(b_.data(), b_.size());
   if (b_.size() < 16 || std::memcmp(b_.data(), "HVG1", 4) != 0) { if (err) *err = "bad HVG1 magic"; return false; }
-  r.o = 4; uint32_t ver = r.u32(), ns = r.u32(), np = r.u32();
-  if (ver != 1 || ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
+  r.o = 4; uint32_t ver = r.u32(), ns = r.u32(), np = r.u32(), mo = r.u32();
+  if (ver != 2 || ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
   std::vector<uint32_t> po(np);
   for (auto& x : po) x = r.u32();
   for (uint32_t i = 0; i < ns; ++i) {
@@ -45,7 +45,18 @@ bool ShapePack::Open(std::vector<uint8_t> bytes, std::string* err) {
     paints_.push_back(std::move(p));
     if (q.bad) { if (err) *err = "truncated paint"; return false; }
   }
-  return !r.bad;
+  Rd m(b_.data(), b_.size(), mo); uint32_t nm = m.u32();
+  if (nm > 200000) { if (err) *err = "bad morph table"; return false; }
+  for (uint32_t i = 0; i < nm; ++i) { uint16_t c = m.u16(), ra = m.u16(), sid = m.u16(); m.u16(); morphs_[c].push_back({ra, sid}); }
+  return !r.bad && !m.bad;
+}
+
+uint16_t ShapePack::MorphShape(uint16_t ch, uint16_t ratio) const {
+  auto it = morphs_.find(ch);
+  if (it == morphs_.end() || it->second.empty()) return 0;
+  const auto* best = &it->second[0];
+  for (const auto& e : it->second) if (std::abs(int(e.first) - int(ratio)) < std::abs(int(best->first) - int(ratio))) best = &e;
+  return best->second;
 }
 
 const Shape* ShapePack::Get(uint16_t id) {
@@ -410,8 +421,8 @@ void DrawBody(Ctx& c, const Inst& i, const M& parent, const float pcx[8]) {
   M m = Mul(parent, FromSwf(i.m));
   float cx[8];  // compose colour transforms: outer applied after inner
   for (int k = 0; k < 4; ++k) { cx[k] = pcx[k] * i.cx[k]; cx[4 + k] = pcx[k] * i.cx[4 + k] + pcx[4 + k]; }
-  if (i.type == kCharShape) {
-    const Shape* s = c.shapes.Get(i.ch);
+  if (i.type == kCharShape || i.type == kCharMorph || i.type == kCharText) {
+    const Shape* s = c.shapes.Get(i.type == kCharMorph ? c.shapes.MorphShape(i.ch, i.ratio) : i.ch);
     if (!s) return;
     const M& tw = m;  // root matrix already carries zoom/20 (twips -> px), so shape twips map straight to pixels
     for (const ShapePart& pt : s->parts) {

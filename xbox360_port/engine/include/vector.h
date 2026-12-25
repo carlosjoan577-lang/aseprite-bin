@@ -39,11 +39,13 @@ class ShapePack {
   const Shape* Get(uint16_t id);  // decoded lazily, cached
   const Paint& GetPaint(uint16_t i) const { return paints_[i]; }
   size_t ShapeCount() const { return index_.size(); }
+  uint16_t MorphShape(uint16_t ch, uint16_t ratio) const;  // nearest baked step, 0 if none
  private:
   std::vector<uint8_t> b_;
   struct Ent { float bounds[4]; uint32_t off; };
   std::unordered_map<uint16_t, Ent> index_;
   std::vector<Paint> paints_;
+  std::unordered_map<uint16_t, std::vector<std::pair<uint16_t, uint16_t>>> morphs_;
   std::unordered_map<uint16_t, std::unique_ptr<Shape>> cache_;
 };
 

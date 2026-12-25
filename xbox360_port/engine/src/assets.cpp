@@ -40,6 +40,7 @@ void FrameIndex::Scan(IFileSystem& fs, const std::string& root) {
 }
 
 uint32_t FrameIndex::Resolve(uint32_t symbol, uint32_t wanted) const {
+  if (src_ && src_->Has(symbol)) { uint32_t n = src_->FrameCount(symbol); return n ? std::min(std::max(wanted, 1u), n) : 0; }
   auto it = frames_.find(symbol);
   if (it == frames_.end()) return 0;
   auto& v = it->second;
@@ -60,7 +61,8 @@ TexId TextureCache::Get(uint32_t symbol, uint32_t frame, int* w, int* h) {
   std::vector<uint8_t> bytes;
   Image img;
   std::string p = fs_.Join(fs_.Join(root_, std::to_string(symbol)), std::to_string(frame) + ".png");
-  if (!fs_.ReadAll(p, &bytes) || !DecodePng(bytes, &img)) return kNoTex;
+  if (src_ && src_->Has(symbol)) { if (!src_->Render(symbol, frame, &img)) return kNoTex; }
+  else if (!fs_.ReadAll(p, &bytes) || !DecodePng(bytes, &img)) return kNoTex;
   size_t cost = size_t(NextPow2(img.w)) * NextPow2(img.h) * 4;
   while (!order_.empty() && used_ + cost > budget_) {  // evict least recently used
     uint64_t victim = order_.back();

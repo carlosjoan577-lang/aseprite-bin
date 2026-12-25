@@ -6,7 +6,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Portable core: no platform headers, no exceptions/RTTI required, endian-explicit I/O.
 add_library(hsengine STATIC
-  src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp)
+  src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp src/vector.cpp src/vector_frames.cpp)
 target_include_directories(hsengine PUBLIC include third_party)
 if(MSVC)
   target_compile_options(hsengine PRIVATE /W4)
@@ -27,5 +27,5 @@ target_link_libraries(hstests PRIVATE hshost)
 add_test(NAME core COMMAND hstests)
 
 # Xenon: built with the XSDK toolchain, not with this CMake file. Create a static-library project with
-# src/{hsp_pack,game_state,scene_vm,input,assets,game}.cpp + src/platform_xenon.cpp, include/ and third_party/.
+# src/{hsp_pack,game_state,scene_vm,input,assets,game,vector,vector_frames}.cpp + src/platform_xenon.cpp, include/ and third_party/.
 # See PORT_ARCHITECTURE.md section "Xenon build" for the settings that must be filled from the SDK.

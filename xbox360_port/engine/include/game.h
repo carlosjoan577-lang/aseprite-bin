@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "assets.h"
+#include "vector_frames.h"
 #include "game_state.h"
 #include "platform.h"
 #include "scene_vm.h"
@@ -18,6 +19,8 @@ enum class Mode { Title, MainMenu, Playing, Fail, Pause, Panel };
 struct GameConfig {
   std::string gameRoot;                 // baked/HenryFtC  (scenes.hsp, frames/, audio/, ui/, fail_words.tsv)
   std::string saveDir;                  // host: any dir.  Xenon: "hdd1:/HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
+  std::string vectorRoot;               // dir with shapes.hvg + timeline.htl (route B); empty => baked PNG frames
+  float vectorZoom = 1.5f;              // authored 853x480 -> 1280x720
   std::string uiRoot;                   // baked/Henry (title screen + launcher menu frames); empty => legacy authored menu
   std::string saveName = "ftc.hsv";
   std::string subsFile;                 // optional ftc_<lang>.txt (key=value lines); not shipped inside the SWF
@@ -93,6 +96,7 @@ class Game : public VmHost {
   SceneVM vm_;
   FrameIndex frames_;
   std::unique_ptr<TextureCache> cache_;
+  std::unique_ptr<VectorFrames> vec_;
   BitmapFont font_;
   bool haveFont_ = false;
   std::function<void(const std::string&)> log_;
