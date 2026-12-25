@@ -5,3 +5,5 @@ baked/*/frames/
 *.swf
 *.7z*
 build/
+baked/*/shapes.hvg
+baked/*/timeline.htl
