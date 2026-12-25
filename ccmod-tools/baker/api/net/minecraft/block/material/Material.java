@@ -1,0 +1,7 @@
+package net.minecraft.block.material;
+public class Material {
+    public final String name; public Material(String n) { name = n; }
+    private static Material m(String n) { return new Material(n); }
+    public static final Material field_151579_a = m("air"), field_151577_b = m("grass"), field_151578_c = m("dirt"), field_151575_d = m("wood"), field_151576_e = m("stone"), field_151573_f = m("metal"), field_151574_g = m("anvil"), field_151586_h = m("water"), field_151587_i = m("lava"), field_151584_j = m("leaves"), field_151585_k = m("plant"), field_151582_l = m("vine"), field_151583_m = m("sponge"), field_151580_n = m("cloth"), field_151581_o = m("fire"), field_151595_p = m("sand"), field_151594_q = m("decoration"), field_151593_r = m("carpet"), field_151592_s = m("glass"), field_151591_t = m("redstone_light"), field_151590_u = m("tnt"), field_151589_v = m("coral"), field_151588_w = m("ice"), field_151598_x = m("ice"), field_151597_y = m("snow"), field_151596_z = m("snow"), field_151570_A = m("cactus"), field_151571_B = m("clay"), field_151572_C = m("gourd"), field_151566_D = m("dragon_egg"), field_151567_E = m("portal"), field_151568_F = m("cake"), field_151569_G = m("web"), field_76233_E = m("piston");
+    public boolean func_76224_d() { return this == field_151586_h || this == field_151587_i; } public boolean func_76220_a() { return true; } public boolean func_76230_c() { return true; }
+}

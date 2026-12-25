@@ -1,0 +1,2 @@
+package net.minecraft.entity.ai.attributes;
+public class RangedAttribute implements IAttribute { final String n; final double d; public RangedAttribute(IAttribute p, String n, double d, double a, double b) { this.n = n; this.d = d; } public String func_111108_a() { return n; } public double func_111110_b() { return d; } public RangedAttribute func_111117_a(String s) { return this; } public RangedAttribute func_111112_a(boolean b) { return this; } }
