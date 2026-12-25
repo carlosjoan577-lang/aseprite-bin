@@ -58,7 +58,8 @@ def main():
         for tid, sh in swfextra.static_texts(a.swf).items():
             try: shapes.append((tid, sh["bounds"], parts_of(sh), None))
             except Exception as e: shapes.append((tid, [0, 0, 0, 0], [], repr(e)))
-        nxt = SYNTH_BASE
+        nxt = max([SYNTH_BASE] + [sid + 1 for sid, _, _, _ in shapes])  # never collide with a real shape/text id (Henry.swf has real ids >= 40000)
+        if nxt + len(swfextra.morph_shapes(a.swf)) * (MORPH_STEPS + 1) > 65535: raise ValueError('synthetic morph ids overflow u16')
         for mid, m in swfextra.morph_shapes(a.swf).items():
             for k in range(MORPH_STEPS + 1):
                 sh = m.at(k / MORPH_STEPS)
