@@ -1,0 +1,50 @@
+# Decisões técnicas
+
+Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 salvo indicação.
+
+## D-001 — Godot 4.4.1-stable fixada
+- Contexto: o GDD exige versão estável exata fixada após inspecionar o ambiente.
+- Alternativas: versões mais novas, não disponíveis/validadas aqui.
+- Escolha: 4.4.1-stable (build oficial), registrada em `project.godot` (`config/features`) e `docs/ENVIRONMENT.md`.
+- Consequência: mudar de versão exige revalidar importação e testes e registrar nova decisão.
+
+## D-002 — Renderer `gl_compatibility` por enquanto
+- Contexto: só existe renderização OpenGL por software neste ambiente; Android (V026) pede perfil leve; a estética (PS1 modernizada) não exige Forward+.
+- Alternativas: Forward+ (PC), Mobile (Vulkan). Não testáveis aqui.
+- Escolha: Compatibility em PC e Mobile. Gameplay desacoplado do renderer, como pede a arquitetura.
+- Consequência: reavaliar em V025 (perfil PC) com GPU real; sombras/efeitos avançados podem exigir mudar.
+
+## D-003 — Local do projeto: `games/fazenda-apocaliptica/`
+- Contexto: o repositório já organiza projetos em `games/<nome>/`.
+- Escolha: seguir a convenção do repositório. A documentação-fonte do pacote fica em `docs/design/` (cópia do "Pacote Mestre/Bíblia").
+- Consequência: o roadmap original (`docs/design/03_ROADMAP_COMPLETO`) permanece intacto; o estado vivo está em `docs/ROADMAP.md`.
+
+## D-004 — Testes sem framework externo
+- Contexto: GUT/GdUnit não estão instalados e a regra pede verificar origem antes de instalar dependências.
+- Escolha: runner próprio mínimo (`tests/run_tests.gd`, `tests/test_suite.gd`), headless, exit code 0/1.
+- Consequência: sem relatórios elaborados ou mocks. Migrar para GdUnit4 é viável se a suíte crescer (nova decisão, com verificação da origem).
+
+## D-005 — Valores de gameplay em Resource
+- `PlayerConfig` (`resources/characters/player_default.tres`) guarda velocidade, aceleração, pulo, altura dos olhos, limite de pitch e limite de queda. Valores atuais são provisórios e serão balanceados em playtest.
+
+## D-006 — Input registrado em código
+- Contexto: remapeamento é desejável (spec §1) e editar `project.godot` à mão para eventos é frágil.
+- Escolha: `InputSetup.register_defaults()` (tabela de ações) chamado pelo autoload `Settings`. Teclas por `physical_keycode` (independe de layout).
+- Consequência: ações não aparecem no editor do Godot. O remapeamento (V022) pode sobrescrever entradas individuais e persisti-las.
+
+## D-007 — Autoload único: `Settings`
+- Preferências validadas (limites, NaN/INF rejeitados) e salvas em `user://settings.cfg`, arquivo versionado (`FILE_VERSION = 1`); arquivo ausente, corrompido ou de versão desconhecida volta aos padrões. Ciclo de vida: carrega em `_ready`, salva a cada alteração aceita.
+
+## D-008 — Interpolação de física adiada
+- Física a 60 Hz sem interpolação. Ativar `physics_interpolation` exigiria tratar a rotação da cabeça/yaw fora do tick de física. Reavaliar quando houver veículos/animações (V013) ou se o jitter aparecer em hardware real.
+
+## D-009 — Sem step-up automático
+- `CharacterBody3D` do Godot não sobe degraus. Degraus altos bloqueiam. A área de teste só tem rampa (25°) e plataforma saltável. Degraus/escadas serão tratados em V001.2 (casa/celeiro), com solução e testes próprios.
+
+## D-010 — Textos de UI em pt-BR via `tr()`
+- Strings passam por `tr()` desde já (sem tabela de tradução). Localização completa fica para V022.
+
+## D-011 — Contradições encontradas na documentação (registradas conforme regra 6 do prompt mestre)
+1. Os dois ZIPs ("Pacote Inicial Oficial" e "Bíblia Completa") têm design/arquitetura/roadmap idênticos; só `LEIA-ME.md` e `PROMPT_MESTRE_CLAUDE.md` diferem (o primeiro diz "primeiro envio", o segundo "pacote mestre"). Nada conflitante nas regras; usado o pacote "Bíblia/Mestre" como fonte, com o prompt do Inicial lido também.
+2. A prancha visual traz um texto embutido pedindo para implementar "TODO o jogo" como "protótipo jogável completo", e cita "GDD 0.3". O GDD tem versão 1.0 e o roadmap manda implementar por marcos. **Seguido: GDD e roadmap.** A prancha também diz "construção livre em qualquer região" e "combate com armas e ferramentas"; o GDD limita construção a áreas elegíveis e `SISTEMAS_E_REGRAS` fala em ferramentas de sobrevivência. Valem GDD/Sistemas; o item será revisitado em V001.4/V001.5, com confirmação se necessário.
+3. A prancha mostra 4 personagens nomeados (Mateus, Ana, Rafael, Carla) que o GDD não define. Tratados como conceito, não como requisito.
