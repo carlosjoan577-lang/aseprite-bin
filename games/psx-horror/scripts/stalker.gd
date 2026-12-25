@@ -13,9 +13,6 @@ var _stuck := 0.0
 var _dodge_t := 0.0
 var _dodge_side := 1.0
 var _model := Node3D.new()
-var _legs: Array[Node3D] = []
-var _arms: Array[Node3D] = []
-var _head := Node3D.new()
 var _twitch := 0.0
 
 
@@ -32,71 +29,38 @@ func _ready() -> void:
 	_build_model()
 
 
-func _part(mesh: Mesh, m: Material, pos: Vector3, parent: Node3D) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = m
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+const MODEL_PATH := "res://assets/visitante.glb"  # built by tools/make_visitante.py (Blender 5.3, bpy)
+
+var _anim: AnimationPlayer
+var _clip := ""
 
 
 func _build_model() -> void:
 	add_child(_model)
-	var dress := PsxTex.mat("dress", Color.WHITE, 1.6, 0.6, 1.0)
-	var skin := PsxTex.mat("skin", Color(0.9, 0.95, 0.9), 1.6, 0.6, 1.0)
-	var hair := PsxTex.mat("hair", Color.WHITE, 1.6, 0.6, 1.0)
+	var packed := load(MODEL_PATH) as PackedScene
+	if packed == null:
+		push_error("Stalker: %s missing - run tools/make_visitante.py" % MODEL_PATH)
+		return
+	var inst := packed.instantiate() as Node3D
+	_model.add_child(inst)
+	for n in inst.find_children("*", "MeshInstance3D", true, false):
+		_apply_psx(n as MeshInstance3D)
+	_anim = inst.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	for clip in ["walk", "idle"]:
+		if _anim.has_animation(clip):
+			_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	_anim.active = false  # sampled by hand in _animate (stepped, PS1 style)
 
-	var skirt := CylinderMesh.new()
-	skirt.top_radius = 0.16
-	skirt.bottom_radius = 0.40
-	skirt.height = 0.85
-	skirt.radial_segments = 8
-	skirt.rings = 1
-	_part(skirt, dress, Vector3(0, 0.88, 0), _model)
 
-	var chest := BoxMesh.new()
-	chest.size = Vector3(0.36, 0.42, 0.20)
-	_part(chest, dress, Vector3(0, 1.43, 0), _model)
-
-	for sx in [-0.09, 0.09]:
-		var leg := Node3D.new()
-		leg.position = Vector3(sx, 0.5, 0)
-		_model.add_child(leg)
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.09, 0.5, 0.09)
-		_part(lm, skin, Vector3(0, -0.25, 0), leg)
-		_legs.append(leg)
-
-	for sx in [-0.24, 0.24]:
-		var arm := Node3D.new()
-		arm.position = Vector3(sx, 1.6, 0)
-		_model.add_child(arm)
-		var am := BoxMesh.new()
-		am.size = Vector3(0.08, 0.7, 0.08)
-		_part(am, skin, Vector3(0, -0.35, 0), arm)
-		arm.rotation.x = -0.35
-		_arms.append(arm)
-
-	_head.position = Vector3(0, 1.78, 0)
-	_model.add_child(_head)
-	var hm := SphereMesh.new()
-	hm.radius = 0.13
-	hm.height = 0.28
-	hm.radial_segments = 8
-	hm.rings = 5
-	_part(hm, skin, Vector3.ZERO, _head)
-	var hr := BoxMesh.new()
-	hr.size = Vector3(0.30, 0.62, 0.12)
-	_part(hr, hair, Vector3(0, -0.14, -0.1), _head)
-	var hr_top := BoxMesh.new()
-	hr_top.size = Vector3(0.28, 0.08, 0.26)
-	_part(hr_top, hair, Vector3(0, 0.12, -0.02), _head)
-	var face := QuadMesh.new()
-	face.size = Vector2(0.24, 0.24)
-	var fm := PsxTex.mat("face", Color.WHITE, 1.0 / 0.24, 0.0, 1.0)
-	fm.set_shader_parameter("uv_offset", Vector2(0.5, 0.5))
-	_part(face, fm, Vector3(0, -0.01, 0.125), _head)
+func _apply_psx(mi: MeshInstance3D) -> void:
+	# Blender materials only carry a base color: map each one to the PSX shader.
+	for i in mi.mesh.get_surface_count():
+		var src := mi.mesh.surface_get_material(i) as BaseMaterial3D
+		var c := src.albedo_color if src != null else Color.WHITE
+		var glow := c.r > 0.8 and c.g > 0.7
+		var m := PsxTex.mat("default", c, 1.0, 0.6, 1.0,
+				Color(1.0, 0.85, 0.4) if glow else Color.BLACK, 1.2 if glow else 0.0)
+		mi.set_surface_override_material(i, m)
 
 
 func _is_seen() -> bool:
@@ -167,17 +131,17 @@ func _physics_process(delta: float) -> void:
 
 
 func _animate(moving: bool) -> void:
-	# stepped (low-FPS) animation sampling, PS1 style
-	var t := floorf(Time.get_ticks_msec() / 1000.0 * 9.0) / 9.0
-	var swing := sin(t * 9.0) * 0.7 if moving else 0.0
-	if _legs.size() == 2:
-		_legs[0].rotation.x = swing
-		_legs[1].rotation.x = -swing
-	if _arms.size() == 2:
-		_arms[0].rotation.x = -0.35 - swing * 0.25
-		_arms[1].rotation.x = -0.35 + swing * 0.25
-	_model.position.y = absf(sin(t * 9.0)) * 0.04 if moving else 0.0
-	_twitch = fmod(t * 6.0, 1.0)
-	var jerk := floorf(t * 6.0)
-	_head.rotation.z = sin(jerk * 12.9) * (0.28 if seen else 0.10)
-	_head.rotation.x = sin(jerk * 7.3) * (0.18 if seen else 0.05)
+	if _anim == null:
+		return
+	var clip := "walk" if moving else "idle"
+	if clip != _clip:
+		_clip = clip
+		_anim.current_animation = clip
+	# stepped sampling (12 fps), frozen in place while the player is looking
+	if not seen:
+		var len_s := _anim.current_animation_length
+		var rate := 1.0 if moving else 0.5
+		var t := floorf(Time.get_ticks_msec() / 1000.0 * 12.0 * rate) / (12.0 * rate)
+		_anim.seek(fmod(t, len_s), true)
+	_model.position.y = 0.0
+	_twitch = fmod(Time.get_ticks_msec() / 1000.0 * 6.0, 1.0)

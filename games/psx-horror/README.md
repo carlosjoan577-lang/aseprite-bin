@@ -23,3 +23,13 @@ godot --headless --path . --quit-after 60 -- --autotest=logic        # fusíveis
 xvfb-run -a godot --path . --rendering-driver opengl3 --write-movie out/f.png --fixed-fps 30 --quit-after 210 -- --autotest=shots
 ```
 `preview.mp4` foi gerado com o segundo comando (câmera automática, não é gameplay humano).
+
+## Criatura (Blender)
+
+`assets/visitante.glb` é o modelo do stalker: 564 vértices / 1024 triângulos, esqueleto de 15 ossos com skin automático,
+animações `walk` (24 quadros) e `idle` (48 quadros). Gerado por `tools/make_visitante.py` (Blender 5.3 como módulo Python):
+
+    python -m venv bv && bv/bin/pip install bpy==5.3.1
+    bv/bin/python tools/make_visitante.py assets/visitante.glb [pasta_de_previews]
+
+No Godot o `stalker.gd` troca os materiais do Blender pelo shader PSX e amostra a animação em 12 fps (passo a passo).
