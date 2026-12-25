@@ -54,6 +54,14 @@ class XenonFs : public IFileSystem {
     std::fclose(f);
     return ok;
   }
+  bool ReadRange(const std::string& path, uint64_t off, size_t len, std::vector<uint8_t>* out) override {
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    out->resize(len);
+    bool ok = std::fseek(f, long(off), SEEK_SET) == 0 && (len == 0 || std::fread(out->data(), 1, len, f) == len);  // FILL: >2 GB offsets need fseeko on xsdk; packs are < 1 GB
+    std::fclose(f);
+    return ok;
+  }
   bool WriteAtomic(const std::string& path, const std::vector<uint8_t>& data) override {
     MakeDirs(path);
     std::string tmp = path + ".temp";

@@ -8,6 +8,7 @@
 
 #include "game_state.h"
 #include "hsp_pack.h"
+#include "vector.h"
 
 namespace hs {
 
@@ -29,7 +30,8 @@ class VmHost {
 };
 
 struct ActiveHandler {
-  std::string target;  // instance name in the timeline ("command", "menu", "landing" ...)
+  std::string target;  // instance name in the timeline ("command", "menu", "landing" ...); path relative to the owner clip
+  uint64_t owner = 0;  // vector mode: uid of the clip whose script registered it (0 = legacy root)
   Event event = Event::Click;
   const std::vector<Op>* ops = nullptr;
   uint32_t frame = 0;  // frame whose script registered it (key of the baked button layout)
@@ -44,14 +46,24 @@ class SceneVM {
   bool Activate(size_t handlerIndex);       // simulate CLICK on an active handler
   bool ActivateByTarget(const std::string& target);
 
+  // Vector mode: the VM drives a VectorPlayer. Scripts of the scene root *and of every nested clip* run when that clip enters a frame.
+  void AttachPlayer(VectorPlayer* p);
+  VectorPlayer* player() const { return player_; }
+  Inst* TargetInst(const ActiveHandler& h) const;      // the clip a handler is bound to (nullptr if gone)
+  void SetHover(size_t handlerIndex, bool over);       // Helpers.CreateButton(over=true): ROLL_OVER -> "over", ROLL_OUT -> "up"
+  void DrainQueued();                                  // run scripts queued by an Activate()
+
   const Scene* scene() const { return scene_; }
-  uint32_t frame() const { return frame_; }
-  bool playing() const { return playing_; }
+  uint32_t frame() const { return player_ && player_->root() ? player_->root()->frame : frame_; }
+  bool playing() const { return player_ && player_->root() ? player_->root()->playing : playing_; }
   const std::vector<ActiveHandler>& handlers() const { return handlers_; }
   const std::string& currentKey() const { return key_; }
 
  private:
   void EnterFrame(uint32_t f);
+  void OnClipEnter(Inst& i, uint16_t frame);  // vector mode: the frame script (and handlers) of the clip's class at `frame`
+  Inst* Self() const { return player_ ? player_->Find(self_) : nullptr; }
+  bool GotoClip(Inst& c, const std::string& labelOrFrame, bool play);
   // Returns false if the op sequence must stop (scene replaced / jumped).
   bool Run(const std::vector<Op>& ops);
   bool Exec(const Op& op);
@@ -68,6 +80,10 @@ class SceneVM {
   bool jumped_ = false;  // set when a goto/StartScene happened inside the current script
   std::vector<ActiveHandler> handlers_;
   int depth_ = 0;
+  VectorPlayer* player_ = nullptr;
+  uint64_t self_ = 0;  // clip whose script/handler is running
+  struct ButtonSetup { uint64_t uid; bool over; };
+  std::vector<ButtonSetup> buttons_;
 };
 
 }  // namespace hs

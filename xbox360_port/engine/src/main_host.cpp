@@ -31,6 +31,9 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--script")) next(script);
     else if (!std::strcmp(argv[i], "--ui")) next(cfg.uiRoot);
     else if (!std::strcmp(argv[i], "--vector")) next(cfg.vectorRoot);
+    else if (!std::strcmp(argv[i], "--live")) cfg.vectorLive = true;
+    else if (!std::strcmp(argv[i], "--zoom")) { std::string z; next(z); cfg.vectorZoom = float(std::atof(z.c_str())); }
+    else if (!std::strcmp(argv[i], "--fail")) next(cfg.failScreenClass);
     else if (!std::strcmp(argv[i], "--subs")) next(cfg.subsFile);
     else if (!std::strcmp(argv[i], "-v")) verbose = true;
     else { std::fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }

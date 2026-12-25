@@ -111,13 +111,19 @@ bool ScenePack::Load(const std::vector<uint8_t>& bytes, std::string* err) {
   };
   if (!readPairs(aliasCount, alias_) || !readPairs(regCount, registry_)) return fail("bad alias/registry");
   byName_.clear();
-  for (size_t i = 0; i < scenes_.size(); ++i) byName_[strings_[scenes_[i].name]] = i;
+  bySymbol_.clear();
+  for (size_t i = 0; i < scenes_.size(); ++i) { byName_[strings_[scenes_[i].name]] = i; if (scenes_[i].symbol && !bySymbol_.count(scenes_[i].symbol)) bySymbol_[scenes_[i].symbol] = i; }
   return true;
 }
 
 const Scene* ScenePack::FindScene(std::string_view className) const {
   auto it = byName_.find(std::string(className));
   return it == byName_.end() ? nullptr : &scenes_[it->second];
+}
+
+const Scene* ScenePack::FindBySymbol(uint32_t symbol) const {
+  auto it = bySymbol_.find(symbol);
+  return it == bySymbol_.end() ? nullptr : &scenes_[it->second];
 }
 
 uint32_t ScenePack::LabelFrame(const Scene& s, std::string_view label) const {
@@ -130,8 +136,13 @@ ResolvedStart ScenePack::ResolveStart(std::string_view key) const {
   std::string k(key);
   auto a = alias_.find(k);
   const std::string& regKey = (a != alias_.end()) ? a->second : k;
-  if (a != alias_.end()) r.label = k;
-  auto g = registry_.find(regKey);
+  std::string cls = regKey;
+  if (a != alias_.end()) {
+    r.label = k;
+    size_t at = regKey.find('@');          // "Class@label": start at an explicit label (BtB "btb_main" -> BtBIntro@main)
+    if (at != std::string::npos) { r.label = regKey.substr(at + 1); cls = regKey.substr(0, at); }
+  }
+  auto g = registry_.find(cls);
   if (g == registry_.end()) return r;
   r.scene = FindScene(g->second);
   return r;

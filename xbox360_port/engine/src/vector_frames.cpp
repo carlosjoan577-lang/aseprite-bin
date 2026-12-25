@@ -1,11 +1,22 @@
 #include "vector_frames.h"
 
+#include <cstdlib>
+#include <cstring>
+
 namespace hs {
 
 bool VectorFrames::Open(IFileSystem& fs, const std::string& dir, std::string* err) {
-  std::vector<uint8_t> a, b;
-  if (!fs.ReadAll(fs.Join(dir, "shapes.hvg"), &a) || !fs.ReadAll(fs.Join(dir, "timeline.htl"), &b)) { if (err) *err = "vector packs missing in " + dir; return false; }
-  return shapes_.Open(std::move(a), err) && tl_.Open(b, err);
+  std::vector<uint8_t> b;
+  if (!fs.ReadAll(fs.Join(dir, "timeline.htl"), &b)) { if (err) *err = "vector packs missing in " + dir; return false; }
+  if (!(shapes_.OpenFile(fs, fs.Join(dir, "shapes.hvg"), err) && tl_.Open(b, err))) return false;
+  std::string idir = fs.Join(dir, "images");  // optional: <id>.png, exported by tools/bake_images.py
+  for (const std::string& f : fs.List(idir)) {
+    char* e = nullptr; unsigned long id = std::strtoul(f.c_str(), &e, 10);
+    if (!e || std::strcmp(e, ".png") != 0 || id > 0xFFFF) continue;
+    std::vector<uint8_t> bytes; Image img;
+    if (fs.ReadAll(fs.Join(idir, f), &bytes) && DecodePng(bytes, &img)) shapes_.AddImage(uint16_t(id), std::move(img));
+  }
+  return true;
 }
 
 bool VectorFrames::Has(uint32_t s) const { return s < 0xFFFF && tl_.Sprite(uint16_t(s)) != nullptr; }
@@ -21,6 +32,7 @@ VectorFrames::Run* VectorFrames::RunFor(uint32_t symbol) {
 
 bool VectorFrames::Render(uint32_t symbol, uint32_t frame, Image* out) {
   if (!Has(symbol) || frame == 0) return false;
+  shapes_.Trim();
   Run* r = RunFor(symbol);
   if (!r->root || frame < r->at) { r->root = r->player->Start(uint16_t(symbol)); r->at = 1; }  // restart: timelines only run forward
   while (r->at < frame) { r->player->Tick(); ++r->at; }

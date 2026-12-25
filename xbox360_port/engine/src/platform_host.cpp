@@ -88,6 +88,14 @@ bool HostFs::ReadAll(const std::string& p, std::vector<uint8_t>* out) {
   return bool(f.read(reinterpret_cast<char*>(out->data()), n)) || n == 0;
 }
 
+bool HostFs::ReadRange(const std::string& p, uint64_t off, size_t len, std::vector<uint8_t>* out) {
+  std::ifstream f(p, std::ios::binary);
+  if (!f) return false;
+  out->resize(len);
+  f.seekg(std::streamoff(off));
+  return len == 0 || bool(f.read(reinterpret_cast<char*>(out->data()), std::streamsize(len)));
+}
+
 bool HostFs::WriteAtomic(const std::string& p, const std::vector<uint8_t>& d) {
   std::error_code ec;
   fs::create_directories(fs::path(p).parent_path(), ec);

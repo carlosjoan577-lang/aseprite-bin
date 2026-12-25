@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "byteorder.h"
+#include "platform.h"
 
 namespace hs {
 namespace {
@@ -23,32 +24,67 @@ struct Rd {
 }  // namespace
 
 // ---------------------------------------------------------------- ShapePack
-bool ShapePack::Open(std::vector<uint8_t> bytes, std::string* err) {
-  b_ = std::move(bytes);
-  Rd r(b_.data(), b_.size());
-  if (b_.size() < 16 || std::memcmp(b_.data(), "HVG1", 4) != 0) { if (err) *err = "bad HVG1 magic"; return false; }
-  r.o = 4; uint32_t ver = r.u32(), ns = r.u32(), np = r.u32(), mo = r.u32();
+// Parses header, shape index and paints from `d` (which must contain [0, firstShapeOffset)). Fills index_/paints_.
+bool ShapePack::ParseHeader(const uint8_t* d, size_t n, uint32_t* morphOff, std::string* err) {
+  Rd r(d, n);
+  if (n < 20 || std::memcmp(d, "HVG1", 4) != 0) { if (err) *err = "bad HVG1 magic"; return false; }
+  r.o = 4; uint32_t ver = r.u32(), ns = r.u32(), np = r.u32(); *morphOff = r.u32();
   if (ver != 2 || ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
   std::vector<uint32_t> po(np);
   for (auto& x : po) x = r.u32();
+  std::vector<std::pair<uint32_t, uint16_t>> order;
   for (uint32_t i = 0; i < ns; ++i) {
     uint16_t id = r.u16(); r.u16(); Ent e{};
     for (auto& f : e.bounds) f = r.f32();
-    e.off = r.u32(); index_[id] = e;
+    e.off = r.u32(); index_[id] = e; order.emplace_back(e.off, id);
   }
+  std::sort(order.begin(), order.end());
+  for (size_t i = 0; i < order.size(); ++i) index_[order[i].second].size = (i + 1 < order.size() ? order[i + 1].first : *morphOff) - order[i].first;
   for (uint32_t off : po) {
-    Rd q(b_.data(), b_.size(), off); Paint p;
+    Rd q(d, n, off); Paint p;
     p.type = q.u8(); p.spread = q.u8(); p.interp = q.u8(); uint8_t nst = q.u8();
     for (auto& f : p.m) f = q.f32();
     p.focal = q.f32(); p.bitmapId = q.u16(); p.repeat = q.u8() != 0; p.smooth = q.u8() != 0;
-    for (uint8_t k = 0; k < nst; ++k) { Paint::Stop s; s.ratio = q.u8(); s.r = q.u8(); s.g = q.u8(); s.b = q.u8(); s.a = q.u8(); p.stops.push_back(s); }
+    for (uint8_t k = 0; k < nst; ++k) { Paint::Stop st; st.ratio = q.u8(); st.r = q.u8(); st.g = q.u8(); st.b = q.u8(); st.a = q.u8(); p.stops.push_back(st); }
     paints_.push_back(std::move(p));
     if (q.bad) { if (err) *err = "truncated paint"; return false; }
   }
-  Rd m(b_.data(), b_.size(), mo); uint32_t nm = m.u32();
+  return !r.bad;
+}
+
+static bool ParseMorphTable(const uint8_t* d, size_t n, std::unordered_map<uint16_t, std::vector<std::pair<uint16_t, uint16_t>>>* out, std::string* err) {
+  Rd m(d, n); uint32_t nm = m.u32();
   if (nm > 200000) { if (err) *err = "bad morph table"; return false; }
-  for (uint32_t i = 0; i < nm; ++i) { uint16_t c = m.u16(), ra = m.u16(), sid = m.u16(); m.u16(); morphs_[c].push_back({ra, sid}); }
-  return !r.bad && !m.bad;
+  for (uint32_t i = 0; i < nm; ++i) { uint16_t c = m.u16(), ra = m.u16(), sid = m.u16(); m.u16(); (*out)[c].push_back({ra, sid}); }
+  return !m.bad;
+}
+
+bool ShapePack::Open(std::vector<uint8_t> bytes, std::string* err) {
+  b_ = std::move(bytes); fs_ = nullptr;
+  uint32_t mo = 0;
+  if (!ParseHeader(b_.data(), b_.size(), &mo, err)) return false;
+  if (mo > b_.size()) { if (err) *err = "bad morph offset"; return false; }
+  return ParseMorphTable(b_.data() + mo, b_.size() - mo, &morphs_, err);
+}
+
+bool ShapePack::OpenFile(IFileSystem& fs, const std::string& path, std::string* err) {
+  fs_ = &fs; path_ = path;
+  std::vector<uint8_t> head;
+  if (!fs.ReadRange(path, 0, 20, &head) || head.size() < 20 || std::memcmp(head.data(), "HVG1", 4) != 0) { if (err) *err = "bad HVG1 magic"; return false; }
+  uint32_t ns = ReadBE32(&head[8]), np = ReadBE32(&head[12]), mo = ReadBE32(&head[16]);
+  if (ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
+  std::vector<uint8_t> tab;  // index + paint offsets tell us where the shape blobs start
+  if (!fs.ReadRange(path, 20, size_t(np) * 4 + size_t(ns) * 24, &tab)) { if (err) *err = "truncated index"; return false; }
+  uint32_t first = mo;
+  for (uint32_t i = 0; i < ns; ++i) first = std::min(first, ReadBE32(&tab[size_t(np) * 4 + size_t(i) * 24 + 20]));
+  if (!fs.ReadRange(path, 0, first, &b_)) { if (err) *err = "truncated front"; return false; }
+  uint32_t mo2 = 0;
+  if (!ParseHeader(b_.data(), b_.size(), &mo2, err)) return false;
+  std::vector<uint8_t> m4, mt;
+  if (!fs.ReadRange(path, mo, 4, &m4)) { if (err) *err = "morph table"; return false; }
+  uint32_t nm = ReadBE32(m4.data());
+  if (nm > 200000 || !fs.ReadRange(path, mo, 4 + size_t(nm) * 8, &mt)) { if (err) *err = "morph table"; return false; }
+  return ParseMorphTable(mt.data(), mt.size(), &morphs_, err);
 }
 
 uint16_t ShapePack::MorphShape(uint16_t ch, uint16_t ratio) const {
@@ -64,9 +100,18 @@ const Shape* ShapePack::Get(uint16_t id) {
   if (c != cache_.end()) return c->second.get();
   auto it = index_.find(id);
   if (it == index_.end()) return nullptr;
+  if (fs_) {
+    std::vector<uint8_t> blob;
+    if (!fs_->ReadRange(path_, it->second.off, it->second.size, &blob)) return nullptr;
+    return Decode(blob.data(), blob.size(), id, it->second);
+  }
+  return Decode(b_.data() + it->second.off, b_.size() - it->second.off, id, it->second);
+}
+
+const Shape* ShapePack::Decode(const uint8_t* d, size_t n, uint16_t id, const Ent& e) {
   auto s = std::make_unique<Shape>();
-  std::memcpy(s->bounds, it->second.bounds, sizeof s->bounds);
-  Rd r(b_.data(), b_.size(), it->second.off);
+  std::memcpy(s->bounds, e.bounds, sizeof s->bounds);
+  Rd r(d, n);
   uint32_t np = r.u32();
   for (uint32_t i = 0; i < np && !r.bad; ++i) {
     ShapePart p;
@@ -83,8 +128,11 @@ const Shape* ShapePack::Get(uint16_t id) {
     s->parts.push_back(std::move(p));
   }
   if (r.bad) return nullptr;
+  for (const auto& p : s->parts) cacheBytes_ += p.v.size() * 4 + p.idx.size() * 4;
   return (cache_[id] = std::move(s)).get();
 }
+
+void ShapePack::Trim(size_t maxBytes) { if (cacheBytes_ > maxBytes) { cache_.clear(); cacheBytes_ = 0; } }
 
 // ---------------------------------------------------------------- TimelinePack
 bool TimelinePack::Open(const std::vector<uint8_t>& b, std::string* err) {
@@ -139,7 +187,8 @@ bool TimelinePack::Open(const std::vector<uint8_t>& b, std::string* err) {
 }
 
 // ---------------------------------------------------------------- player
-Inst* Inst::Child(const std::string& n) { for (auto& k : kids) if (k.second->name == n) return k.second.get(); return nullptr; }
+Inst* Inst::Child(const std::string& n) const { for (auto& k : kids) if (k.second->name == n) return k.second.get(); return nullptr; }
+Inst::~Inst() { if (owner) owner->Unreg(uid); }
 
 static void ApplyProps(Inst& i, const Place& p, const TimelinePack& tl) {
   if (p.flags & 4) std::memcpy(i.m, p.m, sizeof i.m);
@@ -152,18 +201,28 @@ static void ApplyProps(Inst& i, const Place& p, const TimelinePack& tl) {
   if (p.flags & 512) i.visible = p.visible != 0;
 }
 
-std::unique_ptr<Inst> VectorPlayer::Make(uint16_t ch, const Place* p) {
+std::unique_ptr<Inst> VectorPlayer::Make(uint16_t ch, const Place* p, Inst* parent) {
   auto i = std::make_unique<Inst>();
-  i->ch = ch; i->type = tl_.TypeOf(ch); i->born = tick_;
+  i->ch = ch; i->type = tl_.TypeOf(ch); i->born = tick_; i->uid = nextUid_++; i->parent = parent; i->owner = this;
+  live_[i->uid] = i.get();
   if (p) { i->depth = p->depth; ApplyProps(*i, *p, tl_); }
-  if (i->type == kCharSprite) { i->def = tl_.Sprite(ch); if (i->def) Build(*i, 1); }
+  if (i->type == kCharSprite) {
+    i->def = tl_.Sprite(ch);
+    if (i->def) { Build(*i, 1); Enter(*i, 1); }
+  }
   return i;
 }
 
 Inst* VectorPlayer::Start(uint16_t sprite) {
+  overlays_.clear(); root_.reset(); live_.clear(); queue_.clear();
   tick_ = 0;
-  root_ = Make(sprite, nullptr);
+  root_ = Make(sprite, nullptr, nullptr);
   return root_.get();
+}
+
+Inst* VectorPlayer::PushOverlay(uint16_t sprite) {
+  overlays_.push_back(Make(sprite, nullptr, nullptr));
+  return overlays_.back().get();
 }
 
 void VectorPlayer::Apply(Inst& i, const Cmd& c) {
@@ -171,16 +230,16 @@ void VectorPlayer::Apply(Inst& i, const Cmd& c) {
   if (c.op != 1) return;
   const Place& p = c.p; auto it = i.kids.find(p.depth);
   if (p.flags & 2) {  // move
-    if (it == i.kids.end()) { if (p.flags & 1) i.kids[p.depth] = Make(p.ch, &p); return; }
+    if (it == i.kids.end()) { if (p.flags & 1) i.kids[p.depth] = Make(p.ch, &p, &i); return; }
     if ((p.flags & 1) && it->second->ch != p.ch) {
-      auto n = Make(p.ch, &p);
-      std::memcpy(n->m, it->second->m, sizeof n->m); std::memcpy(n->cx, it->second->cx, sizeof n->cx);
+      auto n = Make(p.ch, &p, &i);
       if (!(p.flags & 4)) std::memcpy(n->m, it->second->m, sizeof n->m);
-      ApplyProps(*n, p, tl_); it->second = std::move(n);
+      if (!(p.flags & 8)) std::memcpy(n->cx, it->second->cx, sizeof n->cx);
+      it->second = std::move(n);
     } else ApplyProps(*it->second, p, tl_);
     return;
   }
-  if (p.flags & 1) i.kids[p.depth] = Make(p.ch, &p);
+  if (p.flags & 1) i.kids[p.depth] = Make(p.ch, &p, &i);
 }
 
 // Rebuild i's display list as of `frame` (replay frames 1..frame), keeping instances whose depth and character still match.
@@ -215,7 +274,7 @@ void VectorPlayer::Build(Inst& i, uint16_t frame) {
   for (auto& [d, s] : st) {
     if (!s.has) continue;
     auto it = i.kids.find(d);
-    if (it == i.kids.end()) i.kids[d] = Make(s.p.ch, &s.p);
+    if (it == i.kids.end()) i.kids[d] = Make(s.p.ch, &s.p, &i);
     else { Place q = s.p; q.flags |= 4 | 8; ApplyProps(*it->second, q, tl_); }
   }
   i.frame = frame;
@@ -227,18 +286,83 @@ void VectorPlayer::GotoFrame(Inst& i, uint16_t frame) {
   Build(i, frame);
 }
 
-void VectorPlayer::Step(Inst& i) {
-  if (i.born == tick_) return;
-  for (auto& k : i.kids) Step(*k.second);
-  if (!i.def || !i.playing || i.def->frames <= 1) return;
-  uint16_t f = i.frame + 1;
-  if (f > i.def->frames) { Build(i, 1); return; }
-  uint32_t a = i.def->frameStart[f], b = i.def->frameStart[f + 1];
-  for (uint32_t k = a; k < b; ++k) Apply(i, i.def->cmds[k]);
-  i.frame = f;
+bool VectorPlayer::LabelFrame(const Inst& i, const std::string& label, uint16_t* frame) const {
+  if (!i.def) return false;
+  for (const auto& l : i.def->labels) if (l.first == label) { *frame = l.second; return true; }
+  return false;
 }
 
-void VectorPlayer::Tick() { ++tick_; if (root_) Step(*root_); }
+Inst* VectorPlayer::Resolve(Inst& from, const std::string& path) const {
+  Inst* cur = &from; size_t pos = 0;
+  while (cur && pos <= path.size()) {
+    size_t dot = path.find('.', pos); std::string seg = path.substr(pos, dot == std::string::npos ? std::string::npos : dot - pos);
+    pos = dot == std::string::npos ? path.size() + 1 : dot + 1;
+    if (seg.empty() || seg == "this") continue;
+    if (seg == "parent") cur = cur->parent; else if (seg == "root") { while (cur->parent) cur = cur->parent; }
+    else cur = cur->Child(seg);
+  }
+  return cur;
+}
+
+void VectorPlayer::Step(Inst& i) {
+  if (i.born == tick_ || !i.def) return;
+  std::vector<uint64_t> before;
+  for (auto& k : i.kids) before.push_back(k.second->uid);
+  if (i.playing && i.def->frames > 1) {
+    uint16_t f = uint16_t(i.frame + 1);
+    if (f > i.def->frames) { Build(i, 1); Enter(i, 1); }
+    else {
+      uint32_t a = i.def->frameStart[f], b = i.def->frameStart[f + 1];
+      for (uint32_t k = a; k < b; ++k) Apply(i, i.def->cmds[k]);
+      i.frame = f; Enter(i, f);
+    }
+  }
+  for (uint64_t u : before) if (Inst* k = Find(u)) Step(*k);
+}
+
+void VectorPlayer::RunQueued() {
+  for (int guard = 0; !queue_.empty() && guard < 100000; ++guard) {
+    auto [uid, f] = queue_.front(); queue_.pop_front();
+    Inst* i = Find(uid);
+    if (i && hook_) hook_(*i, f);
+  }
+  queue_.clear();
+}
+
+void VectorPlayer::Tick() {
+  ++tick_;
+  if (root_) Step(*root_);
+  std::vector<uint64_t> ov; for (auto& o : overlays_) ov.push_back(o->uid);
+  for (uint64_t u : ov) if (Inst* o = Find(u)) Step(*o);
+  RunQueued();
+}
+
+bool InstBounds(const Inst& i, ShapePack& shapes, float zoom, float out[4]) {
+  float mn[2] = {1e30f, 1e30f}, mx[2] = {-1e30f, -1e30f}; bool any = false;
+  struct Walk { ShapePack& sp; float* mn; float* mx; bool* any; float zoom;
+    void Go(const Inst& n, const float pm[6]) {
+      float m[6] = {pm[0] * n.m[0] + pm[2] * n.m[1], pm[1] * n.m[0] + pm[3] * n.m[1], pm[0] * n.m[2] + pm[2] * n.m[3], pm[1] * n.m[2] + pm[3] * n.m[3],
+                    pm[0] * n.m[4] + pm[2] * n.m[5] + pm[4], pm[1] * n.m[4] + pm[3] * n.m[5] + pm[5]};
+      if (n.type == kCharShape || n.type == kCharText || n.type == kCharMorph) {
+        const Shape* s = sp.Get(n.type == kCharMorph ? sp.MorphShape(n.ch, n.ratio) : n.ch);
+        if (!s) return;
+        const float* b = s->bounds;
+        if (b[2] <= b[0] || b[3] <= b[1]) return;
+        for (int c = 0; c < 4; ++c) {
+          float x = (c & 1) ? b[2] : b[0], y = (c & 2) ? b[3] : b[1];
+          float X = (m[0] * x + m[2] * y + m[4]) * zoom / 20.f, Y = (m[1] * x + m[3] * y + m[5]) * zoom / 20.f;
+          mn[0] = std::min(mn[0], X); mn[1] = std::min(mn[1], Y); mx[0] = std::max(mx[0], X); mx[1] = std::max(mx[1], Y); *any = true;
+        }
+        return;
+      }
+      for (const auto& k : n.kids) if (k.second->visible) Go(*k.second, m);
+    } } w{shapes, mn, mx, &any, zoom};
+  const float id[6] = {1, 0, 0, 1, 0, 0};
+  w.Go(i, id);
+  if (!any) return false;
+  out[0] = mn[0]; out[1] = mn[1]; out[2] = mx[0]; out[3] = mx[1];
+  return true;
+}
 
 }  // namespace hs
 
@@ -283,7 +407,7 @@ struct Ctx {
   ShapePack& shapes; const TimelinePack& tl; float zoom;
 };
 
-void Tri(Canvas& cv, const float* p, const Fill& f, const M& toGradient, const float cx[8]) {
+void Tri(Canvas& cv, const float* p, const Fill& f, const M& toGradient, const float cx[8], const Image* bmp) {
   float minx = std::min({p[0], p[2], p[4]}), maxx = std::max({p[0], p[2], p[4]});
   float miny = std::min({p[1], p[3], p[5]}), maxy = std::max({p[1], p[3], p[5]});
   int x0 = std::max(0, int(std::floor(minx - 0.5f))), x1 = std::min(cv.w - 1, int(std::ceil(maxx - 0.5f)));
@@ -303,6 +427,13 @@ void Tri(Canvas& cv, const float* p, const Fill& f, const M& toGradient, const f
         float gx = toGradient.a * px + toGradient.c * py + toGradient.tx, gy = toGradient.b * px + toGradient.d * py + toGradient.ty;
         float t = f.paint->type == 1 ? (gx + 16384.f) / 32768.f : std::sqrt(gx * gx + gy * gy) / 16384.f;
         Gradient(*f.paint, t, col);
+      } else if (f.paint && f.paint->type == 4 && bmp && bmp->w > 0) {
+        float u = toGradient.a * px + toGradient.c * py + toGradient.tx, v = toGradient.b * px + toGradient.d * py + toGradient.ty;
+        int iu = int(std::floor(u)), iv = int(std::floor(v));
+        if (f.paint->repeat) { iu = ((iu % bmp->w) + bmp->w) % bmp->w; iv = ((iv % bmp->h) + bmp->h) % bmp->h; }
+        else { iu = std::clamp(iu, 0, bmp->w - 1); iv = std::clamp(iv, 0, bmp->h - 1); }
+        const uint8_t* q = &bmp->rgba[(size_t(iv) * bmp->w + iu) * 4]; float qa = q[3] / 255.f;
+        col[0] = q[0] / 255.f; col[1] = q[1] / 255.f; col[2] = q[2] / 255.f; col[3] = qa;
       }
       float a = col[3];
       float r = col[0] * cx[0] + cx[4] / 255.f, g = col[1] * cx[1] + cx[5] / 255.f, b = col[2] * cx[2] + cx[6] / 255.f;
@@ -434,7 +565,6 @@ void DrawBody(Ctx& c, const Inst& i, const M& parent, const float pcx[8]) {
         // gradient space -> shape twips -> screen. Screen-to-gradient = inverse(shapeToScreen * paintMatrix)
         M pm = FromSwf(f.paint->m); pm.a /= 1; M full = Mul(tw, pm);
         if (!Invert(full, &g)) continue;
-        if (f.paint->type == 4) continue;  // bitmap fills: not drawn yet (flat sentinel)
       }
       for (size_t k = 0; k + 2 < pt.idx.size(); k += 3) {
         float p[6];
@@ -442,7 +572,7 @@ void DrawBody(Ctx& c, const Inst& i, const M& parent, const float pcx[8]) {
           float x = pt.v[pt.idx[k + q] * 2], y = pt.v[pt.idx[k + q] * 2 + 1];
           p[q * 2] = tw.a * x + tw.c * y + tw.tx; p[q * 2 + 1] = tw.b * x + tw.d * y + tw.ty;
         }
-        Tri(c.c, p, f, g, cx);
+        Tri(c.c, p, f, g, cx, f.paint && f.paint->type == 4 ? c.shapes.GetImage(f.paint->bitmapId) : nullptr);
       }
     }
     return;

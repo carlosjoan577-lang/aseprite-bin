@@ -4,11 +4,15 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include "platform.h"
 
 namespace hs {
 
@@ -35,18 +39,27 @@ struct Shape { float bounds[4] = {0, 0, 0, 0}; std::vector<ShapePart> parts; };
 
 class ShapePack {
  public:
-  bool Open(std::vector<uint8_t> bytes, std::string* err);
-  const Shape* Get(uint16_t id);  // decoded lazily, cached
+  bool Open(std::vector<uint8_t> bytes, std::string* err);                      // whole pack in memory
+  bool OpenFile(class IFileSystem& fs, const std::string& path, std::string* err);  // index in memory, shape blobs streamed on demand
+  const Shape* Get(uint16_t id);  // decoded lazily, cached; pointers stay valid until the next Trim()
+  void Trim(size_t maxBytes = 48u << 20);  // call between frames: drops the decoded-shape cache when it exceeds maxBytes
   const Paint& GetPaint(uint16_t i) const { return paints_[i]; }
   size_t ShapeCount() const { return index_.size(); }
+  void AddImage(uint16_t id, Image img) { images_[id] = std::move(img); }
+  const Image* GetImage(uint16_t id) const { auto it = images_.find(id); return it == images_.end() ? nullptr : &it->second; }
   uint16_t MorphShape(uint16_t ch, uint16_t ratio) const;  // nearest baked step, 0 if none
  private:
   std::vector<uint8_t> b_;
-  struct Ent { float bounds[4]; uint32_t off; };
+  struct Ent { float bounds[4]; uint32_t off; uint32_t size; };
+  bool ParseHeader(const uint8_t* d, size_t n, uint32_t* morphOff, std::string* err);
+  const Shape* Decode(const uint8_t* d, size_t n, uint16_t id, const Ent& e);
+  class IFileSystem* fs_ = nullptr; std::string path_;
   std::unordered_map<uint16_t, Ent> index_;
   std::vector<Paint> paints_;
+  std::unordered_map<uint16_t, Image> images_;  // straight-alpha RGBA bitmaps used by bitmap fills
   std::unordered_map<uint16_t, std::vector<std::pair<uint16_t, uint16_t>>> morphs_;
   std::unordered_map<uint16_t, std::unique_ptr<Shape>> cache_;
+  size_t cacheBytes_ = 0;
 };
 
 // ---------------------------------------------------------------- timelines (HTL1)
@@ -83,6 +96,7 @@ class TimelinePack {
 };
 
 // ---------------------------------------------------------------- player
+class VectorPlayer;
 struct Inst {
   uint16_t ch = 0, depth = 0, ratio = 0, clip = 0, frame = 1;
   CharType type = kCharNone;
@@ -93,29 +107,64 @@ struct Inst {
   uint8_t blend = 0;
   bool visible = true, playing = true;
   uint32_t born = 0;  // player tick of creation: a clip does not advance on the tick that created it
+  uint64_t uid = 0;   // unique for the player's lifetime; scripts/handlers refer to clips by uid, never by pointer
+  Inst* parent = nullptr;
+  std::map<std::string, std::string> vars;  // script-visible fields set by the host (e.g. failwordLabel)
+  bool disabled = false, selected = false;  // MovieClip.disabled / .selected as used by Helpers.CreateButton
   std::vector<Filter> filters;
   std::map<uint16_t, std::unique_ptr<Inst>> kids;  // depth -> instance
-  Inst* Child(const std::string& n);
+  VectorPlayer* owner = nullptr;
+  ~Inst();
+  Inst* Child(const std::string& n) const;
 };
 
 class VectorPlayer {
  public:
+  using EnterHook = std::function<void(Inst&, uint16_t frame)>;  // a clip entered `frame`: run that frame's script
   VectorPlayer(TimelinePack& tl) : tl_(tl) {}
-  // Instantiates `sprite` at the origin (frame 1 applied) and returns it.
+  ~VectorPlayer() { root_.reset(); }
+  // Instantiates `sprite` at the origin (frame 1 applied, its script queued) and returns it.
   Inst* Start(uint16_t sprite);
-  void Tick();                       // advance every playing clip one frame (children first), apply that frame's commands
-  void GotoFrame(Inst& i, uint16_t frame);  // gotoAndStop semantics (display list rebuilt, matching depths/chars kept)
+  // One timeline frame: every clip that is playing advances (parents first, clips created this tick wait), then queued frame
+  // scripts run through the hook (scripts may goto/stop/replace clips; their follow-up enter events are queued and drained too).
+  void Tick();
+  void SetEnterHook(EnterHook h) { hook_ = std::move(h); }
+  void RunQueued();
+  void ClearQueue() { queue_.clear(); }
+  // gotoAndStop semantics: rebuilds the display list as of `frame`, keeping clips whose depth+character still match. No hook call.
+  void GotoFrame(Inst& i, uint16_t frame);
+  void Enter(Inst& i, uint16_t frame) { queue_.push_back({i.uid, frame}); }  // schedule i's frame script (after a script-driven goto)
+  bool LabelFrame(const Inst& i, const std::string& label, uint16_t* frame) const;
+  Inst* Find(uint64_t uid) const { auto it = live_.find(uid); return it == live_.end() ? nullptr : it->second; }
+  // "this.a.b" / "a.b" / "parent.x" relative to `from`; nullptr if any step is missing.
+  Inst* Resolve(Inst& from, const std::string& path) const;
   Inst* root() { return root_.get(); }
+  // Overlay clips sit above the root (fail screen, map, panels) like children added to the Main sprite. Cleared by Start().
+  Inst* PushOverlay(uint16_t sprite);
+  void ClearOverlays() { overlays_.clear(); }
+  const std::vector<std::unique_ptr<Inst>>& overlays() const { return overlays_; }
+  bool IsOverlay(const Inst* i) const { while (i && i->parent) i = i->parent; for (auto& o : overlays_) if (o.get() == i) return true; return false; }
   TimelinePack& tl() { return tl_; }
+  uint32_t tick() const { return tick_; }
+  void Unreg(uint64_t uid) { live_.erase(uid); }
+
  private:
   void Apply(Inst& i, const Cmd& c);
   void Step(Inst& i);
   void Build(Inst& i, uint16_t frame);
-  std::unique_ptr<Inst> Make(uint16_t ch, const Place* p);
+  std::unique_ptr<Inst> Make(uint16_t ch, const Place* p, Inst* parent);
   TimelinePack& tl_;
   std::unique_ptr<Inst> root_;
+  std::vector<std::unique_ptr<Inst>> overlays_;
   uint32_t tick_ = 0;
+  uint64_t nextUid_ = 1;
+  std::unordered_map<uint64_t, Inst*> live_;
+  std::deque<std::pair<uint64_t, uint16_t>> queue_;
+  EnterHook hook_;
 };
+
+// Union of the shapes under `i` in canvas pixels (zoom as in RenderInst); false if empty.
+bool InstBounds(const Inst& i, ShapePack& shapes, float zoom, float out[4]);
 
 // ---------------------------------------------------------------- software rasteriser (desktop verification)
 struct Canvas { int w = 0, h = 0; std::vector<float> px; /* premultiplied RGBA */ Canvas(int W = 0, int H = 0) : w(W), h(H), px(size_t(W) * H * 4, 0.f) {} };

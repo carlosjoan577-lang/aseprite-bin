@@ -54,6 +54,7 @@ class ScenePack {
 
   const std::string& Str(StrId id) const { return strings_[id < strings_.size() ? id : 0]; }
   const Scene* FindScene(std::string_view className) const;
+  const Scene* FindBySymbol(uint32_t symbol) const;  // nested clips run their own frame scripts: keyed by SWF character id
   uint32_t LabelFrame(const Scene& s, std::string_view label) const;  // 0 if absent
   // FtCMain.StartScene(): sceneKeys[key] -> registry class + gotoAndPlay(key); else registry[key].
   ResolvedStart ResolveStart(std::string_view key) const;
@@ -65,6 +66,7 @@ class ScenePack {
   std::vector<std::string> strings_;
   std::vector<Scene> scenes_;
   std::unordered_map<std::string, size_t> byName_;
+  std::unordered_map<uint32_t, size_t> bySymbol_;
   std::unordered_map<std::string, std::string> alias_;     // scene key -> registry key
   std::unordered_map<std::string, std::string> registry_;  // registry key -> class name
   float fps_ = 24.f;

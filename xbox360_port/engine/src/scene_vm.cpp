@@ -1,5 +1,6 @@
 #include "scene_vm.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace hs {
@@ -19,9 +20,20 @@ bool SceneVM::StartScene(const std::string& key) {
   scene_ = r.scene;
   key_ = key;
   handlers_.clear();
+  buttons_.clear();
   playing_ = true;
   jumped_ = true;
   host_.OnSceneChanged(*scene_);
+  if (player_) {
+    if (!player_->tl().Sprite(uint16_t(scene_->symbol))) { host_.OnUnhandled("StartScene(no vector art)", {key}); }
+    Inst* root = player_->Start(uint16_t(scene_->symbol));
+    player_->ClearQueue();
+    uint32_t lf = 1;
+    if (!r.label.empty()) { uint32_t l = pack_.LabelFrame(*scene_, r.label); if (l) lf = l; }
+    if (root) { if (lf != 1) player_->GotoFrame(*root, uint16_t(lf)); player_->Enter(*root, uint16_t(lf)); }
+    player_->RunQueued();
+    return true;
+  }
   // Original: v.gotoAndPlay(label) before the first render => frame-1 script is skipped.
   uint32_t f = 1;
   if (!r.label.empty()) {
@@ -45,7 +57,7 @@ void SceneVM::EnterFrame(uint32_t f) {
         std::string t = pack_.Str(h.target);
         bool replaced = false;
         for (auto& a : handlers_) if (a.target == t && a.event == h.event) { a.ops = &h.ops; a.frame = f; replaced = true; }
-        if (!replaced) handlers_.push_back({t, h.event, &h.ops, f});
+        if (!replaced) handlers_.push_back({t, 0, h.event, &h.ops, f});
       }
     }
   }
@@ -53,6 +65,13 @@ void SceneVM::EnterFrame(uint32_t f) {
 }
 
 void SceneVM::Tick() {
+  if (player_) {
+    if (!scene_) return;
+    // handlers whose clip (or target) is gone cannot fire any more
+    handlers_.erase(std::remove_if(handlers_.begin(), handlers_.end(), [&](const ActiveHandler& h) { return TargetInst(h) == nullptr; }), handlers_.end());
+    player_->Tick();
+    return;
+  }
   if (!scene_ || !playing_) return;
   if (frame_ >= scene_->frames) {
     EnterFrame(1);  // MovieClip loops when the end is reached without stop()
@@ -61,7 +80,73 @@ void SceneVM::Tick() {
   EnterFrame(frame_ + 1);
 }
 
+bool SceneVM::GotoClip(Inst& c, const std::string& l, bool play) {
+  uint16_t f = 0;
+  char* end = nullptr;
+  long n = std::strtol(l.c_str(), &end, 10);
+  if (end && *end == 0 && !l.empty()) f = n > 0 ? uint16_t(n) : 0;
+  else if (!player_->LabelFrame(c, l, &f)) f = 0;
+  if (!f || !c.def || f > c.def->frames) { host_.OnUnhandled("goto", {l}); return true; }
+  uint64_t uid = c.uid;
+  handlers_.erase(std::remove_if(handlers_.begin(), handlers_.end(), [&](const ActiveHandler& h) { return h.owner == uid; }), handlers_.end());
+  c.playing = play;
+  jumped_ = true;
+  player_->GotoFrame(c, f);
+  player_->Enter(c, f);
+  return false;
+}
+
+void SceneVM::AttachPlayer(VectorPlayer* p) {
+  player_ = p;
+  p->SetEnterHook([this](Inst& i, uint16_t f) { OnClipEnter(i, f); });
+}
+
+Inst* SceneVM::TargetInst(const ActiveHandler& h) const {
+  if (!player_) return nullptr;
+  Inst* o = h.owner ? player_->Find(h.owner) : player_->root();
+  return o ? player_->Resolve(*o, h.target) : nullptr;
+}
+
+void SceneVM::SetHover(size_t i, bool over) {
+  if (!player_ || i >= handlers_.size()) return;
+  Inst* t = TargetInst(handlers_[i]);
+  if (!t) return;
+  for (const ButtonSetup& b : buttons_) {
+    if (b.uid != t->uid || !b.over || t->disabled) continue;
+    uint16_t f = 0;
+    const char* lab = over ? (t->selected ? "s_over" : "over") : (t->selected ? "selected" : "up");
+    if (player_->LabelFrame(*t, lab, &f)) { t->playing = false; player_->GotoFrame(*t, f); player_->Enter(*t, f); player_->RunQueued(); }
+    return;
+  }
+}
+
+void SceneVM::DrainQueued() { if (player_) player_->RunQueued(); }
+
+void SceneVM::OnClipEnter(Inst& i, uint16_t frame) {
+  const Scene* sc = (&i == player_->root() && scene_) ? scene_ : pack_.FindBySymbol(i.ch);
+  if (!sc || ++depth_ > 64) { if (sc) --depth_; return; }
+  uint64_t saved = self_;
+  self_ = i.uid;
+  if (const FrameScript* fs = sc->ScriptAt(frame)) {
+    jumped_ = false;
+    uint32_t before = i.frame;
+    bool cont = Run(fs->ops);
+    if (cont && i.frame == before && player_->Find(i.uid)) {
+      for (const Handler& h : fs->handlers) {
+        std::string t = pack_.Str(h.target);
+        if (!player_->Resolve(i, t)) continue;  // addEventListener on a missing clip would have thrown: no listener
+        bool replaced = false;
+        for (auto& a : handlers_) if (a.owner == i.uid && a.target == t && a.event == h.event) { a.ops = &h.ops; a.frame = frame; replaced = true; }
+        if (!replaced) handlers_.push_back({t, i.uid, h.event, &h.ops, frame});
+      }
+    }
+  }
+  self_ = saved;
+  --depth_;
+}
+
 bool SceneVM::Goto(const std::string& l, bool play) {
+  if (player_) { Inst* s = Self(); return s ? GotoClip(*s, l, play) : true; }
   uint32_t f = 0;
   char* end = nullptr;
   long n = std::strtol(l.c_str(), &end, 10);
@@ -89,6 +174,13 @@ bool SceneVM::Run(const std::vector<Op>& ops) {
 
 bool SceneVM::Exec(const Op& op) {
   auto a = Args(op);
+  if (player_) {  // identifiers like "this.failwordLabel" are fields the host set on the clip (or an ancestor)
+    Inst* self = Self();
+    for (auto& v : a) {
+      if (v.rfind("this.", 0) != 0 || !self) continue;
+      for (Inst* c = self; c; c = c->parent) { auto it = c->vars.find(v.substr(5)); if (it != c->vars.end()) { v = it->second; break; } }
+    }
+  }
   auto arg = [&](size_t i) -> const std::string& { static const std::string e; return i < a.size() ? a[i] : e; };
   switch (op.code) {
     case Opcode::NOP: break;
@@ -106,8 +198,8 @@ bool SceneVM::Exec(const Op& op) {
     case Opcode::START_SCENE: StartScene(arg(0)); return false;
     case Opcode::GOTO_PLAY: return Goto(arg(0), true);
     case Opcode::GOTO_STOP: return Goto(arg(0), false);
-    case Opcode::STOP: playing_ = false; break;
-    case Opcode::PLAY: playing_ = true; break;
+    case Opcode::STOP: if (player_) { if (Inst* c = Self()) c->playing = false; } else playing_ = false; break;
+    case Opcode::PLAY: if (player_) { if (Inst* c = Self()) c->playing = true; } else playing_ = true; break;
     case Opcode::NAILED_IT:
       if (state_.nailed.insert(arg(0)).second) {
         host_.OnSave();
@@ -131,14 +223,40 @@ bool SceneVM::Exec(const Op& op) {
     case Opcode::MUSIC_STOP: host_.OnMusic(false, arg(0), a); break;
     case Opcode::STOP_ALL_SOUNDS: host_.OnMusic(false, "*", {}); break;
     case Opcode::OPEN_URL: host_.OnOpenUrl(arg(1)); break;
-    case Opcode::SETUP_BUTTON:      // focus styling only: the handler list already drives navigation
+    case Opcode::SETUP_BUTTON: {    // Helpers.CreateButton(clip, over, down): shows "up"; with over=true ROLL_OVER/OUT swap "over"/"up"
+      if (!player_) break;
+      Inst* self = Self();
+      Inst* t = self ? (arg(0).empty() ? self : player_->Resolve(*self, arg(0))) : nullptr;
+      if (!t) break;
+      uint16_t f = 0;
+      if (player_->LabelFrame(*t, "up", &f)) { t->playing = false; player_->GotoFrame(*t, f); player_->Enter(*t, f); }
+      bool over = arg(1) == "true";
+      for (auto& b : buttons_) if (b.uid == t->uid) { b.over = over; over = false; break; }
+      if (over) buttons_.push_back({t->uid, true});
+      else if (std::none_of(buttons_.begin(), buttons_.end(), [&](const ButtonSetup& b) { return b.uid == t->uid; })) buttons_.push_back({t->uid, false});
+      break;
+    }
+    case Opcode::CHILD_GOTO_PLAY:
+    case Opcode::CHILD_GOTO_STOP: {
+      if (!player_) break;  // legacy path: nested clips are baked into the frame image
+      Inst* self = Self();
+      Inst* c = self ? player_->Resolve(*self, arg(0)) : nullptr;
+      if (!c) break;
+      GotoClip(*c, arg(1), op.code == Opcode::CHILD_GOTO_PLAY);
+      jumped_ = false;  // the parent script keeps running: only the child jumped
+      break;
+    }
+    case Opcode::CHILD_STOP:
+    case Opcode::CHILD_PLAY: {
+      if (!player_) break;
+      Inst* self = Self();
+      Inst* c = self ? player_->Resolve(*self, arg(0)) : nullptr;
+      if (c) c->playing = op.code == Opcode::CHILD_PLAY;
+      break;
+    }
     case Opcode::SETUP_MAP_BUTTON:  // map overlay is a separate screen (not in the prototype)
     case Opcode::BIO_UNLOCKER:
     case Opcode::SETUP_GMAN:
-    case Opcode::CHILD_GOTO_PLAY:   // nested clip control needs the baked display list (FILL: child timelines)
-    case Opcode::CHILD_GOTO_STOP:
-    case Opcode::CHILD_STOP:
-    case Opcode::CHILD_PLAY:
     case Opcode::SAVE_STATE:
       break;
     case Opcode::UNKNOWN: host_.OnUnhandled(arg(0), Args(op, 1)); break;
@@ -151,7 +269,11 @@ bool SceneVM::Activate(size_t i) {
   const std::vector<Op>* ops = handlers_[i].ops;  // handlers_ may be rebuilt while running
   if (!ops) return false;
   jumped_ = false;
+  uint64_t saved = self_;
+  self_ = handlers_[i].owner ? handlers_[i].owner : (player_ && player_->root() ? player_->root()->uid : 0);
   Run(*ops);
+  self_ = saved;
+  if (player_) player_->RunQueued();
   return true;
 }
 

@@ -51,7 +51,10 @@ bool Game::Init(std::string* err) {
   if (!cfg_.vectorRoot.empty()) {
     vec_ = std::make_unique<VectorFrames>(cfg_.vectorZoom, 1280, 720);
     std::string ve;
-    if (vec_->Open(fs_, cfg_.vectorRoot, &ve)) { frames_.SetSource(vec_.get()); cache_->SetSource(vec_.get()); Log("vector frames: " + cfg_.vectorRoot); }
+    if (vec_->Open(fs_, cfg_.vectorRoot, &ve)) {
+      if (cfg_.vectorLive) { player_ = std::make_unique<VectorPlayer>(vec_->timeline()); vm_.AttachPlayer(player_.get()); Log("vector live: " + cfg_.vectorRoot); }
+      else { frames_.SetSource(vec_.get()); cache_->SetSource(vec_.get()); Log("vector frames: " + cfg_.vectorRoot); }
+    }
     else { Log("vector packs not used: " + ve); vec_.reset(); }
   }
   if (const Scene* s = pack_.FindScene(cfg_.failScreenClass)) failScreenSym_ = s->symbol;
@@ -167,6 +170,42 @@ void Game::MoveFocus(int dx, int dy) {
   if (pick) focusTarget_ = pick->target;
 }
 
+// Live mode: buttons are the clips the scripts registered click handlers on; their rectangle is the union of their art.
+std::vector<Game::VBtn> Game::VRing() {
+  std::vector<VBtn> out;
+  if (!player_ || !vec_) return out;
+  const bool overlay = !player_->overlays().empty();
+  const auto& hs = vm_.handlers();
+  for (size_t i = 0; i < hs.size(); ++i) {
+    if (hs[i].event != Event::Click) continue;
+    Inst* t = vm_.TargetInst(hs[i]);
+    if (!t || !t->visible) continue;
+    if (overlay && !player_->IsOverlay(t)) continue;  // the fail screen is modal
+    float b[4];
+    if (!InstBounds(*t, vec_->shapes(), cfg_.vectorZoom, b)) continue;
+    // Absolute position: add the ancestors' transforms.
+    float x0 = b[0], y0 = b[1], x1 = b[2], y1 = b[3];
+    for (const Inst* p = t->parent; p; p = p->parent) {
+      float xs[4] = {x0, x1, x0, x1}, ys[4] = {y0, y0, y1, y1}, mnx = 1e30f, mny = 1e30f, mxx = -1e30f, mxy = -1e30f;
+      for (int k = 0; k < 4; ++k) {
+        float X = p->m[0] * xs[k] + p->m[2] * ys[k] + p->m[4] * cfg_.vectorZoom / 20.f, Y = p->m[1] * xs[k] + p->m[3] * ys[k] + p->m[5] * cfg_.vectorZoom / 20.f;
+        mnx = std::min(mnx, X); mny = std::min(mny, Y); mxx = std::max(mxx, X); mxy = std::max(mxy, Y);
+      }
+      x0 = mnx; y0 = mny; x1 = mxx; y1 = mxy;
+    }
+    out.push_back({i, hs[i].owner, hs[i].target, {int(x0), int(y0), int(x1 - x0), int(y1 - y0)}});
+  }
+  return out;
+}
+
+void Game::VFocus(const std::string& key) {
+  if (key == focusTarget_) return;
+  const auto& hs = vm_.handlers();
+  for (size_t i = 0; i < hs.size(); ++i) if (VKey(hs[i]) == focusTarget_) vm_.SetHover(i, false);
+  focusTarget_ = key;
+  for (size_t i = 0; i < hs.size(); ++i) if (VKey(hs[i]) == key) vm_.SetHover(i, true);
+}
+
 // ---------------------------------------------------------------- VmHost
 void Game::OnSubtitle(const std::string& key) {
   auto it = subs_.find(key);
@@ -175,6 +214,17 @@ void Game::OnSubtitle(const std::string& key) {
 
 void Game::OnShowFail(const std::string& label, const std::string& last, const std::string& failName) {
   (void)failName;
+  if (player_) {  // the original adds the fail screen on top of the running scene and tells it which words to show
+    const Scene* fs = pack_.FindScene(cfg_.failScreenClass);
+    if (fs && player_->tl().Sprite(uint16_t(fs->symbol))) {
+      failLabel_ = label; failRetry_ = last;
+      Inst* o = player_->PushOverlay(uint16_t(fs->symbol));
+      o->vars["failwordLabel"] = label;
+      focusTarget_.clear();
+      Log("fail: " + label + " unique=" + std::to_string(state_.uniqueFails.size()));
+      return;  // queued enter events run with the next Tick (labels are set before the first script)
+    }
+  }
   mode_ = Mode::Fail;
   failLabel_ = label;
   failRetry_ = last;
@@ -310,6 +360,37 @@ void Game::HandlePlaying(const InputFrame& in) {
     if (m < 0) m = byTarget("map");
     if (m >= 0) { vm_.Activate(size_t(m)); return; }
   }
+  if (player_) {
+    auto vr = VRing();
+    if (vr.empty()) return;
+    bool have = false;
+    for (auto& b : vr) if (std::to_string(b.owner) + ":" + b.target == focusTarget_) have = true;
+    if (!have) {
+      const VBtn* pick = &vr.front();
+      for (auto& b : vr) if (!IsChrome(b.target)) { pick = &b; break; }
+      VFocus(std::to_string(pick->owner) + ":" + pick->target);
+    }
+    auto cur = [&]() -> const VBtn* { for (auto& b : vr) if (std::to_string(b.owner) + ":" + b.target == focusTarget_) return &b; return nullptr; };
+    auto move = [&](int dx, int dy) {
+      const VBtn* c = cur(); if (!c) return;
+      double cx = c->r.x + c->r.w / 2.0, cy = c->r.y + c->r.h / 2.0, best = 1e18; const VBtn* pk = nullptr;
+      for (auto& b : vr) {
+        if (&b == c) continue;
+        double ex = b.r.x + b.r.w / 2.0 - cx, ey = b.r.y + b.r.h / 2.0 - cy;
+        double along = dx ? ex * dx : ey * dy, lat = dx ? ey : ex;
+        if (along <= 1) continue;
+        double sc = along + 2.0 * (lat < 0 ? -lat : lat);
+        if (sc < best) { best = sc; pk = &b; }
+      }
+      if (pk) VFocus(std::to_string(pk->owner) + ":" + pk->target);
+    };
+    if (in.left) move(-1, 0);
+    if (in.right) move(1, 0);
+    if (in.up) move(0, -1);
+    if (in.down) move(0, 1);
+    if (in.confirm) if (const VBtn* c = cur()) { size_t h = c->handler; focusTarget_.clear(); vm_.Activate(h); }
+    return;
+  }
   auto ring = Ring();
   if (!ring.empty()) {  // spatial mode: focus sits on the button the player sees
     bool have = false;
@@ -348,6 +429,18 @@ void Game::Text(const std::string& s, int x, int y, float sc, uint32_t c) {
   if (!haveFont_) return;
   font_.Draw(r_, s, x + 2, y + 2, sc, Rgba(0, 0, 0, 200));  // drop shadow
   font_.Draw(r_, s, x, y, sc, c);
+}
+
+void Game::DrawLive() {
+  const int W = r_.Width(), H = r_.Height();
+  if (!player_ || !player_->root()) { r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0)); return; }
+  Canvas cv(1280, 720);
+  RenderInst(*player_->root(), vec_->shapes(), vec_->timeline(), cv, cfg_.vectorZoom);
+  for (const auto& o : player_->overlays()) RenderInst(*o, vec_->shapes(), vec_->timeline(), cv, cfg_.vectorZoom);
+  Image img; img.w = 1280; img.h = 720; img.rgba = CanvasToRgba8(cv);
+  if (liveTex_ != kNoTex) r_.DestroyTexture(liveTex_);
+  liveTex_ = r_.CreateTexture(img);
+  if (liveTex_ != kNoTex) r_.DrawTexture(liveTex_, {0, 0, W, H}, {0, 0, 1280, 720}, 0xFFFFFFFF);
 }
 
 void Game::DrawFrameOf(uint32_t symbol, uint32_t frame, const char* title) {
@@ -398,9 +491,19 @@ void Game::Render() {
     case Mode::Playing:
     case Mode::Pause:
     case Mode::Panel: {
-      if (const Scene* s = vm_.scene()) DrawFrameOf(s->symbol, vm_.frame(), pack_.Str(s->name).c_str());
+      if (player_) {
+        DrawLive();
+        if (mode_ == Mode::Playing) for (auto& b : VRing()) {
+          if (std::to_string(b.owner) + ":" + b.target != focusTarget_) continue;
+          const int t = 4 + int(uiTick_ / 6 % 2) * 2;
+          Rect q{int(b.r.x * double(W) / 1280.0) - 8, int(b.r.y * double(H) / 720.0) - 8, int(b.r.w * double(W) / 1280.0) + 16, int(b.r.h * double(H) / 720.0) + 16};
+          uint32_t c = Rgba(255, 230, 60);
+          r_.FillRect({q.x, q.y, q.w, t}, c); r_.FillRect({q.x, q.y + q.h - t, q.w, t}, c);
+          r_.FillRect({q.x, q.y, t, q.h}, c); r_.FillRect({q.x + q.w - t, q.y, t, q.h}, c);
+        }
+      } else if (const Scene* s = vm_.scene()) DrawFrameOf(s->symbol, vm_.frame(), pack_.Str(s->name).c_str());
       else r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0));
-      auto ring = Ring();
+      auto ring = player_ ? decltype(Ring()){} : Ring();
       if (!ring.empty()) {
         if (mode_ == Mode::Playing) for (auto& e : ring) {
           const Btn* b = e.second;
@@ -414,7 +517,7 @@ void Game::Render() {
           r_.FillRect({q.x, q.y, q.w, t}, c); r_.FillRect({q.x, q.y + q.h - t, q.w, t}, c);
           r_.FillRect({q.x, q.y, t, q.h}, c); r_.FillRect({q.x + q.w - t, q.y, t, q.h}, c);
         }
-      } else {
+      } else if (!player_) {
         auto names = FocusableTargets();
         if (!names.empty()) {
           r_.FillRect({16, 16, 300, int(names.size()) * 40 + 12}, Rgba(0, 0, 0, 150));

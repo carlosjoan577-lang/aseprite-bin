@@ -43,6 +43,7 @@ class NullAudio : public IAudio {
 class HostFs : public IFileSystem {
  public:
   bool ReadAll(const std::string& path, std::vector<uint8_t>* out) override;
+  bool ReadRange(const std::string& path, uint64_t off, size_t len, std::vector<uint8_t>* out) override;
   bool WriteAtomic(const std::string& path, const std::vector<uint8_t>& data) override;
   bool Exists(const std::string& path) override;
   std::vector<std::string> List(const std::string& dir) override;

@@ -20,6 +20,7 @@ struct GameConfig {
   std::string gameRoot;                 // baked/HenryFtC  (scenes.hsp, frames/, audio/, ui/, fail_words.tsv)
   std::string saveDir;                  // host: any dir.  Xenon: "hdd1:/HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
   std::string vectorRoot;               // dir with shapes.hvg + timeline.htl (route B); empty => baked PNG frames
+  bool vectorLive = false;              // run the real clip timelines (child scripts, buttons from clip bounds) instead of per-frame images
   float vectorZoom = 1.5f;              // authored 853x480 -> 1280x720
   std::string uiRoot;                   // baked/Henry (title screen + launcher menu frames); empty => legacy authored menu
   std::string saveName = "ftc.hsv";
@@ -32,7 +33,7 @@ struct GameConfig {
 class Game : public VmHost {
  public:
   Game(const GameConfig& cfg, IRenderer& r, IAudio& a, IFileSystem& fs) : cfg_(cfg), r_(r), audio_(a), fs_(fs), vm_(pack_, state_, *this) {}
-  ~Game() override { for (auto& l : layouts_) for (auto& b : l.second) if (b.over != kNoTex) r_.DestroyTexture(b.over); }
+  ~Game() override { if (liveTex_ != kNoTex) r_.DestroyTexture(liveTex_); for (auto& l : layouts_) for (auto& b : l.second) if (b.over != kNoTex) r_.DestroyTexture(b.over); }
   bool Init(std::string* err);
 
   void Update(const InputFrame& in, double dt);  // dt seconds; also steps the timeline at fps
@@ -97,6 +98,13 @@ class Game : public VmHost {
   FrameIndex frames_;
   std::unique_ptr<TextureCache> cache_;
   std::unique_ptr<VectorFrames> vec_;
+  std::unique_ptr<VectorPlayer> player_;  // live mode
+  TexId liveTex_ = kNoTex;
+  void DrawLive();
+  struct VBtn { size_t handler; uint64_t owner; std::string target; Rect r; };
+  std::vector<VBtn> VRing();
+  void VFocus(const std::string& key);
+  std::string VKey(const ActiveHandler& h) const { return std::to_string(h.owner) + ":" + h.target; }
   BitmapFont font_;
   bool haveFont_ = false;
   std::function<void(const std::string&)> log_;

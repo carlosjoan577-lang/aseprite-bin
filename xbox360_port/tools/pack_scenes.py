@@ -114,7 +114,7 @@ def encode_op(op, S, stats):
     elif last == "StopMusic":
         code = "MUSIC_STOP"
     elif last == "CreateButton":
-        code, a = "SETUP_BUTTON", a[:1]
+        code, a = "SETUP_BUTTON", a[:3]
     elif last == "SetUpMapButton":
         code = "SETUP_MAP_BUTTON"
     elif last == "SetupUnlocker":
@@ -149,12 +149,39 @@ def extract_registry(game_dir):
             if not f.endswith(".as"):
                 continue
             t = open(os.path.join(r, f), errors="replace").read()
-            if re.match(r"Main(FtC|CtM2?)\.as$", f):
+            if re.match(r"Main(FtC|CtM2?)?\.as$", f):
                 for k, v in re.findall(r"obj\.(\w+)\s*=\s*(\w+)\s*;", t):
                     reg[k] = v
             if f in ("FtCMain.as", "CtMMain.as"):
                 for k, v in re.findall(r'sceneKeys\["(\w+)"\]\s*=\s*"(\w+)"', t):
                     alias[k] = v
+    return reg, alias
+
+
+def extract_game_registry(game_dir, game):
+    """Henry.swf hosts four games: Main.StartBtB/EtP/StD/ItA each build their own obj.X = Class table, and <G>Main.StartScene
+    carries that game's sceneKeys. Returns (registry, aliases) for one game. alias value 'Class@label' = start at that label."""
+    reg, alias = {}, {}
+    root = os.path.join(game_dir, "scripts")
+    mains = []
+    for r, _, fs in os.walk(root):
+        for f in fs:
+            if f == "Main.as" and "innersloth/henry" in r.replace("\\", "/"):
+                mains.append(os.path.join(r, f))
+            if f == game + "Main.as":
+                t = open(os.path.join(r, f), errors="replace").read()
+                for k, v in re.findall(r'sceneKeys\["(\w+)"\]\s*=\s*"(\w+)"', t):
+                    alias[k] = v
+    for m in mains:
+        t = open(m, errors="replace").read()
+        blocks = re.split(r"public function (Start\w+)\s*\(", t)
+        for i in range(1, len(blocks) - 1, 2):
+            if blocks[i] == "Start" + game:
+                for k, v in re.findall(r"obj\.(\w+)\s*=\s*(\w+)\s*;", blocks[i + 1]):
+                    reg[k] = v
+                m2 = re.search(r'skipIntro\s*\?\s*"(\w+)"\s*:\s*"(\w+)"', blocks[i + 1])
+                if m2 and game == "BtB":
+                    alias[m2.group(1)] = "BtBIntro@main"  # BtBMain.StartScene("btb_main"): new Intro; gotoAndPlay("main")
     return reg, alias
 
 
@@ -164,6 +191,7 @@ def main():
     ap.add_argument("scenes_json")
     ap.add_argument("out_hsp")
     ap.add_argument("--inc")
+    ap.add_argument("--game", help="BtB|EtP|StD|ItA: registry/aliases of one embedded game of Henry.swf")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(message)s")
@@ -203,7 +231,7 @@ def main():
                 for o in hops:
                     b += o
         scenes.append(bytes(b))
-    reg, alias = extract_registry(a.game_dir)
+    reg, alias = extract_game_registry(a.game_dir, a.game) if a.game else extract_registry(a.game_dir)
     reg_b = b"".join(struct.pack(">II", S.id(k), S.id(v)) for k, v in sorted(reg.items()))
     ali_b = b"".join(struct.pack(">II", S.id(k), S.id(v)) for k, v in sorted(alias.items()))
     blob = b"".join(s.encode("utf-8") + b"\0" for s in S.items)

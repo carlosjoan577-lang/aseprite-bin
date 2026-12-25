@@ -45,6 +45,13 @@ class IFileSystem {
  public:
   virtual ~IFileSystem() = default;
   virtual bool ReadAll(const std::string& path, std::vector<uint8_t>* out) = 0;
+  // Reads exactly len bytes at off (large packs are streamed, never loaded whole: the console has 512 MB). Default: via ReadAll.
+  virtual bool ReadRange(const std::string& path, uint64_t off, size_t len, std::vector<uint8_t>* out) {
+    std::vector<uint8_t> all;
+    if (!ReadAll(path, &all) || off + len > all.size()) return false;
+    out->assign(all.begin() + std::ptrdiff_t(off), all.begin() + std::ptrdiff_t(off + len));
+    return true;
+  }
   // Must be atomic: write "<path>.temp" then rename (the original did the same with ftc.temp -> ftc.sav).
   virtual bool WriteAtomic(const std::string& path, const std::vector<uint8_t>& data) = 0;
   virtual bool Exists(const std::string& path) = 0;
