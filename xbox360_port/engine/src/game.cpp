@@ -320,9 +320,14 @@ void Game::Render() {
   const int W = r_.Width(), H = r_.Height();
   switch (mode_) {
     case Mode::MainMenu: {
-      r_.FillRect({0, 0, W, H}, Rgba(20, 24, 48));
-      Text("THE HENRY STICKMIN COLLECTION", 60, 70, 1.3f, Rgba(255, 220, 90));
-      Text("Fleeing the Complex  (Xenon port prototype)", 60, 130, 0.9f, Rgba(200, 200, 220));
+      // Backdrop: the game's own cell art (intro choice screen), dimmed. The original menu is not in these SWFs.
+      if (frames_.Has(9812)) DrawFrameOf(9812, 767, "menu"); else r_.FillRect({0, 0, W, H}, Rgba(20, 24, 48));
+      r_.FillRect({0, 0, W, H}, Rgba(8, 10, 24, 215));
+      float ts = 1.3f;
+      const std::string title = "THE HENRY STICKMIN COLLECTION";
+      if (haveFont_) while (ts > 0.5f && font_.Measure(title, ts) > W - 120) ts -= 0.05f;  // never run off screen
+      Text(title, 60, 70, ts, Rgba(255, 220, 90));
+      Text("Fleeing the Complex  (Xenon port prototype)", 60, 140, 0.9f, Rgba(200, 200, 220));
       for (size_t i = 0; i < kMenuCount; ++i) {
         bool sel = i == menuSel_;
         if (sel) r_.FillRect({50, 250 + int(i) * 70 - 6, 520, 58}, Rgba(255, 255, 255, 40));
