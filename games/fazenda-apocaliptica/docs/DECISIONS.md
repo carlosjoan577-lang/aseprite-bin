@@ -101,3 +101,19 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 ## D-024 — Salvamento já previsto
 - `BuildManager.serialize()/restore()` (versão 1) valida versão, ids únicos, peças do catálogo, números finitos e a topologia (sem laços); falha deixa o mundo intacto. Estado dos dispositivos (`fuel`, `running`, `closed`) vai junto. Ainda não ligado a nenhum arquivo de save (V001.6).
 - O catálogo é carregado com `load()` em `_ready` e não `preload`: catálogo -> cenas das peças -> scripts que citam `BuildManager` formaria um ciclo de carga (aconteceu).
+
+## D-025 — Ciclo dia/noite por tempo simulado
+- `DayClock` (puro) converte tempo simulado em hora; `DayCycle` (nó do mundo) escuta `GameClock.ticked`, emite `phase_changed`/`day_started` e dirige sol, céu, ambiente e névoa. Dia de 24 h de jogo = 1440 s simulados (1 h de jogo = 60 s reais com escala 1); começa às 17:00 para o primeiro entardecer vir logo. Fases: noite 20-5, amanhecer 5-7, dia 7-18, entardecer 18-20. Noite fria e azul, nunca preta (bíblia visual §9: "evitar escuridão total"). `set_hour` só avança (nunca volta no tempo).
+
+## D-026 — Percepção explícita e sem regra invisível
+- Visão: alcance 22 m, cone de 120°, linha de visão por raio contra o mundo (paredes e estruturas bloqueiam). Presença próxima: 2,5 m, mesmo de costas, mas não através de parede. Audição: eventos sonoros (`SoundEvent.make`) com raio; só o plano horizontal conta. Fonte de som atual: a clava (raio 14 m). Luz: lâmpadas acesas criam uma zona de 8 m onde a criatura não entra (recua 4 s). Lâmpada apagada não protege (testado). Matemática pura em `Perception`, testada sem cena.
+
+## D-027 — Criatura protótipo "Errante" sem navmesh
+- Estados: inativa, patrulha, investigar, perseguir, procurar, recuar, voltar, atordoada, derrotada. Movimento por direção + deslizamento em parede, sem malha de navegação (o pátio é aberto e o objetivo da V001.5 é provar o ciclo, não pathfinding). Detecção de travamento: sem progresso por 2,5 s desiste de perseguir/investigar. Não abre portas. Limite conhecido: obstáculos côncavos grandes a prendem; navmesh entra quando o mapa tiver edifícios a atravessar (V002).
+- Ataque telegrafado: olhos brancos e 0,7 s de preparação; o golpe só acerta se o jogador ainda estiver no alcance e visível, então dá para esquivar. Dano 18 por golpe (1,6 s de intervalo).
+
+## D-028 — Defesa básica: clava
+- Botão esquerdo (RT no gamepad) fora do modo construção. Alcance 2,4 m, cone de 40°, 25 de dano, custa 10 de fôlego, recarga 0,75 s e faz barulho. A criatura tem 60 de vida: 3 golpes; atordoa ao ser atingida e foge abaixo de 40%. Sem durabilidade ainda (V004: manutenção/risco da spec §12). Combate é ferramenta, não pilar: a luz é a defesa principal.
+
+## D-029 — Evento noturno
+- `NightDirector` envia criaturas ao anoitecer (1 na 1ª e 2ª noite, +1 a cada duas noites, máximo 3), avisa no entardecer, e ao amanhecer elas recuam e somem. Se o jogador "apaga", elas se afastam (a consequência provisória da V001.3 continua: acordar na entrada). Spawns e rotas são Marker3D do mundo.

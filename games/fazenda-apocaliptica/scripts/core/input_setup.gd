@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
-	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"pause", &"toggle_debug",
+	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"attack", &"pause", &"toggle_debug",
 	&"look_left", &"look_right", &"look_up", &"look_down",
 ]
 
@@ -25,6 +25,7 @@ static func register_defaults() -> void:
 	_key(&"build_rotate", KEY_R)
 	_mouse(&"build_confirm", MOUSE_BUTTON_LEFT)
 	_mouse(&"build_cancel", MOUSE_BUTTON_RIGHT)
+	_mouse(&"attack", MOUSE_BUTTON_LEFT)
 	_mouse(&"build_next", MOUSE_BUTTON_WHEEL_DOWN)
 	_mouse(&"build_prev", MOUSE_BUTTON_WHEEL_UP)
 	_key(&"pause", KEY_ESCAPE)
@@ -48,6 +49,7 @@ static func register_defaults() -> void:
 	_button(&"build_rotate", JOY_BUTTON_DPAD_RIGHT)
 	_button(&"build_cancel", JOY_BUTTON_B)
 	_axis(&"build_confirm", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_axis(&"attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_button(&"pause", JOY_BUTTON_START)
 
 

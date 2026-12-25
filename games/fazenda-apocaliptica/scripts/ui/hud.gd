@@ -11,6 +11,11 @@ var _interactor: PlayerInteractor
 var _vitals: PlayerVitals
 var _builder: BuildController
 var _build_label: Label
+var _clock_label: Label
+var _flash: ColorRect
+var _last_health: float = -1.0
+var _flash_alpha: float = 0.0
+var _cycle: DayCycle
 var _bars: Dictionary = {}
 
 
@@ -27,7 +32,7 @@ func _ready() -> void:
 	add_child(cross)
 
 	var hint := Label.new()
-	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Tab inventário  |  B construir  |  Esc pausa  |  F3 debug")
+	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Tab inventário  |  B construir  |  Botão esq. atacar  |  Esc pausa  |  F3 debug")
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -52,6 +57,21 @@ func _ready() -> void:
 		bar.caption = tr(spec[1])
 		box.add_child(bar)
 		_bars[spec[0]] = bar
+
+	_clock_label = Label.new()
+	_clock_label.add_theme_font_size_override("font_size", 18)
+	_clock_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_clock_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_clock_label.offset_top = 10.0
+	_clock_label.offset_right = -16.0
+	_clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_clock_label)
+	_flash = ColorRect.new()
+	_flash.color = Color(0.8, 0.0, 0.0, 0.0)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_flash)
 
 	_build_label = _make_center_label(-340.0)
 	_build_label.add_theme_color_override("font_color", Color(0.7, 0.95, 0.7))
@@ -134,7 +154,19 @@ func _process(delta: float) -> void:
 		_vitals.food_state_changed.connect(_on_food_state)
 		_vitals.exhausted_changed.connect(_on_exhausted)
 		_vitals.died.connect(_on_died)
+	if _cycle == null:
+		_cycle = get_tree().get_first_node_in_group(&"day_cycle") as DayCycle
+		var director := get_tree().get_first_node_in_group(&"night_director") as NightDirector
+		if director != null:
+			director.message.connect(_toast)
+	if _cycle != null:
+		_clock_label.text = "Dia %d   %s   %s" % [_cycle.day(), DayClock.format_hour(_cycle.hour()), DayClock.phase_name(_cycle.phase)]
+	_flash_alpha = maxf(_flash_alpha - delta * 1.6, 0.0)
+	_flash.color.a = _flash_alpha
 	if _vitals != null:
+		if _last_health >= 0.0 and _vitals.health < _last_health - 0.01 and not _vitals.dead:
+			_flash_alpha = 0.45
+		_last_health = _vitals.health
 		(_bars["health"] as StatBar).ratio = _vitals.health / _vitals.config.max_health
 		(_bars["stamina"] as StatBar).ratio = _vitals.stamina / _vitals.config.max_stamina
 		(_bars["food"] as StatBar).ratio = _vitals.food / _vitals.config.max_food

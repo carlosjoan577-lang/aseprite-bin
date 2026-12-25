@@ -12,6 +12,8 @@ S.ext("Script", "res://scripts/interaction/collectible.gd", "collectible")
 S.ext("Script", "res://scripts/interaction/inspectable.gd", "inspectable")
 S.ext("Script", "res://scripts/farming/farm_plot.gd", "farm_plot")
 S.ext("Script", "res://scripts/building/build_manager.gd", "build_manager")
+S.ext("Script", "res://scripts/world/day_cycle.gd", "day_cycle")
+S.ext("Script", "res://scripts/world/night_director.gd", "night_director")
 S.ext("Resource", "res://resources/crops/corn.tres", "crop_corn")
 for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "watering_can", "fuel_can"):
     S.ext("Resource", f"res://resources/items/{item}.tres", f"item_{item}")
@@ -233,6 +235,8 @@ S.node("BuildZone", "Area3D", ".", {"collision_layer": 32, "collision_mask": 0, 
 zone_shape = S.sub("zone_shape", "BoxShape3D", "size = Vector3(62, 12, 66)")
 S.node("Shape", "CollisionShape3D", "BuildZone", {"position": "Vector3(0, 5, 8)", "shape": f'SubResource("{zone_shape}")'})
 S.node("BuildManager", "Node3D", ".", {"script": 'ExtResource("build_manager")'})
+S.node("DayCycle", "Node", ".", {"script": 'ExtResource("day_cycle")'})
+S.node("NightDirector", "Node", ".", {"script": 'ExtResource("night_director")'})
 
 # garden: 2 x 2 plots (placeholder crop plots)
 S.node("Garden", "Node3D", ".")
@@ -278,6 +282,10 @@ while len(placed) < 110 and tries < 20000:
 
 # ------------------------------------------------------------ markers (tests)
 marker("PlayerSpawn", (0, 0.05, 26), 0)
+for i, p_ in enumerate([(-27, 0.05, 36), (27, 0.05, 36), (28, 0.05, -18)]):
+    marker(f"NightSpawn{i+1:02d}", p_)
+for i, p_ in enumerate([(-8, 0.05, 20), (8, 0.05, 20), (12, 0.05, 28), (-12, 0.05, 28), (0, 0.05, 12)]):
+    marker(f"Patrol{i+1:02d}", p_)
 marker("HouseDoorApproach", (0, 0.05, 1.2), 0)
 marker("HouseBackInside", (2.5, FLOOR + 0.05, -6.2), 0)
 marker("HouseCenter", (0, FLOOR + 0.05, -4.0), 0)

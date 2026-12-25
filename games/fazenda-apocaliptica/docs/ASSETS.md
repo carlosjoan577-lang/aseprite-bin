@@ -30,3 +30,10 @@ Regra da bíblia visual: arte conceitual não vira textura final. Antes de qualq
 | `scenes/building/*.tscn` (5 peças) | Geradas por `tools/gen_build.py`: caixas, cilindros e esferas com a textura de grade; sem arte final |
 | `resources/build/*.tres` | Definições de peça e catálogo (custos e tamanhos provisórios) |
 | `resources/items/fuel_can.tres` | Galão de combustível |
+
+## V001.5 (placeholders, obra própria)
+| Arquivo | Descrição |
+|---|---|
+| `scenes/creatures/errante.tscn` | Silhueta provisória do Errante: caixas escuras, braços longos, barra de olhos cuja cor mostra o estado. Gerada por `tools/gen_creature.py` |
+| `resources/creatures/errante.tres` | Parâmetros da criatura (valores provisórios) |
+Arte final das criaturas depende da folha de criatura da bíblia visual (ainda não produzida).

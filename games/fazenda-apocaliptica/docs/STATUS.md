@@ -1,44 +1,42 @@
 # STATUS — Fazenda Apocalíptica
 
-**Marco atual:** V001.4 — Construção e energia (versão 0.1.4). **Estado:** implementada; validada nos testes automatizados (headless) e no render por software; validação manual com GPU/mouse/gamepad reais pendente.
-V001.1 a V001.3 permanecem validadas (todos os seus testes continuam passando).
-**Próximo passo exato:** aguardar aprovação do relatório da V001.4 e iniciar V001.5 (horror): ciclo dia/noite, uma criatura, percepção simples (luz/som/visão), evento noturno e defesa básica. A rede elétrica e a luz já existem para dar peso à noite.
+**Marco atual:** V001.5 — Horror (versão 0.1.5). **Estado:** implementada; validada nos testes automatizados (headless) e em dois vídeos gravados por um robô que joga com input real (render por software); validação manual com GPU/mouse/gamepad reais pendente.
+V001.1 a V001.4 permanecem validadas (todos os seus testes seguem passando).
+**Próximo passo exato:** aguardar aprovação do relatório da V001.5 e iniciar V001.6 (save/load, menu inicial, configurações, primeira fase de polimento), conforme `ROADMAP.md`. `BuildManager.serialize/restore` já está pronto; falta serializar mundo, inventário, vitais, relógio e criaturas.
 
-## Concluído na V001.4 (e como foi verificado)
+## Concluído na V001.5 (e como foi verificado)
 | Item | Verificação |
 |---|---|
-| Rede elétrica pura: alimentação, sem cabo, fonte parada, consumidor desligado, interruptor aberto/fechado, sobrecarga e recuperação, duas fontes, redes independentes, regras de cabo (próprio ponto, duplicado, laço, limite de cabos, ponto inexistente), remoção, determinismo | 10 testes de unidade |
-| Catálogo de peças coerente (cena, tamanho, custo, raiz `PlacedStructure`) | `catalog_is_consistent` |
-| Colocação: consome materiais, ids únicos, motivos exatos (faltam materiais, longe demais, fora da área, sobreposição, em cima do jogador, posição inválida), falha não custa nada, rotação muda a pegada | 3 testes |
-| Remoção com reembolso, recusa quando o reembolso não cabe, remover duas vezes | 2 testes |
-| Cadeia gerador -> interruptor -> lâmpada: sem combustível não liga, interruptor corta, gerador parado apaga (sem luz "fantasma") | `power_chain_generator_switch_lamp_with_fuel` |
-| Combustível: queima exata (taxa x tempo com 25 W), tick enorme esvazia o tanque, gerador para e a lâmpada apaga | `fuel_burn_is_exact_and_dry_generator_blacks_out` |
-| Sobrecarga (125 W em 100 W) apaga todas; remover uma lâmpada restaura | `overload_blacks_out_and_removing_a_lamp_restores` |
-| Cabos: custo, reembolso ao desligar, laço recusado, comprimento máximo, sem material; remover dispositivo derruba e reembolsa os cabos | 2 testes |
-| Interações do gerador/interruptor (ligar, abastecer 2 galões, tanque cheio recusa e mantém o galão) | `interaction_handles_toggle_refuel_and_switch` |
-| Salvar/restaurar: estado do gerador, cabos e luz voltam; peça desconhecida, ciclo, versão e posição não finita são recusados sem tocar no mundo | `save_and_restore_roundtrip_and_rejection` |
-| Modo construção por input real: B, prévia válida, R, clique esquerdo coloca, segundo clique empilha, F/Q com volta ao início, clique direito sai | `build_mode_by_real_input_preview_and_confirm` |
-| Ferramentas Cabo e Remover pelo raio da câmera | `cable_and_remove_tools_through_the_controller` |
-| Render: prévia verde, gerador, cabos até as lâmpadas, chão iluminado quando a rede liga, mensagens do HUD | 140 quadros sob Xvfb+llvmpipe inspecionados |
+| Relógio e fases puros (hora, dia, fronteiras, hora negativa/maior que 24, luz monotônica no amanhecer/entardecer, formato) | `test_day_clock.gd` (5 testes) |
+| Percepção pura: cone de visão, alcance, atrás, audição ignora altura | `test_day_clock.gd` (2 testes) |
+| Ciclo no mundo: fases e sinais disparam uma vez e em ordem, dia incrementa no amanhecer, sol fica fraco à noite, segue o `GameClock`, ignora delta negativo/NaN, relógio no HUD | `test_night.gd` (3 testes) |
+| Evento noturno: contagem por noite (1,1,2,2,3, teto 3), aviso ao entardecer, criatura ao anoitecer, recuo e remoção ao amanhecer, criaturas se afastam quando o jogador apaga | 3 testes |
+| Criatura: patrulha em ordem e na velocidade configurada; vê à frente mas não atrás; parede bloqueia a visão; presença a 2 m de costas; ouve ruído só dentro do raio; desiste quando preso atrás de parede | 6 testes |
+| Ataque telegrafado: aviso antes do golpe, intervalo igual ao configurado, dano igual ao configurado, sair do alcance durante a preparação evita o dano | `attack_is_telegraphed_and_dodgeable` |
+| Luz como contra-jogo: com lâmpada acesa a criatura nunca chega perto e o jogador não leva dano; com a lâmpada apagada ela chega e machuca | 2 testes |
+| Clava: acerta, atordoa e interrompe o ataque; fraca, foge; terceiro golpe derrota e remove o corpo; custa fôlego, tem recarga, recusa sem fôlego, faz barulho que atrai outra criatura, não funciona no modo construção, ação `attack` por evento real | 3 testes |
+| Vídeos: noite (lâmpadas, criatura se aproximando, preparação do golpe, dano, luta, vitória, madrugada) e dia (coleta, canteiro, construção, gerador, anoitecer) | quadros inspecionados |
 
-Resultado total (duas execuções seguidas): `RESULT tests=95 checks=615 failed=0`, exit code 0.
+Resultado total (duas execuções seguidas): `RESULT tests=119 checks=745 failed=0`, exit code 0.
 
 ## Comandos de teste
 ```bash
 godot --headless --path games/fazenda-apocaliptica --import
 godot --headless --path games/fazenda-apocaliptica -s res://tests/run_tests.gd ; echo $?
-xvfb-run -a godot --path games/fazenda-apocaliptica --rendering-driver opengl3 --resolution 1280x720 --write-movie out/f.png --fixed-fps 30 --quit-after 140 -s res://tests/visual/tour_build.gd
-(cd games/fazenda-apocaliptica/tools && python3 gen_data.py .. && python3 gen_build.py .. && python3 gen_farm.py ../scenes/world/farm.tscn)   # regenera dados, peças e mundo
+# vídeo (robô): segmentos day | night
+xvfb-run -a godot --path games/fazenda-apocaliptica --rendering-driver opengl3 --resolution 960x540 --write-movie out/m.avi --fixed-fps 30 --quit-after 3000 -s res://tests/visual/playthrough.gd -- night
+(cd games/fazenda-apocaliptica/tools && python3 gen_data.py .. && python3 gen_build.py .. && python3 gen_creature.py .. && python3 gen_farm.py ../scenes/world/farm.tscn)
 ```
 
 ## Problemas conhecidos / não verificado
-1. Sem GPU: nenhum desempenho medido (luzes dinâmicas sem sombra nas lâmpadas; o limite de luzes por objeto do Compatibility não foi estressado). Entrada real (mouse, teclado, gamepad) não testada; a prévia e os cliques foram acionados por ações sintéticas.
-2. Construção só no chão plano ou topo de peças (normal >= 0,9); sem encaixe magnético entre peças, sem paredes em ângulo, sem porta/janela como peça, sem reparo ou durabilidade (V004).
-3. Rede: sobrecarga desarma sem reset manual (volta ao tirar carga); sem bateria, sem painel de energia, só uma fonte de combustível (V005). Cabos são retas sem queda e podem atravessar objetos.
-4. Itens de construção (tábuas, sucata) têm quantidades de mapa provisórias; custos e números de energia são placeholders de balanceamento.
-5. Sem som, sem animação, sem arte: geradores e lâmpadas são primitivas; o gerador ligado fica vermelho vivo só para leitura.
-6. Estruturas e rede ainda não são gravadas em disco (só `serialize/restore` em memória, V001.6). Pendências anteriores (inventário sem navegação por gamepad, sombra escura do celeiro, terreno plano, sem realce de interagível) seguem abertas.
-7. Android sem SDK; Xbox 360 sem caminho técnico (`PLATFORMS.md`).
+1. Sem GPU: nenhum desempenho medido. Entrada real (mouse, teclado, gamepad) não testada; no vídeo o robô usa ações sintéticas e `look()`. A IA da criatura foi exercitada em 1 a 3 criaturas, não em carga.
+2. Sem navmesh: a criatura segue em linha reta com deslizamento e desiste se travar; edifícios grandes a prendem (D-027). Não abre portas; a casa é, por enquanto, abrigo total (a decidir se isso é desejado).
+3. Balanceamento provisório e não testado por humano: dano 18, 60 de vida, 3 golpes, luz de 8 m, noite de 9 h de jogo = 9 min reais. Uma lâmpada acesa deixa a noite fácil demais; falta custo (combustível já queima, ver D-023) e pressão (V004/V005).
+4. O ataque da criatura acerta pelo alcance, sem animação de golpe; a clava é uma caixa na frente da câmera; a criatura é uma silhueta de caixas (arte pendente, bíblia visual §6).
+5. Sem som algum (a criatura e a clava só têm "ruído lógico" para a IA).
+6. A morte do jogador ainda é provisória (acordar na entrada com metade da vida, criaturas recuam).
+7. Pendências anteriores seguem abertas (inventário sem gamepad, sombra escura do celeiro, terreno plano, sem realce de interagível, estruturas/rede ainda sem gravar em disco).
+8. Android sem SDK; Xbox 360 sem caminho técnico (`PLATFORMS.md`).
 
-## Pendente fora da V001.4 (preservado no roadmap)
-Tudo de V001.5 em diante; nenhum sistema futuro foi simulado.
+## Pendente fora da V001.5 (preservado no roadmap)
+V001.6 em diante. Nenhum sistema futuro foi simulado.

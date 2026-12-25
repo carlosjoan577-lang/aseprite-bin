@@ -11,6 +11,7 @@ var _bulb_mat: StandardMaterial3D
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(&"lamp")
 	_bulb_mat = StandardMaterial3D.new()
 	_bulb.material_override = _bulb_mat
 	_present()
