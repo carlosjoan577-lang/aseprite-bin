@@ -16,7 +16,17 @@ ITEMS = [
     ("roasted_corn", "Milho assado", "Milho assado na brasa. Enche e faz bem.", "FOOD", 10, 0.3, 40, 4, 0),
     ("fuel_can", "Galão de combustível", "Dez litros de combustível para o gerador.", "RESOURCE", 3, 8.0, 0, 0, 0),
     ("hoe", "Enxada", "Serve para preparar o solo.", "TOOL", 1, 1.5, 0, 0, 0),
-    ("watering_can", "Regador", "Regador de lata. Nenhum poço por perto ainda: está sempre cheio.", "TOOL", 1, 1.2, 0, 0, 0),
+    ("watering_can", "Regador", "Regador de lata. Enche no poço; cada rega gasta uma carga.", "TOOL", 1, 1.2, 0, 0, 0),
+    ("potato_seed", "Semente de batata", "Batata-semente. Gosta de solo magro e fresco.", "SEED", 20, 0.02, 0, 0, 0),
+    ("potato", "Batata", "Cresce rápido e enche a barriga depois de assada.", "FOOD", 20, 0.3, 8, 0, 0),
+    ("baked_potato", "Batata assada", "Assada na brasa. Barata e confiável.", "FOOD", 10, 0.3, 32, 3, 0),
+    ("tomato_seed", "Semente de tomate", "Tomate-cereja de quintal. Exige solo rico e água.", "SEED", 20, 0.005, 0, 0, 0),
+    ("tomato", "Tomate", "Suculento. Recupera um pouco de saúde e vigor.", "FOOD", 20, 0.2, 10, 6, 12),
+    ("wheat_seed", "Semente de trigo", "Trigo resistente: aguenta seca, esgota o solo.", "SEED", 30, 0.005, 0, 0, 0),
+    ("wheat", "Trigo", "Grãos para virar pão.", "RESOURCE", 30, 0.2, 0, 0, 0),
+    ("bread", "Pão", "Pão duro de trigo, assado numa chapa.", "FOOD", 10, 0.3, 45, 4, 0),
+    ("salad", "Salada", "Tomate com milho cru. Refresca.", "FOOD", 10, 0.3, 24, 8, 10),
+    ("compost", "Adubo", "Restos fermentados. Devolve nutrientes ao solo.", "RESOURCE", 20, 0.5, 0, 0, 0),
 ]
 ITEM_SCRIPT = "res://scripts/inventory/item_def.gd"
 for i, name, desc, cat, stack, w, food, hp, st in ITEMS:
@@ -30,6 +40,10 @@ for i, name, desc, cat, stack, w, food, hp, st in ITEMS:
 RECIPES = [
     ("plank", "Tábua", [("wood_log", 1)], [("plank", 2)]),
     ("roasted_corn", "Milho assado", [("corn", 1), ("wood_log", 1)], [("roasted_corn", 1)]),
+    ("baked_potato", "Batata assada", [("potato", 1), ("wood_log", 1)], [("baked_potato", 1)]),
+    ("bread", "Pão", [("wheat", 3), ("wood_log", 1)], [("bread", 1)]),
+    ("salad", "Salada", [("tomato", 2), ("corn", 1)], [("salad", 1)]),
+    ("compost", "Adubo", [("corn", 2)], [("compost", 1)]),
 ]
 for rid, name, ins, outs in RECIPES:
     exts, subs, refs_in, refs_out = {}, [], [], []
@@ -57,11 +71,25 @@ open(f"{root}/resources/recipes/recipe_book.tres", "w").write(
     % (len(RECIPES) + 3)
     + "".join(f'[ext_resource type="Resource" path="res://resources/recipes/{r[0]}.tres" id="r_{r[0]}"]\n' for r in RECIPES)
     + '\n[resource]\nscript = ExtResource("book")\nrecipes = Array[ExtResource("recipe")]([' + ", ".join(f'ExtResource("r_{r[0]}")' for r in RECIPES) + '])\n')
-open(f"{root}/resources/crops/corn.tres", "w").write(
-    '[gd_resource type="Resource" script_class="CropDef" load_steps=4 format=3]\n\n'
-    '[ext_resource type="Script" path="res://scripts/farming/crop_def.gd" id="crop"]\n'
-    '[ext_resource type="Resource" path="res://resources/items/corn_seed.tres" id="seed"]\n'
-    '[ext_resource type="Resource" path="res://resources/items/corn.tres" id="yield"]\n\n[resource]\n'
-    'script = ExtResource("crop")\nid = &"corn"\ndisplay_name = "Milho"\nseed_item = ExtResource("seed")\nyield_item = ExtResource("yield")\n'
-    'yield_amount = 3\nseed_return = 1\nstage_durations = PackedFloat32Array(45, 90)\nmoisture_drain = 0.008333\nwater_threshold = 0.5\n')
+# crop id, name, seed, yield, yield_amount, seed_return, stages, water drain/s, nutrient use, wither after (s), threshold
+CROPS = [
+    ("corn", "Milho", 3, 1, (45, 90), 0.008333, 0.25, 240, 0.5),
+    ("potato", "Batata", 4, 2, (30, 60), 0.0070, 0.18, 300, 0.45),
+    ("tomato", "Tomate", 4, 2, (60, 120, 60), 0.0110, 0.32, 160, 0.55),
+    ("wheat", "Trigo", 5, 2, (40, 80), 0.0060, 0.30, 420, 0.4),
+]
+for cid, name, ya, sr, stages, drain, nuse, wither, thr in CROPS:
+    open(f"{root}/resources/crops/{cid}.tres", "w").write(
+        '[gd_resource type="Resource" script_class="CropDef" load_steps=4 format=3]\n\n'
+        '[ext_resource type="Script" path="res://scripts/farming/crop_def.gd" id="crop"]\n'
+        f'[ext_resource type="Resource" path="res://resources/items/{cid}_seed.tres" id="seed"]\n'
+        f'[ext_resource type="Resource" path="res://resources/items/{cid}.tres" id="yield"]\n\n[resource]\n'
+        f'script = ExtResource("crop")\nid = &"{cid}"\ndisplay_name = "{name}"\nseed_item = ExtResource("seed")\nyield_item = ExtResource("yield")\n'
+        f'yield_amount = {ya}\nseed_return = {sr}\nstage_durations = PackedFloat32Array({", ".join(str(x) for x in stages)})\n'
+        f'moisture_drain = {drain}\nwater_threshold = {thr}\nnutrient_use = {nuse}\nwither_after = {float(wither)}\n')
+open(f"{root}/resources/crops/crop_book.tres", "w").write(
+    f'[gd_resource type="Resource" script_class="CropBook" load_steps={len(CROPS) + 2} format=3]\n\n'
+    '[ext_resource type="Script" path="res://scripts/farming/crop_book.gd" id="book"]\n[ext_resource type="Script" path="res://scripts/farming/crop_def.gd" id="crop"]\n'
+    + "".join(f'[ext_resource type="Resource" path="res://resources/crops/{c[0]}.tres" id="c_{c[0]}"]\n' for c in CROPS)
+    + '\n[resource]\nscript = ExtResource("book")\ncrops = Array[ExtResource("crop")]([' + ", ".join(f'ExtResource("c_{c[0]}")' for c in CROPS) + '])\n')
 print("data written")

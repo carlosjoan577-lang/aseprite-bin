@@ -124,7 +124,7 @@ func test_garden_loop_end_to_end_through_the_interactor() -> void:
 	inv.add(_item("hoe"), 1)
 	check(_inter.prompt() == "Preparar solo", "prompt till (got '%s')" % _inter.prompt())
 	check(_inter.try_interact().success and plot.state == FarmPlot.State.TILLED, "tilled")
-	check(_inter.prompt() == "Precisa de Semente de milho", "needs seed (got '%s')" % _inter.prompt())
+	check(_inter.prompt() == "Precisa de sementes", "needs seed (got '%s')" % _inter.prompt())
 	inv.add(_item("corn_seed"), 2)
 	check(_inter.try_interact().success and plot.state == FarmPlot.State.PLANTED, "planted")
 	check(inv.count(&"corn_seed") == 1, "one seed consumed")
@@ -159,6 +159,7 @@ func test_full_inventory_blocks_pickup_and_harvest() -> void:
 	check(_inter.prompt() == "Inventário cheio", "pickup blocked (got '%s')" % _inter.prompt())
 	check(not log_node.interact(_player).success and is_instance_valid(log_node), "log stays in the world")
 	var plot := _plot(2)
+	plot.crop = load("res://resources/crops/corn.tres") as CropDef
 	plot.state = FarmPlot.State.PLANTED
 	plot.growth = plot.crop.total_growth_time()
 	_player.teleport(plot.global_position + Vector3(0, 0, -1.2), 0.0)

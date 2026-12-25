@@ -15,3 +15,5 @@ seed_return = 1
 stage_durations = PackedFloat32Array(45, 90)
 moisture_drain = 0.008333
 water_threshold = 0.5
+nutrient_use = 0.25
+wither_after = 240.0

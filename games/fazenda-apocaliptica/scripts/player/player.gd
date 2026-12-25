@@ -9,7 +9,9 @@ signal fell_out_of_world
 signal item_received(item: ItemDef, amount: int)
 signal footstep(surface: StringName)
 signal landed(speed: float)
+signal water_changed(charges: int)
 
+const WATER_MAX: int = 6  ## watering-can charges
 const COYOTE_TIME: float = 0.12
 const JUMP_BUFFER: float = 0.12
 const STEP_STRIDE: float = 2.1  ## metres between footsteps
@@ -19,6 +21,10 @@ const STEP_STRIDE: float = 2.1  ## metres between footsteps
 var input_enabled: bool = true
 var is_sprinting: bool = false
 var inventory: Inventory
+var water: int = WATER_MAX:  ## charges left in the watering can (refilled at a WaterSource)
+	set(value):
+		water = clampi(value, 0, WATER_MAX)
+		water_changed.emit(water)
 
 var _pitch: float = 0.0
 var _coyote: float = 0.0

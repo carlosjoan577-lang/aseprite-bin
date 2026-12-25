@@ -134,3 +134,6 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 - Todos os sons e texturas são gerados por scripts (`tools/gen_audio.py`, `tools/gen_art.py`), obra própria sem licença externa. WAV é importado sem compressão (o padrão QOA quebra pontos de loop); os `.import` são pré-gravados pelo gerador. `Sfx` é autoload; som ausente é no-op silencioso.
 - Texturas 64x64 com filtro nearest e UV triplanar de mundo (estética PS1). Troca por arte final é só substituir o PNG.
 
+## D-034 — Agricultura
+- Cultura é dado (`CropDef` + `CropBook`); o canteiro planta a primeira cultura cuja semente o jogador carrega. Nutrientes e água são simulados em tempo de simulação (mesma integral para ticks grandes ou pequenos). Água é uma contagem de cargas no jogador (não por item) para não criar estado por pilha de inventário. `FarmPlot` carrega `CropBook` de forma preguiçosa (preload criaria ciclo de carga).
+

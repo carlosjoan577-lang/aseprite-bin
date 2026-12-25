@@ -15,6 +15,10 @@ extends Resource
 @export var moisture_drain: float = 1.0 / 120.0
 ## Below this the plant asks for water.
 @export_range(0.0, 1.0) var water_threshold: float = 0.5
+## Soil nutrients (0..1) consumed by each harvest.
+@export_range(0.0, 1.0) var nutrient_use: float = 0.25
+## Simulated seconds with the soil completely dry before the plant withers.
+@export var wither_after: float = 240.0
 
 
 func total_growth_time() -> float:

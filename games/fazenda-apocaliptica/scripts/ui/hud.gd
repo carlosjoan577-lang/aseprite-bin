@@ -57,7 +57,7 @@ func _ready() -> void:
 	box.offset_bottom = -40.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
-	for spec: Array in [["health", "Saúde", Color(0.75, 0.2, 0.2)], ["stamina", "Fôlego", Color(0.85, 0.75, 0.25)], ["food", "Fome", Color(0.35, 0.6, 0.25)]]:
+	for spec: Array in [["health", "Saúde", Color(0.75, 0.2, 0.2)], ["stamina", "Fôlego", Color(0.85, 0.75, 0.25)], ["food", "Fome", Color(0.35, 0.6, 0.25)], ["water", "Água", Color(0.3, 0.55, 0.85)]]:
 		var bar := StatBar.new()
 		bar.fill_color = spec[2]
 		bar.caption = tr(spec[1])
@@ -184,7 +184,10 @@ func _on_interacted(_target: Interactable, result: InteractResult) -> void:
 
 func _process(delta: float) -> void:
 	if _player == null:
-		_player = get_tree().get_first_node_in_group(&"player") as Player
+		var owner_main: Node = get_parent()
+		_player = (owner_main.get("player") if owner_main != null else null) as Player
+		if _player == null:
+			_player = get_tree().get_first_node_in_group(&"player") as Player
 		if _player == null:
 			return
 		_interactor = _player.get_node("Interactor") as PlayerInteractor
@@ -201,7 +204,7 @@ func _process(delta: float) -> void:
 		if director != null:
 			director.message.connect(_toast)
 	if _cycle != null:
-		_clock_label.text = "Dia %d   %s   %s" % [_cycle.day(), DayClock.format_hour(_cycle.hour()), DayClock.phase_name(_cycle.phase)]
+		_clock_label.text = "%s   %s   %s" % [Calendar.label(_cycle.day()), DayClock.format_hour(_cycle.hour()), DayClock.phase_name(_cycle.phase)]
 	_tip_time -= delta
 	if _tip_time <= 0.0:
 		_tip_label.visible = false
@@ -222,6 +225,12 @@ func _process(delta: float) -> void:
 		(_bars["health"] as StatBar).ratio = _vitals.health / _vitals.config.max_health
 		(_bars["stamina"] as StatBar).ratio = _vitals.stamina / _vitals.config.max_stamina
 		(_bars["food"] as StatBar).ratio = _vitals.food / _vitals.config.max_food
+		var plr: Player = _player
+		var has_can: bool = plr != null and plr.inventory.has(&"watering_can")
+		(_bars["water"] as StatBar).visible = has_can
+		if has_can:
+			(_bars["water"] as StatBar).ratio = float(plr.water) / float(Player.WATER_MAX)
+			(_bars["water"] as StatBar).caption = "%s %d/%d" % [tr("Água"), plr.water, Player.WATER_MAX]
 	_build_label.text = _builder.status_text()
 	var prompt: String = _interactor.prompt()
 	if prompt.is_empty():

@@ -14,6 +14,8 @@ const TIPS: Dictionary = {
 	&"build": "Modo construção: F/Q troca a ferramenta, R gira, botão esquerdo confirma, direito cancela.",
 	&"generator": "O gerador precisa de combustível: abasteça com um galão, depois ligue.",
 	&"creature": "Algo te viu. Fique sob uma lâmpada acesa ou enfrente com a clava (botão esquerdo).",
+	&"water": "O regador tem 6 cargas. Encha no poço (E) e regue as plantas antes que sequem.",
+	&"soil": "Cada colheita gasta nutrientes. Solo fraco cresce devagar: use adubo (fabrique com milho) antes de plantar.",
 	&"save": "F5 salva o jogo, F9 carrega. O jogo também salva sozinho ao amanhecer.",
 }
 
@@ -84,8 +86,12 @@ static func valid_ids(ids: Variant) -> bool:
 
 
 func _on_focus(target: Interactable) -> void:
-	if target is FarmPlot:
+	if target is WaterSource:
+		trigger(&"water")
+	elif target is FarmPlot:
 		trigger(&"plot")
+		if (target as FarmPlot).nutrients < FarmPlot.LOW_NUTRIENTS:
+			trigger(&"soil")
 	elif target is DeviceInteractable and (target as DeviceInteractable).device() is Generator:
 		trigger(&"generator")
 

@@ -10,3 +10,4 @@ Escopo transversal (feito por etapas, não só no fim):
 | Versão | Foco | Estado |
 |---|---|---|
 | V002 | Qualidade do ciclo | Implementada (0.2.0) |
+| V003 | Agricultura | Implementada (0.3.0) |

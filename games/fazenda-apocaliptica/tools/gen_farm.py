@@ -18,8 +18,9 @@ S.ext("Script", "res://scripts/building/build_manager.gd", "build_manager")
 S.ext("Script", "res://scripts/world/day_cycle.gd", "day_cycle")
 S.ext("Script", "res://scripts/audio/ambient_audio.gd", "ambient")
 S.ext("Script", "res://scripts/world/night_director.gd", "night_director")
-S.ext("Resource", "res://resources/crops/corn.tres", "crop_corn")
-for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "watering_can", "fuel_can"):
+S.ext("Script", "res://scripts/farming/water_source.gd", "water_source")
+S.ext("Script", "res://scripts/inventory/storage_chest.gd", "storage_chest")
+for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "potato_seed", "tomato_seed", "wheat_seed", "compost", "hoe", "watering_can", "fuel_can"):
     S.ext("Resource", f"res://resources/items/{item}.tres", f"item_{item}")
 
 
@@ -224,6 +225,8 @@ for i, p in enumerate([(3.0, FLOOR, -2.2), (-3.2, FLOOR, -6.2), (3.4, FLOOR, -5.
     pickup(f"Ration{i+1:02d}", "ration", p, ration_mesh, "M_METAL", f"farm.pickup.ration.{i+1:02d}", mesh_pos=(0, 0.06, 0))
 for i, p in enumerate([(7.0, 0, 7.0), (12.6, 0, 8.0), (9.3, 0, 12.8)]):
     pickup(f"Seed{i+1:02d}", "corn_seed", p, seed_mesh, "M_HAY", f"farm.pickup.corn_seed.{i+1:02d}", amount=3, mesh_pos=(0, 0.03, 0))
+for i, (sid, p) in enumerate([("potato_seed", (7.4, 0, 12.0)), ("tomato_seed", (12.4, 0, 12.6)), ("wheat_seed", (6.4, 0, 10.2)), ("compost", (-18.4, 0, -12.0))]):
+    pickup(f"Extra{i+1:02d}", sid, p, seed_mesh, "M_HAY", f"farm.pickup.{sid}.01", amount=3 if sid != "compost" else 2, mesh_pos=(0, 0.03, 0))
 pickup("Hoe01", "hoe", (-19.5, 0, -10), hoe_mesh, "M_WOOD", "farm.pickup.hoe.01", mesh_pos=(0, 0.04, 0), mesh_rot=(0, 20, 0))
 pickup("WateringCan01", "watering_can", (-12.8, 0, -9.5), can_mesh, "M_METAL", "farm.pickup.watering_can.01", mesh_pos=(0, 0.13, 0))
 
@@ -246,9 +249,17 @@ S.node("NightDirector", "Node", ".", {"script": 'ExtResource("night_director")'}
 
 # garden: 2 x 2 plots (placeholder crop plots)
 S.node("Garden", "Node3D", ".")
-for i, (x, z) in enumerate([(8.6, 9.0), (10.0, 9.0), (8.6, 10.4), (10.0, 10.4)]):
+for i, (x, z) in enumerate([(8.6, 9.0), (10.0, 9.0), (8.6, 10.4), (10.0, 10.4), (11.4, 9.0), (11.4, 10.4), (8.6, 11.8), (10.0, 11.8), (11.4, 11.8)]):
     S.node(f"Plot{i+1:02d}", "Node3D", "Garden", {"position": vec((x, 0, z)), "script": 'ExtResource("farm_plot")',
-                                                  "object_id": f'&"farm.garden.plot.{i+1:02d}"', "crop": 'ExtResource("crop_corn")'})
+                                                  "object_id": f'&"farm.garden.plot.{i+1:02d}"'})
+
+# well (water source) and storage chest in the barn
+S.node("Well", "Node3D", "Props", {"position": "Vector3(6.2, 0, 8.2)", "script": 'ExtResource("water_source")', "object_id": '&"farm.garden.well"'})
+well_mesh = S.sub("well_mesh", "CylinderMesh", "top_radius = 0.55\nbottom_radius = 0.6\nheight = 0.9\nradial_segments = 8\nrings = 1")
+S.node("Ring", "MeshInstance3D", "Props/Well", {"position": "Vector3(0, 0.45, 0)", "mesh": f'SubResource("{well_mesh}")', "surface_material_override/0": 'SubResource("M_STONE")'})
+S.node("BarnChest", "Node3D", "Props", {"position": "Vector3(-19.2, 0, -5.4)", "script": 'ExtResource("storage_chest")', "object_id": '&"farm.barn.chest"'})
+chest_mesh = S.sub("chest_mesh", "BoxMesh", "size = Vector3(1.1, 0.8, 0.7)")
+S.node("Mesh", "MeshInstance3D", "Props/BarnChest", {"position": "Vector3(0, 0.4, 0)", "mesh": f'SubResource("{chest_mesh}")', "surface_material_override/0": 'SubResource("M_WOOD")'})
 
 # ------------------------------------------------------------ forest (deterministic)
 variants = {}

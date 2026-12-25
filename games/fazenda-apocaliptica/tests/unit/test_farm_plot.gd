@@ -6,10 +6,11 @@ var _crop: CropDef
 
 
 func _make(planted: bool = true) -> FarmPlot:
-	_crop = load("res://resources/crops/corn.tres") as CropDef
+	_crop = (load("res://resources/crops/corn.tres") as CropDef).duplicate() as CropDef
 	_plot = FarmPlot.new()
 	_plot.crop = _crop
 	_plot.object_id = &"test.plot"
+	_plot.nutrients = (1.0 - FarmPlot.MIN_GROWTH_RATE) / (FarmPlot.MAX_GROWTH_RATE - FarmPlot.MIN_GROWTH_RATE)  # growth rate exactly 1
 	tree.root.add_child(_plot)
 	await tree.process_frame
 	if planted:
@@ -34,6 +35,7 @@ func test_corn_data_is_valid() -> void:
 
 func test_growth_stops_when_moisture_runs_out() -> void:
 	var p := await _make()
+	_crop.wither_after = 1.0e9  # withering has its own test
 	p.simulate(500.0)  # one watering lasts 120 s
 	check_near(p.growth, 120.0, 0.05, "grew only while wet (growth=%.2f)" % p.growth)
 	check(p.moisture == 0.0 and not p.is_ripe(), "dry and not ripe")

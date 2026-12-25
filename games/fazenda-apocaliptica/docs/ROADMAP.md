@@ -13,7 +13,8 @@ Estados: Planejado · Especificado · Em desenvolvimento · Implementado, não v
 | V001.5 | Horror: dia/noite, uma criatura, percepção, evento noturno, defesa | **Implementada e validada nos testes automatizados e no render por software**; validação manual pendente |
 | V001.6 | Persistência: save/load, estabilidade, demo interna | **Implementada e validada nos testes automatizados e no render por software**; validação manual pendente. Fecha a V001 (demo interna) |
 | V002 | Qualidade do ciclo (áudio, arte, tema, dicas, dificuldade) | **Implementada e validada em testes automatizados** |
-| V003–V005 | Agricultura, construção e energia aprofundadas | Planejado |
+| V003 | Agricultura aprofundada (4 culturas, nutrientes, água, murcha, baú, calendário) | **Implementada e validada em testes automatizados** |
+| V004–V005 | Construção e energia aprofundadas | Planejado |
 | V006–V010 | Regiões, clima, estações, animais, horror ampliado | Planejado |
 | V011–V015 | Exploração/narrativa, economia, veículo, máquinas, progressão | Planejado |
 | V016–V019 | Multiplayer: rede, coop hospedado, persistência, servidor dedicado | Planejado |

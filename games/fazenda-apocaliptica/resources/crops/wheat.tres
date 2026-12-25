@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CropDef" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/farming/crop_def.gd" id="crop"]
+[ext_resource type="Resource" path="res://resources/items/wheat_seed.tres" id="seed"]
+[ext_resource type="Resource" path="res://resources/items/wheat.tres" id="yield"]
+
+[resource]
+script = ExtResource("crop")
+id = &"wheat"
+display_name = "Trigo"
+seed_item = ExtResource("seed")
+yield_item = ExtResource("yield")
+yield_amount = 5
+seed_return = 2
+stage_durations = PackedFloat32Array(40, 80)
+moisture_drain = 0.006
+water_threshold = 0.4
+nutrient_use = 0.3
+wither_after = 420.0

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CropDef" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/farming/crop_def.gd" id="crop"]
+[ext_resource type="Resource" path="res://resources/items/potato_seed.tres" id="seed"]
+[ext_resource type="Resource" path="res://resources/items/potato.tres" id="yield"]
+
+[resource]
+script = ExtResource("crop")
+id = &"potato"
+display_name = "Batata"
+seed_item = ExtResource("seed")
+yield_item = ExtResource("yield")
+yield_amount = 4
+seed_return = 2
+stage_durations = PackedFloat32Array(30, 60)
+moisture_drain = 0.007
+water_threshold = 0.45
+nutrient_use = 0.18
+wither_after = 300.0

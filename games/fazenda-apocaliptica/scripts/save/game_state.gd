@@ -27,6 +27,9 @@ static func capture(main: Node) -> Dictionary:
 	var plots := {}
 	var collectibles := {}
 	var doors := {}
+	var chests := {}
+	for n in world.find_children("*", "StorageChest", true, false):
+		chests[String((n as StorageChest).object_id)] = (n as StorageChest).to_array()
 	for n in main.get_tree().get_nodes_in_group(&"interactable"):
 		if n is FarmPlot:
 			plots[String(n.object_id)] = (n as FarmPlot).to_dict()
@@ -44,11 +47,12 @@ static func capture(main: Node) -> Dictionary:
 	return {
 		"v": VERSION,
 		"player": {"pos": _v3(player.global_position), "yaw": player.rotation.y, "pitch": player.pitch(),
-			"health": player.vitals.health, "stamina": player.vitals.stamina, "food": player.vitals.food, "inventory": inv},
+			"health": player.vitals.health, "stamina": player.vitals.stamina, "food": player.vitals.food, "inventory": inv, "water": player.water},
 		"clock": {"sim": GameClock.total_sim_seconds, "elapsed": cycle.elapsed},
 		"plots": plots, "collectibles": collectibles, "doors": doors,
 		"build": (world.get_node("BuildManager") as BuildManager).serialize(),
 		"night": {"active": director.night_active, "creatures": creatures},
+		"chests": chests,
 		"tips": (main.get("tutorial") as Tutorial).seen_list() if main.get("tutorial") != null else [],
 	}
 
@@ -94,6 +98,18 @@ static func validate(main: Node, d: Dictionary) -> String:
 	for id: Variant in d["doors"]:
 		if not door_nodes.has(id) or typeof(d["doors"][id]) != TYPE_BOOL:
 			return "Porta inválida: %s" % str(id)
+	if d.has("chests"):
+		if not d["chests"] is Dictionary:
+			return "Baús inválidos"
+		var chest_nodes := _by_id(world, "StorageChest")
+		for id: Variant in d["chests"]:
+			if not chest_nodes.has(id):
+				return "Baú desconhecido: %s" % str(id)
+			var cerr: String = _validate_inventory(d["chests"][id], (chest_nodes[id] as StorageChest).slots)
+			if cerr != "":
+				return cerr
+	if p.has("water") and (not _is_num(p["water"]) or float(p["water"]) < 0.0 or float(p["water"]) > Player.WATER_MAX):
+		return "Água inválida"
 	if d.has("tips") and not Tutorial.valid_ids(d["tips"]):
 		return "Dicas inválidas"
 	var night: Dictionary = d["night"]
@@ -128,6 +144,7 @@ static func apply(main: Node, d: Dictionary) -> String:
 		items.append(null if slot == null else load("res://resources/items/%s.tres" % slot[0]))
 		counts.append(0 if slot == null else int(slot[1]))
 	player.inventory.restore([items, counts])
+	player.water = int(p.get("water", Player.WATER_MAX))
 	GameClock.total_sim_seconds = float(d["clock"]["sim"])
 	(world.get_node("DayCycle") as DayCycle).restore_elapsed(float(d["clock"]["elapsed"]))
 	for n in main.get_tree().get_nodes_in_group(&"interactable"):
@@ -145,6 +162,9 @@ static func apply(main: Node, d: Dictionary) -> String:
 	for id: String in door_nodes:
 		if d["doors"].has(id):
 			(door_nodes[id] as Door).set_open_instant(bool(d["doors"][id]))
+	var chest_nodes2 := _by_id(world, "StorageChest")
+	for id: String in chest_nodes2:
+		(chest_nodes2[id] as StorageChest).load_array(d["chests"][id] if d.has("chests") and d["chests"].has(id) else [])
 	if main.get("tutorial") != null:
 		(main.get("tutorial") as Tutorial).restore(d.get("tips", []))
 	(world.get_node("NightDirector") as NightDirector).restore(bool(d["night"]["active"]), d["night"]["creatures"])
