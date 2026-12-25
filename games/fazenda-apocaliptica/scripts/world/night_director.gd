@@ -38,7 +38,8 @@ func _ready() -> void:
 
 
 func count_for_day(day: int) -> int:
-	return clampi(first_night_count + int(floor(float(maxi(day - 1, 0)) / float(maxi(nights_per_extra, 1)))), 1, max_count)
+	var base: int = first_night_count + int(floor(float(maxi(day - 1, 0)) / float(maxi(nights_per_extra, 1))))
+	return clampi(base + int(Difficulty.value("creature_bonus")), 1, max_count + int(Difficulty.value("creature_bonus")))
 
 
 func start_night() -> void:

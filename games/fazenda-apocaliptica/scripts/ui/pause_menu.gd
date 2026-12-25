@@ -84,5 +84,6 @@ func _button(parent: Control, text: String, on_press: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.pressed.connect(on_press)
+	UiSfx.hook(b)
 	parent.add_child(b)
 	return b

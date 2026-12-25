@@ -49,6 +49,9 @@ func swing() -> bool:
 	SoundEvent.make(get_tree(), _player.global_position, NOISE_RADIUS)
 	var target: Errante = find_target()
 	var hit: bool = target != null
+	Sfx.play("swing", -6.0)
+	if hit:
+		Sfx.play_at("hit", target.global_position + Vector3.UP, 0.0)
 	if hit:
 		target.take_hit(DAMAGE, _player.global_position)
 	_animate()

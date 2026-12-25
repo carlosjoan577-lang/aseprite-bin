@@ -7,15 +7,15 @@ config_version=5
 
 config/name="Fazenda Apocalíptica"
 config/description="Sobrevivência, horror sobrenatural, agricultura e construção em primeira pessoa."
-config/version="0.1.6"
+config/version="0.2.0"
 run/main_scene="res://scenes/bootstrap/start.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
-
 Settings="*res://scripts/core/settings.gd"
 GameClock="*res://scripts/core/game_clock.gd"
+Sfx="*res://scripts/audio/sfx.gd"
 
 [debug]
 
@@ -46,3 +46,7 @@ common/physics_ticks_per_second=60
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+
+[gui]
+
+theme/custom="res://resources/ui/theme.tres"

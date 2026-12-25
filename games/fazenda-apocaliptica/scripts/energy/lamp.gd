@@ -28,6 +28,8 @@ func is_lit() -> bool:
 func _present() -> void:
 	if _light == null or _bulb_mat == null:
 		return
+	if powered and not _light.visible and is_inside_tree():
+		Sfx.play_at("lamp_on", global_position + Vector3.UP * 2.0, -4.0)
 	_light.visible = powered
 	_bulb_mat.emission_enabled = powered
 	_bulb_mat.emission = Color(1.0, 0.75, 0.35)

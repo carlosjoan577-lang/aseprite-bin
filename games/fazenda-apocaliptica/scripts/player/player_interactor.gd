@@ -30,7 +30,11 @@ func _physics_process(_delta: float) -> void:
 		if _ray.is_colliding():
 			next = _owner_interactable(_ray.get_collider() as Node)
 	if next != focus:
+		if focus != null and is_instance_valid(focus):
+			focus.set_highlight(false)
 		focus = next
+		if focus != null:
+			focus.set_highlight(true)
 		focus_changed.emit(focus)
 
 
@@ -46,6 +50,10 @@ func try_interact() -> InteractResult:
 	var target: Interactable = focus
 	var result: InteractResult = target.interact(_player)
 	interacted.emit(target, result)
+	if not result.success:
+		Sfx.play("deny", -6.0)
+	elif not (target is Collectible):
+		Sfx.play("interact", -4.0)
 	return result
 
 

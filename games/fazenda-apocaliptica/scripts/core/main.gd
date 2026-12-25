@@ -5,6 +5,7 @@ extends Node3D
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 
 signal notice(text: String)
+signal tip(text: String)
 signal title_requested
 
 const MANUAL_SLOT := "slot1"
@@ -15,6 +16,7 @@ const AUTO_SLOT := "auto"
 var player: Player
 var world: Node3D
 var spawn_point: Marker3D
+var tutorial: Tutorial
 
 @onready var pause_menu: PauseMenu = $PauseMenu
 @onready var inventory_menu: InventoryMenu = $InventoryMenu
@@ -31,6 +33,9 @@ func _ready() -> void:
 	pause_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	inventory_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	player.vitals.died.connect(_on_player_died)
+	tutorial = Tutorial.new()
+	add_child(tutorial)
+	tutorial.tip_shown.connect(func(_id: StringName, text: String) -> void: tip.emit(text))
 	pause_menu.save_requested.connect(func() -> void: _report(save_game(MANUAL_SLOT), tr("Jogo salvo")))
 	pause_menu.load_requested.connect(func() -> void: _report(load_game(MANUAL_SLOT), tr("Jogo carregado")))
 	pause_menu.title_requested.connect(func() -> void: title_requested.emit())

@@ -5,12 +5,12 @@ import sys
 from tscn import Scn, vec
 
 root = sys.argv[1]
-GRID = "res://assets/textures/placeholder_grid.png"
+GRID = "res://assets/textures/tex_skin.png"
 s = Scn()
 s.ext("Script", "res://scripts/creatures/errante.gd", "main")
 s.ext("Resource", "res://resources/creatures/errante.tres", "cfg")
 s.ext("Texture2D", GRID, "grid")
-s.named_sub("M_Skin", "StandardMaterial3D", 'albedo_color = Color(0.16, 0.15, 0.17, 1)\nalbedo_texture = ExtResource("grid")\ntexture_filter = 2\nroughness = 1.0\nuv1_triplanar = true\nuv1_world_triplanar = true')
+s.named_sub("M_Skin", "StandardMaterial3D", 'albedo_color = Color(0.7, 0.68, 0.72, 1)\nalbedo_texture = ExtResource("grid")\ntexture_filter = 0\nroughness = 1.0\nuv1_triplanar = true\nuv1_world_triplanar = true')
 cap = s.sub("cap", "CapsuleShape3D", "radius = 0.38\nheight = 1.9")
 s.node("Errante", "CharacterBody3D", None, {"collision_layer": 8, "collision_mask": 3, "script": 'ExtResource("main")', "config": 'ExtResource("cfg")', "floor_snap_length": 0.4})
 s.node("Shape", "CollisionShape3D", ".", {"position": "Vector3(0, 0.95, 0)", "shape": f'SubResource("{cap}")'})

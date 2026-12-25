@@ -13,6 +13,11 @@ const DEFS: Dictionary = {
 	&"gamepad_sensitivity": [2.6, 0.5, 8.0],
 	&"fov": [75.0, 50.0, 110.0],
 	&"invert_y": [false],
+	&"head_bob": [true],
+	&"vol_master": [0.9, 0.0, 1.0],
+	&"vol_sfx": [1.0, 0.0, 1.0],
+	&"vol_ambient": [0.8, 0.0, 1.0],
+	&"difficulty": [1.0, 0.0, 2.0],  ## 0 easy, 1 normal, 2 hard
 }
 
 var path: String = "user://settings.cfg"
@@ -20,6 +25,11 @@ var sensitivity_scale: float = 1.0
 var gamepad_sensitivity: float = 2.6  ## radians per second at full stick deflection
 var fov: float = 75.0
 var invert_y: bool = false
+var head_bob: bool = true
+var vol_master: float = 0.9
+var vol_sfx: float = 1.0
+var vol_ambient: float = 0.8
+var difficulty: float = 1.0
 
 
 func _ready() -> void:

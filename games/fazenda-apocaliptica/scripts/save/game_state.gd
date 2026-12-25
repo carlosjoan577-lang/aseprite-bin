@@ -49,6 +49,7 @@ static func capture(main: Node) -> Dictionary:
 		"plots": plots, "collectibles": collectibles, "doors": doors,
 		"build": (world.get_node("BuildManager") as BuildManager).serialize(),
 		"night": {"active": director.night_active, "creatures": creatures},
+		"tips": (main.get("tutorial") as Tutorial).seen_list() if main.get("tutorial") != null else [],
 	}
 
 
@@ -93,6 +94,8 @@ static func validate(main: Node, d: Dictionary) -> String:
 	for id: Variant in d["doors"]:
 		if not door_nodes.has(id) or typeof(d["doors"][id]) != TYPE_BOOL:
 			return "Porta inválida: %s" % str(id)
+	if d.has("tips") and not Tutorial.valid_ids(d["tips"]):
+		return "Dicas inválidas"
 	var night: Dictionary = d["night"]
 	if typeof(night.get("active")) != TYPE_BOOL or not night.get("creatures") is Array or (night["creatures"] as Array).size() > MAX_CREATURES:
 		return "Evento noturno inválido"
@@ -142,6 +145,8 @@ static func apply(main: Node, d: Dictionary) -> String:
 	for id: String in door_nodes:
 		if d["doors"].has(id):
 			(door_nodes[id] as Door).set_open_instant(bool(d["doors"][id]))
+	if main.get("tutorial") != null:
+		(main.get("tutorial") as Tutorial).restore(d.get("tips", []))
 	(world.get_node("NightDirector") as NightDirector).restore(bool(d["night"]["active"]), d["night"]["creatures"])
 	return ""
 

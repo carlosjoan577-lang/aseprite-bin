@@ -6,13 +6,17 @@ import math, random, sys
 from tscn import Scn, vec, rot
 
 S = Scn()
-S.ext("Texture2D", "res://assets/textures/placeholder_grid.png", "grid")
+TEX = {"M_GROUND": "tex_ground", "M_ROAD": "tex_road", "M_WALL": "tex_wall", "M_BARN": "tex_barn", "M_ROOF": "tex_roof", "M_WOOD": "tex_wood",
+       "M_HAY": "tex_hay", "M_TRUNK": "tex_trunk", "M_LEAVES": "tex_leaves", "M_STONE": "tex_stone", "M_METAL": "tex_metal"}
+for tex in sorted(set(TEX.values())):
+    S.ext("Texture2D", f"res://assets/textures/{tex}.png", tex)
 S.ext("Script", "res://scripts/interaction/door.gd", "door")
 S.ext("Script", "res://scripts/interaction/collectible.gd", "collectible")
 S.ext("Script", "res://scripts/interaction/inspectable.gd", "inspectable")
 S.ext("Script", "res://scripts/farming/farm_plot.gd", "farm_plot")
 S.ext("Script", "res://scripts/building/build_manager.gd", "build_manager")
 S.ext("Script", "res://scripts/world/day_cycle.gd", "day_cycle")
+S.ext("Script", "res://scripts/audio/ambient_audio.gd", "ambient")
 S.ext("Script", "res://scripts/world/night_director.gd", "night_director")
 S.ext("Resource", "res://resources/crops/corn.tres", "crop_corn")
 for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "watering_can", "fuel_can"):
@@ -20,9 +24,10 @@ for item in ("wood_log", "stone", "scrap_metal", "ration", "corn_seed", "hoe", "
 
 
 def material(mid, tint):
+    scale = "0.5, 0.5, 0.5" if mid in ("M_GROUND", "M_ROAD") else "1, 1, 1"
     S.named_sub(mid, "StandardMaterial3D",
-                f'albedo_color = Color({tint})\nalbedo_texture = ExtResource("grid")\ntexture_filter = 2\n'
-                'roughness = 1.0\nuv1_triplanar = true\nuv1_world_triplanar = true')
+                f'albedo_color = Color(1, 1, 1, 1)\nalbedo_texture = ExtResource("{TEX[mid]}")\ntexture_filter = 0\n'
+                f'roughness = 1.0\nuv1_scale = Vector3({scale})\nuv1_triplanar = true\nuv1_world_triplanar = true')
 
 
 material("M_GROUND", "0.36, 0.4, 0.26, 1")
@@ -236,6 +241,7 @@ zone_shape = S.sub("zone_shape", "BoxShape3D", "size = Vector3(62, 12, 66)")
 S.node("Shape", "CollisionShape3D", "BuildZone", {"position": "Vector3(0, 5, 8)", "shape": f'SubResource("{zone_shape}")'})
 S.node("BuildManager", "Node3D", ".", {"script": 'ExtResource("build_manager")'})
 S.node("DayCycle", "Node", ".", {"script": 'ExtResource("day_cycle")'})
+S.node("Ambient", "Node", ".", {"script": 'ExtResource("ambient")'})
 S.node("NightDirector", "Node", ".", {"script": 'ExtResource("night_director")'})
 
 # garden: 2 x 2 plots (placeholder crop plots)

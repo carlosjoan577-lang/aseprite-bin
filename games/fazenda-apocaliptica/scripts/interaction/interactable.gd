@@ -43,6 +43,31 @@ func interact(actor: Node3D) -> InteractResult:
 	return _perform(actor)
 
 
+static var _highlight_mat: StandardMaterial3D
+
+
+## Focus feedback: an additive warm overlay on every mesh of this object (see highlight_root()).
+func set_highlight(on: bool) -> void:
+	if _highlight_mat == null:
+		_highlight_mat = StandardMaterial3D.new()
+		_highlight_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_highlight_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_highlight_mat.albedo_color = Color(0.32, 0.18, 0.07)
+	var root: Node = highlight_root()
+	if root == null:
+		return
+	var meshes: Array[Node] = root.find_children("*", "MeshInstance3D", true, false)
+	if (root as Object) is MeshInstance3D:
+		meshes.append(root)
+	for m in meshes:
+		(m as MeshInstance3D).material_overlay = _highlight_mat if on else null
+
+
+## Node whose meshes are highlighted (override when the interactable is a handle on a bigger object).
+func highlight_root() -> Node:
+	return self
+
+
 ## World position used for the distance check (override when the origin is not the interaction spot).
 func interaction_point() -> Vector3:
 	return global_position

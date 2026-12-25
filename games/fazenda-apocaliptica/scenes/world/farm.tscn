@@ -1,12 +1,23 @@
-[gd_scene load_steps=109 format=3]
+[gd_scene load_steps=120 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/placeholder_grid.png" id="grid"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_barn.png" id="tex_barn"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_ground.png" id="tex_ground"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_hay.png" id="tex_hay"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_leaves.png" id="tex_leaves"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_metal.png" id="tex_metal"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_road.png" id="tex_road"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_roof.png" id="tex_roof"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_stone.png" id="tex_stone"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_trunk.png" id="tex_trunk"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_wall.png" id="tex_wall"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_wood.png" id="tex_wood"]
 [ext_resource type="Script" path="res://scripts/interaction/door.gd" id="door"]
 [ext_resource type="Script" path="res://scripts/interaction/collectible.gd" id="collectible"]
 [ext_resource type="Script" path="res://scripts/interaction/inspectable.gd" id="inspectable"]
 [ext_resource type="Script" path="res://scripts/farming/farm_plot.gd" id="farm_plot"]
 [ext_resource type="Script" path="res://scripts/building/build_manager.gd" id="build_manager"]
 [ext_resource type="Script" path="res://scripts/world/day_cycle.gd" id="day_cycle"]
+[ext_resource type="Script" path="res://scripts/audio/ambient_audio.gd" id="ambient"]
 [ext_resource type="Script" path="res://scripts/world/night_director.gd" id="night_director"]
 [ext_resource type="Resource" path="res://resources/crops/corn.tres" id="crop_corn"]
 [ext_resource type="Resource" path="res://resources/items/wood_log.tres" id="item_wood_log"]
@@ -19,90 +30,101 @@
 [ext_resource type="Resource" path="res://resources/items/fuel_can.tres" id="item_fuel_can"]
 
 [sub_resource type="StandardMaterial3D" id="M_GROUND"]
-albedo_color = Color(0.36, 0.4, 0.26, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_ground")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(0.5, 0.5, 0.5)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_ROAD"]
-albedo_color = Color(0.34, 0.29, 0.24, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_road")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(0.5, 0.5, 0.5)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_WALL"]
-albedo_color = Color(0.68, 0.6, 0.48, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_wall")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_BARN"]
-albedo_color = Color(0.55, 0.2, 0.16, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_barn")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_ROOF"]
-albedo_color = Color(0.3, 0.2, 0.18, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_roof")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_WOOD"]
-albedo_color = Color(0.55, 0.38, 0.24, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_wood")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_HAY"]
-albedo_color = Color(0.8, 0.68, 0.3, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_hay")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_TRUNK"]
-albedo_color = Color(0.3, 0.2, 0.12, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_trunk")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_LEAVES"]
-albedo_color = Color(0.14, 0.3, 0.14, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_leaves")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_STONE"]
-albedo_color = Color(0.6, 0.58, 0.56, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_stone")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
 [sub_resource type="StandardMaterial3D" id="M_METAL"]
-albedo_color = Color(0.45, 0.36, 0.32, 1)
-albedo_texture = ExtResource("grid")
-texture_filter = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("tex_metal")
+texture_filter = 0
 roughness = 1.0
+uv1_scale = Vector3(1, 1, 1)
 uv1_triplanar = true
 uv1_world_triplanar = true
 
@@ -1488,6 +1510,9 @@ script = ExtResource("build_manager")
 
 [node name="DayCycle" type="Node" parent="."]
 script = ExtResource("day_cycle")
+
+[node name="Ambient" type="Node" parent="."]
+script = ExtResource("ambient")
 
 [node name="NightDirector" type="Node" parent="."]
 script = ExtResource("night_director")

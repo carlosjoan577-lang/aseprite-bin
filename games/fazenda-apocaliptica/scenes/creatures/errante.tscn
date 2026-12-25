@@ -2,12 +2,12 @@
 
 [ext_resource type="Script" path="res://scripts/creatures/errante.gd" id="main"]
 [ext_resource type="Resource" path="res://resources/creatures/errante.tres" id="cfg"]
-[ext_resource type="Texture2D" path="res://assets/textures/placeholder_grid.png" id="grid"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_skin.png" id="grid"]
 
 [sub_resource type="StandardMaterial3D" id="M_Skin"]
-albedo_color = Color(0.16, 0.15, 0.17, 1)
+albedo_color = Color(0.7, 0.68, 0.72, 1)
 albedo_texture = ExtResource("grid")
-texture_filter = 2
+texture_filter = 0
 roughness = 1.0
 uv1_triplanar = true
 uv1_world_triplanar = true

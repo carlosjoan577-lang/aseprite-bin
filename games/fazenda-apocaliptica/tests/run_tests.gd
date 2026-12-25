@@ -18,6 +18,7 @@ const SUITES: Array[String] = [
 	"res://tests/integration/test_building.gd",
 	"res://tests/integration/test_night.gd",
 	"res://tests/integration/test_persistence.gd",
+	"res://tests/integration/test_v002.gd",
 ]
 
 
@@ -29,7 +30,13 @@ func _run() -> void:
 	var total_tests: int = 0
 	var total_checks: int = 0
 	var failed: int = 0
+	var only: String = ""
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		only = args[0]
 	for path in SUITES:
+		if only != "" and not path.contains(only):
+			continue
 		var suite: TestSuite = (load(path) as GDScript).new()
 		suite.tree = self
 		for m: Dictionary in suite.get_method_list():

@@ -12,6 +12,9 @@ var _vitals: PlayerVitals
 var _builder: BuildController
 var _build_label: Label
 var _clock_label: Label
+var _cross: ColorRect
+var _tip_label: Label
+var _tip_time: float = 0.0
 var _flash: ColorRect
 var _last_health: float = -1.0
 var _flash_alpha: float = 0.0
@@ -24,6 +27,7 @@ func _ready() -> void:
 	if get_parent() != null and get_parent().has_signal(&"notice"):
 		get_parent().connect(&"notice", _toast)
 	var cross := ColorRect.new()
+	_cross = cross
 	cross.color = Color(1, 1, 1, 0.75)
 	cross.set_anchors_preset(Control.PRESET_CENTER)
 	cross.offset_left = -2.0
@@ -75,6 +79,21 @@ func _ready() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash)
 
+	_tip_label = Label.new()
+	_tip_label.add_theme_font_size_override("font_size", 15)
+	_tip_label.add_theme_stylebox_override("normal", _label_box(Color(0.07, 0.06, 0.05, 0.85), Color(0.9, 0.55, 0.3)))
+	_tip_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_tip_label.position = Vector2(14, 12)
+	_tip_label.custom_minimum_size = Vector2(0, 0)
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_label.size = Vector2(380, 10)
+	_tip_label.visible = false
+	_tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_tip_label)
+	if get_parent() != null and get_parent().has_signal(&"tip"):
+		get_parent().connect(&"tip", show_tip)
+	_clock_label.add_theme_stylebox_override("normal", _label_box(Color(0.07, 0.06, 0.05, 0.75), Color(0.55, 0.32, 0.17)))
+
 	_build_label = _make_center_label(-340.0)
 	_build_label.add_theme_color_override("font_color", Color(0.7, 0.95, 0.7))
 	_prompt_label = _make_center_label(40.0)
@@ -93,6 +112,26 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_debug"):
 		_debug_label.visible = not _debug_label.visible
+
+
+func show_tip(text: String) -> void:
+	_tip_label.text = text
+	_tip_label.size = Vector2(380, 10)
+	_tip_label.visible = true
+	_tip_time = 9.0
+
+
+static func _label_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = bg
+	b.border_color = border
+	b.set_border_width_all(1)
+	b.set_corner_radius_all(2)
+	b.content_margin_left = 10.0
+	b.content_margin_right = 10.0
+	b.content_margin_top = 4.0
+	b.content_margin_bottom = 4.0
+	return b
 
 
 func _make_center_label(offset_y: float) -> Label:
@@ -163,6 +202,17 @@ func _process(delta: float) -> void:
 			director.message.connect(_toast)
 	if _cycle != null:
 		_clock_label.text = "Dia %d   %s   %s" % [_cycle.day(), DayClock.format_hour(_cycle.hour()), DayClock.phase_name(_cycle.phase)]
+	_tip_time -= delta
+	if _tip_time <= 0.0:
+		_tip_label.visible = false
+	if _interactor != null:
+		var focused: bool = _interactor.focus != null
+		_cross.color = Color(1.0, 0.7, 0.35, 0.95) if focused else Color(1, 1, 1, 0.7)
+		var r: float = 3.5 if focused else 2.0
+		_cross.offset_left = -r
+		_cross.offset_top = -r
+		_cross.offset_right = r
+		_cross.offset_bottom = r
 	_flash_alpha = maxf(_flash_alpha - delta * 1.6, 0.0)
 	_flash.color.a = _flash_alpha
 	if _vitals != null:

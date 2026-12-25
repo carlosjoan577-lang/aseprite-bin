@@ -8,6 +8,7 @@ signal changed
 signal food_state_changed(state: StringName)  ## &"ok", &"hungry", &"starving"
 signal exhausted_changed(exhausted: bool)
 signal died
+signal damaged(amount: float)
 
 @export var config: VitalsConfig
 
@@ -78,6 +79,7 @@ func take_damage(amount: float) -> void:
 	if dead or not is_finite(amount) or amount <= 0.0:
 		return
 	health = maxf(health - amount, 0.0)
+	damaged.emit(amount)
 	_check_death()
 	changed.emit()
 
@@ -101,6 +103,8 @@ func can_consume(item: ItemDef) -> bool:
 func consume(item: ItemDef) -> bool:
 	if not can_consume(item):
 		return false
+	if item.food_value > 0.0:
+		Sfx.play("eat", -3.0)
 	food = minf(food + item.food_value, config.max_food)
 	health = minf(health + item.health_value, config.max_health)
 	stamina = minf(stamina + item.stamina_value, config.max_stamina)
@@ -143,8 +147,8 @@ func _on_clock(sim_delta: float) -> void:
 
 
 func _step(dt: float) -> void:
-	var fed_time: float = dt if config.food_drain <= 0.0 else minf(dt, food / config.food_drain)
-	food = maxf(food - config.food_drain * dt, 0.0)
+	var fed_time: float = dt if config.food_drain <= 0.0 else minf(dt, food / (config.food_drain * Difficulty.value("hunger")))
+	food = maxf(food - config.food_drain * Difficulty.value("hunger") * dt, 0.0)
 	var starving_time: float = dt - fed_time
 	if starving_time > 0.0:
 		health = maxf(health - config.starve_damage * starving_time, 0.0)

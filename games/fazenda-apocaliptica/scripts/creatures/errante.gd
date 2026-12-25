@@ -198,7 +198,8 @@ func _do_chase(_delta: float) -> void:
 			_cooldown = config.attack_cooldown
 			_paint_eyes()
 			if _flat_dist(player.global_position) <= config.attack_range * 1.4 and not _line_blocked(global_position + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.0):
-				player.vitals.take_damage(config.attack_damage)
+				Sfx.play_at("creature_hit", player.global_position, 0.0)
+				player.vitals.take_damage(config.attack_damage * Difficulty.value("creature_damage"))
 				attacked_player.emit(config.attack_damage)
 		return
 	if dist <= config.attack_range and _cooldown <= 0.0:
@@ -206,6 +207,7 @@ func _do_chase(_delta: float) -> void:
 		_attack_timer = config.attack_windup
 		_face(player.global_position)
 		_paint_eyes()
+		Sfx.play_at("creature_windup", global_position + Vector3.UP * 1.5, 0.0)
 		attack_windup_started.emit()
 		return
 	if dist > config.attack_range * 0.7:
@@ -341,6 +343,8 @@ func _set_state(s: State) -> void:
 	if s == State.CHASE:
 		_lose_timer = 0.0
 	_paint_eyes()
+	if s == State.CHASE:
+		Sfx.play_at("creature_growl", global_position + Vector3.UP * 1.5, 2.0)
 	state_changed.emit(s)
 
 

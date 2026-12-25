@@ -56,6 +56,8 @@ func set_open(open: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 	if open:
 		_refresh()
+		if not slot_buttons.is_empty():
+			slot_buttons[0].grab_focus.call_deferred()
 
 
 func _build_ui() -> void:
@@ -135,6 +137,7 @@ func _rebuild_slots() -> void:
 		b.clip_text = true
 		b.add_theme_font_size_override("font_size", 12)
 		b.pressed.connect(_on_slot_pressed.bind(i))
+		UiSfx.hook(b)
 		_grid.add_child(b)
 		slot_buttons.append(b)
 

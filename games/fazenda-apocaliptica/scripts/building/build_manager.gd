@@ -59,6 +59,7 @@ func place(part: BuildPartDef, xform: Transform3D, actor: Node3D) -> InteractRes
 	_next_id += 1
 	refresh()
 	structures_changed.emit()
+	Sfx.play_at("build_place", xform.origin, 0.0)
 	return InteractResult.ok(tr("Construído: %s") % part.display_name, st)
 
 
@@ -84,6 +85,8 @@ func remove(structure: PlacedStructure, actor: Node3D) -> InteractResult:
 	_despawn(structure)
 	refresh()
 	structures_changed.emit()
+	if structure.is_inside_tree():
+		Sfx.play_at("build_remove", structure.global_position, -3.0)
 	return InteractResult.ok(tr("Removido: %s") % structure.part.display_name)
 
 
@@ -100,6 +103,8 @@ func toggle_cable(a: PowerDevice, b: PowerDevice, actor: Node3D) -> InteractResu
 		inv.add(cable_item, cable_item_count)
 		grid.disconnect_nodes(a.name, b.name)
 		_after_cable_change()
+		if a.is_inside_tree():
+			Sfx.play_at("cable", a.global_position, -6.0)
 		return InteractResult.ok(tr("Cabo removido"))
 	var reason: String = grid.connect_block_reason(a.name, b.name)
 	if reason.is_empty() and a.socket_position().distance_to(b.socket_position()) > cable_max_length:
@@ -111,6 +116,8 @@ func toggle_cable(a: PowerDevice, b: PowerDevice, actor: Node3D) -> InteractResu
 	inv.remove(cable_item.id, cable_item_count)
 	grid.connect_nodes(a.name, b.name)
 	_after_cable_change()
+	if a.is_inside_tree():
+		Sfx.play_at("cable", a.global_position, -3.0)
 	return InteractResult.ok(tr("Cabo ligado"))
 
 

@@ -7,6 +7,12 @@ const STEP_PROBE: float = 0.12  ## m, minimum forward probe when stepping up
 
 signal fell_out_of_world
 signal item_received(item: ItemDef, amount: int)
+signal footstep(surface: StringName)
+signal landed(speed: float)
+
+const COYOTE_TIME: float = 0.12
+const JUMP_BUFFER: float = 0.12
+const STEP_STRIDE: float = 2.1  ## metres between footsteps
 
 @export var config: PlayerConfig
 
@@ -15,6 +21,13 @@ var is_sprinting: bool = false
 var inventory: Inventory
 
 var _pitch: float = 0.0
+var _coyote: float = 0.0
+var _buffer: float = 0.0
+var _stride: float = 0.0
+var _bob_phase: float = 0.0
+var _was_on_floor: bool = true
+var _last_fall_speed: float = 0.0
+var _kick: float = 0.0
 var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
 @onready var head: Node3D = $Head
@@ -29,6 +42,9 @@ func _ready() -> void:
 	inventory = Inventory.new(config.inventory_slots)
 	_apply_settings()
 	Settings.changed.connect(_on_settings_changed)
+	vitals.damaged.connect(func(_a: float) -> void: Sfx.play("hurt", -2.0))
+	vitals.died.connect(func() -> void: Sfx.play("death"))
+	item_received.connect(func(_i: ItemDef, _n: int) -> void: Sfx.play("pickup", -4.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -123,16 +139,24 @@ func _physics_process(delta: float) -> void:
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
+	_coyote = COYOTE_TIME if on_floor else maxf(_coyote - delta, 0.0)
+	_buffer = JUMP_BUFFER if jump_pressed else maxf(_buffer - delta, 0.0)
 	if on_floor:
 		velocity.y = maxf(velocity.y, 0.0)
-		if jump_pressed and vitals.try_spend_stamina(vitals.config.jump_cost):
-			velocity.y = config.jump_velocity
 	else:
 		velocity.y -= _gravity * delta
+	if _buffer > 0.0 and _coyote > 0.0 and vitals.try_spend_stamina(vitals.config.jump_cost):
+		velocity.y = config.jump_velocity
+		_buffer = 0.0
+		_coyote = 0.0
+		on_floor = false
+		Sfx.play("jump", -6.0)
 
 	if on_floor:
 		_try_step_up(delta)
+	var fall_speed: float = -velocity.y
 	move_and_slide()
+	_after_move(delta, fall_speed, move_input)
 
 	if global_position.y < config.fall_limit_y:
 		fell_out_of_world.emit()
@@ -164,6 +188,47 @@ func _try_step_up(delta: float) -> void:
 	if landing.get_normal().y < cos(floor_max_angle):
 		return
 	global_position += forward + rise + landing.get_travel()
+
+
+## Footsteps by distance walked, landing impact, head bob and the sprint field-of-view kick.
+func _after_move(delta: float, fall_speed: float, move_input: Vector2) -> void:
+	var floor_now: bool = is_on_floor()
+	if floor_now and not _was_on_floor and fall_speed > 3.0:
+		landed.emit(fall_speed)
+		Sfx.play("land", clampf(-12.0 + fall_speed, -10.0, 0.0))
+	_was_on_floor = floor_now
+	var speed: float = Vector2(velocity.x, velocity.z).length()
+	if floor_now and speed > 0.5 and move_input != Vector2.ZERO:
+		_stride += speed * delta
+		if _stride >= STEP_STRIDE:
+			_stride = 0.0
+			var surface: StringName = _surface()
+			footstep.emit(surface)
+			Sfx.play("step_" + String(surface), -8.0 if not is_sprinting else -4.0, 3)
+		_bob_phase += speed * delta * 2.6
+	else:
+		_stride = minf(_stride, STEP_STRIDE * 0.5)
+		_bob_phase = lerpf(_bob_phase, roundf(_bob_phase / PI) * PI, minf(delta * 8.0, 1.0))
+	var bob: float = 0.0
+	if Settings.head_bob and floor_now:
+		bob = sin(_bob_phase) * 0.035 * clampf(speed / config.walk_speed, 0.0, 1.5)
+	camera.position.y = lerpf(camera.position.y, bob, minf(delta * 14.0, 1.0))
+	var target_kick: float = 4.0 if is_sprinting and speed > 1.0 else 0.0
+	_kick = lerpf(_kick, target_kick, minf(delta * 6.0, 1.0))
+	camera.fov = Settings.fov + _kick
+
+
+## Surface under the feet: placed wooden structures and raised floors sound like wood, the road like dirt.
+func _surface() -> StringName:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.2, global_position + Vector3.DOWN * 0.6, 1 | 16)
+	q.exclude = [get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return &"grass"
+	var col: Object = hit["collider"]
+	if col is PlacedStructure or global_position.y > 0.12:
+		return &"wood"
+	return &"dirt" if absf(global_position.x) < 2.2 and global_position.z > 0.0 else &"grass"
 
 
 func _on_settings_changed(_key: StringName) -> void:

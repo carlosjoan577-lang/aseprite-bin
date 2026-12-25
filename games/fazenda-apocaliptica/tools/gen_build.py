@@ -4,7 +4,7 @@ import sys
 from tscn import Scn, vec
 
 root = sys.argv[1]
-GRID = "res://assets/textures/placeholder_grid.png"
+TEXFOR = {"WoodenPlatform": "tex_wood", "WoodenWall": "tex_wood", "Generator": "tex_metal", "LampPost": "tex_trunk", "PowerSwitch": "tex_metal"}
 
 # id, name, size (x, h, z), cost [(item, n)], scene builder name
 PARTS = [
@@ -21,8 +21,8 @@ def base(name, script, size, tint, extra_ext=()):
     s.ext("Script", f"res://scripts/{script}.gd", "main")
     for typ, path, eid in extra_ext:
         s.ext(typ, path, eid)
-    s.ext("Texture2D", GRID, "grid")
-    s.named_sub("M_Main", "StandardMaterial3D", f'albedo_color = Color({tint})\nalbedo_texture = ExtResource("grid")\ntexture_filter = 2\nroughness = 1.0\nuv1_triplanar = true\nuv1_world_triplanar = true')
+    s.ext("Texture2D", f"res://assets/textures/{TEXFOR.get(name, 'tex_wood')}.png", "grid")
+    s.named_sub("M_Main", "StandardMaterial3D", 'albedo_color = Color(1, 1, 1, 1)\nalbedo_texture = ExtResource("grid")\ntexture_filter = 0\nroughness = 1.0\nuv1_triplanar = true\nuv1_world_triplanar = true')
     shape = s.sub(("shape",) + size, "BoxShape3D", f"size = {vec(size)}")
     mesh = s.sub(("mesh",) + size, "BoxMesh", f"size = {vec(size)}")
     s.node(name, "StaticBody3D", None, {"collision_layer": 17, "collision_mask": 0, "script": 'ExtResource("main")'})

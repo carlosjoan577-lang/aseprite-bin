@@ -23,6 +23,10 @@ func _ready() -> void:
 	add_child(body)
 
 
+func highlight_root() -> Node:
+	return get_parent()
+
+
 func device() -> PowerDevice:
 	return get_parent() as PowerDevice
 

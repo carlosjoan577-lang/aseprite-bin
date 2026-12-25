@@ -34,6 +34,8 @@ func start() -> String:
 	if fuel <= 0.0:
 		return "Sem combustível"
 	running = true
+	if is_inside_tree():
+		Sfx.play_at("generator_start", global_position, 0.0)
 	_present()
 	return ""
 
@@ -88,4 +90,9 @@ func _present() -> void:
 	if mat == null:
 		mat = StandardMaterial3D.new()
 		_body.material_override = mat
-	mat.albedo_color = Color(0.55, 0.2, 0.15) if running else Color(0.38, 0.3, 0.28)
+	if mat.albedo_texture == null:
+		mat.albedo_texture = load("res://assets/textures/tex_metal.png")
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.albedo_color = Color(1.0, 0.45, 0.38) if running else Color(0.8, 0.75, 0.72)
+	if is_inside_tree():
+		Sfx.attach_loop(self, "gen", "generator_loop", running, -4.0)
