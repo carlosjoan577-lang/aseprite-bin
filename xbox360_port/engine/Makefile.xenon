@@ -1,7 +1,7 @@
 # Console build of the port against xsdk + vulkan4xenon (mirrors vulkan4xenon/Makefile). Run in WSL Debian after building
 # xsdk and vulkan4xenon:   make -f Makefile.xenon XSDK=../../../Xbox-360-SDK V4X=../../../vulkan4xenon
-# NOT run here: neither xsdk (repo answers 403) nor the powerpc-xsdk-elf toolchain is available in this container.
-XSDK ?= ../../../Xbox-360-SDK
+# NOT run here: the powerpc-xsdk-elf toolchain and xost/glslang are not installed in this container.
+XSDK ?= ../../../xsdk
 V4X ?= ../../../vulkan4xenon
 TOOLCHAIN ?= $(HOME)/xsdk-gcc/bin/powerpc-xsdk-elf-
 CXX := $(TOOLCHAIN)g++
@@ -10,7 +10,7 @@ PYTHON ?= python3
 BUILD := build-xenon
 
 INCLUDES := -Iinclude -Ithird_party -Isrc -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include -I$(XSDK)/include
-CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti -DHS_XENON_VK $(INCLUDES) -MMD -MP
+CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti -DHS_XENON_VK -DHS_XENON_SDK $(INCLUDES) -MMD -MP
 LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
 LIBS := -Wl,--start-group $(V4X)/build/libvulkan4xenon.a -lstdc++ $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
 

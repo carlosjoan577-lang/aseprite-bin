@@ -308,10 +308,10 @@ python3 -I tools/render_sprite.py HenryFtC.swf ffdec-cli.jar baked/HenryFtC/fram
 
 ## 12. Vulkan4Xenon / xsdk (alvo real)
 
-Repositórios: `xenosworks/vulkan4xenon` (clonado, commit 077b5e2) e o SDK homebrew `xsdk` (`Xbox-360-SDK`, **inacessível daqui**: 403).
-- `engine/src/platform_xenon_vk.cpp`: `IRenderer` completo em Vulkan 1.0 conforme `docs/SUPPORT.md` (instância com `VK_KHR_display`,
-  swapchain B8G8R8A8 1280x720 FIFO, memória tipo 0, texturas R8G8B8A8 POT, quad unitário + push constants, blend alfa reto).
-  Verificado: sintaxe contra os headers Khronos do vulkan4xenon. Não linkado, não executado.
-- `engine/shaders/sprite.{vert,frag}` + `engine/Makefile.xenon` (`make shaders` roda o `build_shaders.py` do vulkan4xenon; precisa de xost + glslang).
-- `engine/src/main_xenon.cpp`: entrada `main(void)`. Pendências `// FILL:`: leitura do controle, áudio, `xsdk_splash_show`, mount/separador de `hdd1:`/`game:`.
-- Sem XSDK local não há `.xex`. Com o repositório do xsdk, as 4 FILLs se resolvem lendo `include/xsdk/*.h`.
+Repositórios públicos: `xenosworks/vulkan4xenon` (077b5e2) e `xenosworks/xsdk` (o nome certo; `Xbox-360-SDK` é só o nome da pasta no Makefile deles). Ambos clonados e lidos.
+- `engine/src/platform_xenon_vk.cpp`: `IRenderer` em Vulkan 1.0 conforme `docs/SUPPORT.md` (VK_KHR_display, swapchain B8G8R8A8 1280x720 FIFO, memória tipo 0, texturas R8G8B8A8 POT).
+- `engine/src/platform_xenon.cpp`: arquivos (stdio/POSIX, `opendir`, `mkdir -p`, rename atômico), controle (`XamInputGetState`, `kernel.h`) e áudio (`xsdk_audio_*`: frames de 256 amostras x 6 canais, 48 kHz, float; mixer de 6 vozes, reamostragem linear 32 -> 48 kHz).
+- `engine/src/main_xenon.cpp`: `main(void)`. Caminhos: dados em `game:/HenryFtC`, saves em `hdd:/HenryStickmin` (`usb0:` alternativo), nomes do `docs/GUIDE.md` do xsdk. Sem `xsdk_splash_show`: o `vkCreateDevice` já mostra o logo do vulkan4xenon.
+- `engine/shaders/sprite.{vert,frag}` + `engine/Makefile.xenon` (`make shaders` roda o `build_shaders.py`; precisa de xost + glslang).
+- Verificado: sintaxe contra os headers reais do xsdk e do vulkan4xenon. **Não** compilado com a toolchain `powerpc-xsdk-elf`, não linkado, não executado em console.
+- Limite de áudio: cada stream é carregado inteiro na memória ao tocar (maior FtC: 7,7 MB).
