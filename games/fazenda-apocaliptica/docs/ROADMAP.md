@@ -15,7 +15,7 @@ Estados: Planejado · Especificado · Em desenvolvimento · Implementado, não v
 | V002 | Qualidade do ciclo (áudio, arte, tema, dicas, dificuldade) | **Implementada e validada em testes automatizados** |
 | V003 | Agricultura aprofundada (4 culturas, nutrientes, água, murcha, baú, calendário) | **Implementada e validada em testes automatizados** |
 | V004 | Construção aprofundada (7 peças, encaixe, durabilidade, reparo, bancada) | **Implementada e validada em testes automatizados** |
-| V005 | Energia aprofundada | Planejado |
+| V005 | Energia aprofundada (bateria, disjuntor, painel, refletor, falhas) | **Implementada e validada em testes automatizados** |
 | V006–V010 | Regiões, clima, estações, animais, horror ampliado | Planejado |
 | V011–V015 | Exploração/narrativa, economia, veículo, máquinas, progressão | Planejado |
 | V016–V019 | Multiplayer: rede, coop hospedado, persistência, servidor dedicado | Planejado |

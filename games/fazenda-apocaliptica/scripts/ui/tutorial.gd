@@ -17,6 +17,7 @@ const TIPS: Dictionary = {
 	&"water": "O regador tem 6 cargas. Encha no poço (E) e regue as plantas antes que sequem.",
 	&"soil": "Cada colheita gasta nutrientes. Solo fraco cresce devagar: use adubo (fabrique com milho) antes de plantar.",
 	&"repair": "Construções sofrem dano das criaturas. No modo construção, escolha Reparar: tábua cura 40%, kit de reparo cura tudo (fabrique na bancada).",
+	&"breaker": "O disjuntor desarma sozinho na sobrecarga. Reduza a demanda (ou ligue outro gerador/bateria) e rearme-o com E.",
 	&"save": "F5 salva o jogo, F9 carrega. O jogo também salva sozinho ao amanhecer.",
 }
 
@@ -90,6 +91,8 @@ static func valid_ids(ids: Variant) -> bool:
 
 
 func _on_focus(target: Interactable) -> void:
+	if target is DeviceInteractable and (target as DeviceInteractable).device() is CircuitBreaker:
+		trigger(&"breaker")
 	if target is WaterSource:
 		trigger(&"water")
 	elif target is FarmPlot:

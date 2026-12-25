@@ -1,0 +1,56 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/energy/lamp.gd" id="main"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_trunk.png" id="grid"]
+
+[sub_resource type="StandardMaterial3D" id="M_Main"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("grid")
+texture_filter = 0
+roughness = 1.0
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(0.4, 3.2, 0.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2"]
+size = Vector3(0.4, 3.2, 0.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_3"]
+top_radius = 0.06
+bottom_radius = 0.09
+height = 3.0
+radial_segments = 6
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_4"]
+size = Vector3(0.5, 0.3, 0.3)
+
+[node name="Flood" type="StaticBody3D"]
+collision_layer = 17
+collision_mask = 0
+script = ExtResource("main")
+socket_height = 3.0
+demand_watts = 60.0
+light_radius = 14.0
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.6, 0)
+shape = SubResource("BoxShape3D_1")
+
+[node name="Pole" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.5, 0)
+mesh = SubResource("CylinderMesh_3")
+surface_material_override/0 = SubResource("M_Main")
+
+[node name="Bulb" type="MeshInstance3D" parent="."]
+position = Vector3(0, 3.1, 0)
+mesh = SubResource("BoxMesh_4")
+
+[node name="Light" type="OmniLight3D" parent="."]
+position = Vector3(0, 3.1, 0)
+light_color = Color(1, 0.95, 0.8, 1)
+light_energy = 3.6
+omni_range = 17.0
+visible = false

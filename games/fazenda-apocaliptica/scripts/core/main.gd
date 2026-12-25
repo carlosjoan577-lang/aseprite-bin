@@ -34,6 +34,7 @@ func _ready() -> void:
 	inventory_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	player.vitals.died.connect(_on_player_died)
 	add_child(StorageMenu.new())
+	add_child(PowerPanelMenu.new())
 	tutorial = Tutorial.new()
 	add_child(tutorial)
 	tutorial.tip_shown.connect(func(_id: StringName, text: String) -> void: tip.emit(text))

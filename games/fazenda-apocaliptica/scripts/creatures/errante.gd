@@ -110,7 +110,7 @@ func take_hit(damage: float, from_position: Vector3) -> void:
 static func lit_at(tree: SceneTree, pos: Vector3, radius: float) -> bool:
 	for n in tree.get_nodes_in_group(&"lamp"):
 		var lamp := n as Lamp
-		if lamp != null and lamp.is_lit() and Vector2(lamp.global_position.x - pos.x, lamp.global_position.z - pos.z).length() < radius:
+		if lamp != null and lamp.is_lit() and Vector2(lamp.global_position.x - pos.x, lamp.global_position.z - pos.z).length() < maxf(radius, lamp.light_radius):
 			return true
 	return false
 

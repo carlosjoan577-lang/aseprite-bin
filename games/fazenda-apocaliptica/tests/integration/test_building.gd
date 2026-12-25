@@ -55,7 +55,7 @@ func _stock_everything() -> void:
 
 func test_catalog_is_consistent() -> void:
 	await _boot()
-	check(_mgr.catalog.parts.size() == 12, "twelve parts")
+	check(_mgr.catalog.parts.size() == 16, "sixteen parts")
 	for p in _mgr.catalog.parts:
 		check(p.scene != null and p.size.x > 0.0 and p.size.y > 0.0 and p.size.z > 0.0, "%s has scene and size" % p.id)
 		check(not p.cost.is_empty(), "%s has a cost" % p.id)

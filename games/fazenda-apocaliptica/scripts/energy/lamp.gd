@@ -3,6 +3,7 @@ extends PowerDevice
 ## Consumer. The light follows the grid's verdict only: no power, no light.
 
 @export var demand_watts: float = 25.0
+@export var light_radius: float = 0.0  ## creature-repelling radius (0 = the creature default)
 
 @onready var _light: OmniLight3D = $Light
 @onready var _bulb: MeshInstance3D = $Bulb

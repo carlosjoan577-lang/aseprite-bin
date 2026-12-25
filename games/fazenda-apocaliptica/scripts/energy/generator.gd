@@ -21,7 +21,13 @@ func grid_kind() -> PowerGrid.Kind:
 
 
 func grid_watts() -> float:
-	return output_watts
+	return output_watts * output_factor()
+
+
+## A damaged generator (under half integrity) loses output: 50% at the threshold, down to 25% when nearly broken.
+func output_factor() -> float:
+	var r: float = health_ratio()
+	return 1.0 if r >= 0.5 else 0.25 + 0.5 * r
 
 
 func grid_active() -> bool:

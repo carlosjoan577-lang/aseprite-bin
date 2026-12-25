@@ -12,3 +12,4 @@ Escopo transversal (feito por etapas, não só no fim):
 | V002 | Qualidade do ciclo | Implementada (0.2.0) |
 | V003 | Agricultura | Implementada (0.3.0) |
 | V004 | Construção | Implementada (0.4.0) |
+| V005 | Energia | Implementada (0.5.0) |

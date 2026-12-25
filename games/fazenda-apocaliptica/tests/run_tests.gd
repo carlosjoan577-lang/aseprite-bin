@@ -10,6 +10,7 @@ const SUITES: Array[String] = [
 	"res://tests/unit/test_vitals.gd",
 	"res://tests/unit/test_farm_plot.gd",
 	"res://tests/unit/test_power_grid.gd",
+	"res://tests/unit/test_battery_grid.gd",
 	"res://tests/unit/test_day_clock.gd",
 	"res://tests/unit/test_save_file.gd",
 	"res://tests/integration/test_player_movement.gd",
@@ -21,6 +22,7 @@ const SUITES: Array[String] = [
 	"res://tests/integration/test_v002.gd",
 	"res://tests/integration/test_v003.gd",
 	"res://tests/integration/test_v004.gd",
+	"res://tests/integration/test_v005.gd",
 ]
 
 

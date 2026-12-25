@@ -133,6 +133,18 @@ func refresh() -> void:
 			grid.set_active(id, dev.grid_active())
 			grid.set_watts(id, dev.grid_watts())
 	grid.solve()
+	# Circuit breakers in an overloaded network trip (once each) and the network is solved again without them.
+	for _pass in 3:
+		var tripped: bool = false
+		for id: StringName in structures:
+			var cb := structures[id] as CircuitBreaker
+			if cb != null and cb.grid_active() and bool(grid.info(id).get("overload", false)):
+				cb.trip()
+				grid.set_active(id, false)
+				tripped = true
+		if not tripped:
+			break
+		grid.solve()
 	for id: StringName in structures:
 		if structures[id] is PowerDevice:
 			(structures[id] as PowerDevice).apply_power(grid.is_powered(id), grid.info(id))
@@ -275,6 +287,10 @@ func _spawn(part: BuildPartDef, xform: Transform3D, id: StringName) -> PlacedStr
 	if st is PowerDevice:
 		var dev := st as PowerDevice
 		grid.add_node(key, dev.grid_kind(), dev.grid_watts(), dev.grid_active())
+		if st is Battery:
+			grid.set_battery(key, (st as Battery).capacity_ws, 0.0)
+		if st is Generator:
+			st.damaged.connect(func(_h: float) -> void: refresh())
 	return st
 
 
@@ -293,13 +309,16 @@ func _after_cable_change() -> void:
 
 
 func _on_clock(sim_delta: float) -> void:
-	var dry: bool = false
+	var dry: bool = grid.step(sim_delta)
 	for id: StringName in structures:
 		if structures[id] is Generator:
 			var g := structures[id] as Generator
 			var share: float = float(grid.info(id).get("load_share", 0.0)) if g.running else 0.0
 			if g.simulate(sim_delta, share):
 				dry = true
+	for id: StringName in structures:
+		if structures[id] is Battery:
+			(structures[id] as Battery)._present()
 	if dry:
 		refresh()
 

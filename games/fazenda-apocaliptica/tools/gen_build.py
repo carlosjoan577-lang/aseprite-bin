@@ -4,7 +4,7 @@ import sys
 from tscn import Scn, vec
 
 root = sys.argv[1]
-TEXFOR = {"WoodenPlatform": "tex_wood", "WoodenWall": "tex_wood", "Doorway": "tex_wood", "Window": "tex_wood", "Roof": "tex_roof", "Stairs": "tex_wood", "Fence": "tex_wood", "Chest": "tex_wood", "Workbench": "tex_wood", "Generator": "tex_metal", "LampPost": "tex_trunk", "PowerSwitch": "tex_metal"}
+TEXFOR = {"WoodenPlatform": "tex_wood", "WoodenWall": "tex_wood", "Doorway": "tex_wood", "Window": "tex_wood", "Roof": "tex_roof", "Stairs": "tex_wood", "Fence": "tex_wood", "Chest": "tex_wood", "Workbench": "tex_wood", "Generator": "tex_metal", "LampPost": "tex_trunk", "PowerSwitch": "tex_metal", "Battery": "tex_metal", "Breaker": "tex_metal", "Flood": "tex_trunk", "Panel": "tex_metal"}
 
 # id, name, size (x, h, z), cost [(item, n)], scene builder name
 # extra: durability, snap_grid (x, z) or None, snap_edge
@@ -21,6 +21,10 @@ PARTS = [
     ("generator", "Gerador", (1.0, 0.9, 0.7), [("scrap_metal", 5)], dict(durability=150)),
     ("lamp_post", "Poste de lâmpada", (0.4, 2.6, 0.4), [("scrap_metal", 1), ("plank", 1)], dict(durability=60)),
     ("power_switch", "Interruptor", (0.4, 1.1, 0.3), [("scrap_metal", 1)], dict(durability=60)),
+    ("battery", "Bateria", (0.8, 0.6, 0.6), [("scrap_metal", 6), ("plank", 1)], dict(durability=80)),
+    ("circuit_breaker", "Disjuntor", (0.35, 0.5, 0.2), [("scrap_metal", 2)], dict(durability=60)),
+    ("floodlight", "Refletor", (0.4, 3.2, 0.4), [("scrap_metal", 3), ("plank", 2)], dict(durability=60)),
+    ("power_panel", "Painel de energia", (0.7, 1.0, 0.25), [("scrap_metal", 3)], dict(durability=60)),
 ]
 
 
@@ -109,6 +113,50 @@ s.node("Toggle", "Node3D", ".", {"position": "Vector3(0, 0.75, 0.17)", "script":
 write(f"{root}/scenes/building/power_switch.tscn", s)
 txt = open(f"{root}/scenes/building/power_switch.tscn").read().replace('script = ExtResource("main")\n', 'script = ExtResource("main")\nsocket_height = 0.9\n', 1)
 open(f"{root}/scenes/building/power_switch.tscn", "w").write(txt)
+
+def patch_root(pid, extra_lines):
+    path = f"{root}/scenes/building/{pid}.tscn"
+    txt = open(path).read().replace('script = ExtResource("main")\n', 'script = ExtResource("main")\n' + extra_lines, 1)
+    open(path, "w").write(txt)
+
+
+# battery
+size = (0.8, 0.6, 0.6)
+s, mesh = base("Battery", "energy/battery", size, "1, 1, 1, 1")
+s.node("Body", "MeshInstance3D", ".", {"position": "Vector3(0, 0.3, 0)", "mesh": f'SubResource("{mesh}")', "surface_material_override/0": 'SubResource("M_Main")'})
+led = s.sub("led", "BoxMesh", "size = Vector3(0.5, 0.06, 0.1)")
+s.node("Led", "MeshInstance3D", ".", {"position": "Vector3(0, 0.63, 0.15)", "mesh": f'SubResource("{led}")'})
+write(f"{root}/scenes/building/battery.tscn", s)
+patch_root("battery", "socket_height = 0.5\n")
+
+# circuit breaker
+size = (0.35, 0.5, 0.2)
+s, mesh = base("Breaker", "energy/circuit_breaker", size, "1, 1, 1, 1", [("Script", "res://scripts/energy/breaker_toggle.gd", "toggle")])
+s.node("Box", "MeshInstance3D", ".", {"position": "Vector3(0, 0.25, 0)", "mesh": f'SubResource("{mesh}")', "surface_material_override/0": 'SubResource("M_Main")'})
+lever = s.sub("blever", "BoxMesh", "size = Vector3(0.05, 0.2, 0.05)")
+s.node("Lever", "MeshInstance3D", ".", {"position": "Vector3(0, 0.3, 0.12)", "mesh": f'SubResource("{lever}")'})
+s.node("Toggle", "Node3D", ".", {"position": "Vector3(0, 0.3, 0.12)", "script": 'ExtResource("toggle")', "box_size": "Vector3(0.3, 0.4, 0.2)"})
+write(f"{root}/scenes/building/circuit_breaker.tscn", s)
+patch_root("circuit_breaker", "socket_height = 0.4\n")
+
+# floodlight (Lamp script, bigger and brighter)
+size = (0.4, 3.2, 0.4)
+s, _ = base("Flood", "energy/lamp", size, "1, 1, 1, 1")
+pole = s.sub("fpole", "CylinderMesh", "top_radius = 0.06\nbottom_radius = 0.09\nheight = 3.0\nradial_segments = 6\nrings = 1")
+bulb = s.sub("fbulb", "BoxMesh", "size = Vector3(0.5, 0.3, 0.3)")
+s.node("Pole", "MeshInstance3D", ".", {"position": "Vector3(0, 1.5, 0)", "mesh": f'SubResource("{pole}")', "surface_material_override/0": 'SubResource("M_Main")'})
+s.node("Bulb", "MeshInstance3D", ".", {"position": "Vector3(0, 3.1, 0)", "mesh": f'SubResource("{bulb}")'})
+s.node("Light", "OmniLight3D", ".", {"position": "Vector3(0, 3.1, 0)", "light_color": "Color(1, 0.95, 0.8, 1)", "light_energy": 3.6, "omni_range": 17.0, "visible": "false"})
+write(f"{root}/scenes/building/floodlight.tscn", s)
+patch_root("floodlight", "socket_height = 3.0\ndemand_watts = 60.0\nlight_radius = 14.0\n")
+
+# power panel
+size = (0.7, 1.0, 0.25)
+s, mesh = base("Panel", "energy/power_panel", size, "1, 1, 1, 1", [("Script", "res://scripts/energy/panel_open.gd", "toggle")])
+s.node("Box", "MeshInstance3D", ".", {"position": "Vector3(0, 0.5, 0)", "mesh": f'SubResource("{mesh}")', "surface_material_override/0": 'SubResource("M_Main")'})
+s.node("Open", "Node3D", ".", {"position": "Vector3(0, 0.6, 0.14)", "script": 'ExtResource("toggle")', "box_size": "Vector3(0.6, 0.7, 0.2)"})
+write(f"{root}/scenes/building/power_panel.tscn", s)
+patch_root("power_panel", "socket_height = 0.8\n")
 
 # part definitions + catalog
 for pid, name, size, cost, extra in PARTS:

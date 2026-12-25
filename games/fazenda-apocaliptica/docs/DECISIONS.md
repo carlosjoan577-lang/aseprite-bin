@@ -140,3 +140,6 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 ## D-035 — Encaixe e durabilidade
 - O encaixe é uma função pura (`BuildSnap`) alimentada com a lista de vizinhos do `BuildManager`; peças declaram `snap_grid` (família de piso/telhado) ou `snap_edge` (bordas). Estruturas têm vida; quem causa dano (criaturas, eventos futuros) chama `take_damage`, o `BuildManager` destrói e limpa a rede. Baú construído guarda o conteúdo no estado da estrutura; baús do mundo continuam no bloco `chests` do save.
 
+## D-036 — Bateria e disjuntor
+- A bateria é um nó do `PowerGrid` com taxa e capacidade; a energia armazenada fica só no grid. A soma de geração + descarga disponível decide a sobrecarga. O disjuntor é uma chave que o `BuildManager` abre quando a sua parte da rede está sobrecarregada, repetindo a solução até estabilizar (máximo 3 passes); sem disjuntor, a sobrecarga continua apagando tudo (V001.4).
+
