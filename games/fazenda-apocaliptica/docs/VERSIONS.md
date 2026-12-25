@@ -21,3 +21,4 @@ ou `git worktree add ../fazenda-V005 <hash>` manualmente. O projeto Godot fica e
 | V003 | 884a8c4 | Agricultura |
 | V004 | a57608b | Construção |
 | V005 | ede0e40 | Energia |
+| V006 | 161db9c | Regiões |
