@@ -35,6 +35,8 @@ struct ActiveHandler {
   Event event = Event::Click;
   const std::vector<Op>* ops = nullptr;
   uint32_t frame = 0;  // frame whose script registered it (key of the baked button layout)
+  std::function<void()> fn;  // built-in handler (paintings, donuts, map buttons): runs instead of ops
+  bool once = false;         // disable after the first activation
 };
 
 class SceneVM {

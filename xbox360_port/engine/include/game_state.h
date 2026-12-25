@@ -18,6 +18,7 @@ struct GameState {
 
   std::set<std::string> uniqueFails, nailed, shoops, gmen, achievements, bios;
   std::map<std::string, int> paths;
+  std::map<std::string, std::set<std::string>> collected;  // per-game collectibles: "paintings" (StD), "donuts" (EtP)
   int totalFails = 0;
   std::string mostRecentPath = "intro";
 

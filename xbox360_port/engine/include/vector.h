@@ -43,6 +43,7 @@ class ShapePack {
   bool OpenFile(class IFileSystem& fs, const std::string& path, std::string* err);  // index in memory, shape blobs streamed on demand
   const Shape* Get(uint16_t id);  // decoded lazily, cached; pointers stay valid until the next Trim()
   void Trim(size_t maxBytes = 48u << 20);  // call between frames: drops the decoded-shape cache when it exceeds maxBytes
+  bool BoundsOf(uint16_t id, float out[4]) const { auto it = index_.find(id); if (it == index_.end()) return false; for (int i = 0; i < 4; ++i) out[i] = it->second.bounds[i]; return true; }  // no decode
   const Paint& GetPaint(uint16_t i) const { return paints_[i]; }
   size_t ShapeCount() const { return index_.size(); }
   void AddImage(uint16_t id, Image img) { images_[id] = std::move(img); }
@@ -82,8 +83,9 @@ struct SpriteDef {
 };
 class TimelinePack {
  public:
-  bool Open(const std::vector<uint8_t>& bytes, std::string* err);
-  const SpriteDef* Sprite(uint16_t id) const { auto it = sprites_.find(id); return it == sprites_.end() ? nullptr : &it->second; }
+  bool Open(std::vector<uint8_t> bytes, std::string* err);  // keeps the packed bytes; sprites are decoded on first use
+  const SpriteDef* Sprite(uint16_t id) const;
+  void Trim(const std::function<bool(const SpriteDef*)>& inUse);  // forgets decoded sprites nobody references
   CharType TypeOf(uint16_t id) const { auto it = types_.find(id); return it == types_.end() ? kCharNone : it->second; }
   const std::string& Str(int32_t i) const { static const std::string e; return i < 0 || size_t(i) >= strs_.size() ? e : strs_[size_t(i)]; }
   float fps() const { return fps_; }
@@ -92,7 +94,9 @@ class TimelinePack {
   float fps_ = 24;
   std::vector<std::string> strs_;
   std::unordered_map<uint16_t, CharType> types_;
-  std::unordered_map<uint16_t, SpriteDef> sprites_;
+  std::vector<uint8_t> b_;
+  std::unordered_map<uint16_t, uint32_t> at_;                                     // sprite record offsets
+  mutable std::unordered_map<uint16_t, std::unique_ptr<SpriteDef>> sprites_;
 };
 
 // ---------------------------------------------------------------- player

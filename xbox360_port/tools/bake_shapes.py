@@ -42,33 +42,8 @@ def work(args):
             res.append((sid, [0, 0, 0, 0], [], repr(e)))
     return res
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("swf"); ap.add_argument("out"); ap.add_argument("-j", type=int, default=2); ap.add_argument("-v", action="store_true")
-    a = ap.parse_args(); logging.basicConfig(level=logging.DEBUG if a.v else logging.INFO, format="%(levelname)s %(message)s")
-    n = sum(1 for _ in swfshape.iter_shapes(a.swf)); chunk = 400
-    jobs = [(a.swf, i, min(n, i + chunk)) for i in range(0, n, chunk)]
-    t0 = time.time(); shapes = []
-    with mp.Pool(a.j) as pool:
-        for k, r in enumerate(pool.imap(work, jobs)):
-            shapes += r
-            if k % 5 == 0: log.info("%d/%d shapes (%.0fs)", len(shapes), n, time.time() - t0)
-    morph_table = []
-    try:
-        for tid, sh in swfextra.static_texts(a.swf).items():
-            try: shapes.append((tid, sh["bounds"], parts_of(sh), None))
-            except Exception as e: shapes.append((tid, [0, 0, 0, 0], [], repr(e)))
-        nxt = max([SYNTH_BASE] + [sid + 1 for sid, _, _, _ in shapes])  # never collide with a real shape/text id (Henry.swf has real ids >= 40000)
-        if nxt + len(swfextra.morph_shapes(a.swf)) * (MORPH_STEPS + 1) > 65535: raise ValueError('synthetic morph ids overflow u16')
-        for mid, m in swfextra.morph_shapes(a.swf).items():
-            for k in range(MORPH_STEPS + 1):
-                sh = m.at(k / MORPH_STEPS)
-                try: shapes.append((nxt, sh["bounds"], parts_of(sh), None))
-                except Exception as e: shapes.append((nxt, [0, 0, 0, 0], [], repr(e)))
-                morph_table.append((mid, round(k * 65535 / MORPH_STEPS), nxt)); nxt += 1
-    except Exception as e:
-        log.warning("extras failed: %r", e)
-    log.info("extras: %d morph entries", len(morph_table))
+def write_pack(out, shapes, morph_table):
+    """shapes: [(id, bounds, parts, err)] -> HVG v2 file."""
     paints, pidx = [], {}
     def paint_index(d):
         if d is None or d["type"] == "solid": return 0xFFFF
@@ -104,14 +79,44 @@ def main():
     sofs = []
     for b in blobs: sofs.append(off); off += len(b)
     mtab = b"".join(struct.pack(">HHHH", c, r, sid, 0) for c, r, sid in morph_table); mofs = off; off += 4 + len(mtab)
-    with open(a.out, "wb") as f:
+    with open(out, "wb") as f:
         f.write(b"HVG1" + struct.pack(">IIII", 2, len(shapes), len(paints), mofs))
         f.write(struct.pack(">%dI" % len(paints), *pofs))
         for (sid, bounds, _, _), o in zip(shapes, sofs): f.write(struct.pack(">HH4fI", sid, 0, *bounds, o))
         for p in paints: f.write(p)
         for b in blobs: f.write(b)
         f.write(struct.pack(">I", len(morph_table)) + mtab)
-    log.info("%d shapes, %d paints, %d errors, %.1f MB, %.0fs -> %s", len(shapes), len(paints), errs, off / 1e6, time.time() - t0, a.out)
+    log.info("%d shapes, %d paints, %d errors, %.1f MB-> %s", len(shapes), len(paints), errs, off / 1e6, out)
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("swf"); ap.add_argument("out"); ap.add_argument("-j", type=int, default=2); ap.add_argument("-v", action="store_true")
+    a = ap.parse_args(); logging.basicConfig(level=logging.DEBUG if a.v else logging.INFO, format="%(levelname)s %(message)s")
+    n = sum(1 for _ in swfshape.iter_shapes(a.swf)); chunk = 400
+    jobs = [(a.swf, i, min(n, i + chunk)) for i in range(0, n, chunk)]
+    t0 = time.time(); shapes = []
+    with mp.Pool(a.j) as pool:
+        for k, r in enumerate(pool.imap(work, jobs)):
+            shapes += r
+            if k % 5 == 0: log.info("%d/%d shapes (%.0fs)", len(shapes), n, time.time() - t0)
+    morph_table = []
+    try:
+        for tid, sh in swfextra.static_texts(a.swf).items():
+            try: shapes.append((tid, sh["bounds"], parts_of(sh), None))
+            except Exception as e: shapes.append((tid, [0, 0, 0, 0], [], repr(e)))
+        nxt = max([SYNTH_BASE] + [sid + 1 for sid, _, _, _ in shapes])  # never collide with a real shape/text id (Henry.swf has real ids >= 40000)
+        if nxt + len(swfextra.morph_shapes(a.swf)) * (MORPH_STEPS + 1) > 65535: raise ValueError('synthetic morph ids overflow u16')
+        for mid, m in swfextra.morph_shapes(a.swf).items():
+            for k in range(MORPH_STEPS + 1):
+                sh = m.at(k / MORPH_STEPS)
+                try: shapes.append((nxt, sh["bounds"], parts_of(sh), None))
+                except Exception as e: shapes.append((nxt, [0, 0, 0, 0], [], repr(e)))
+                morph_table.append((mid, round(k * 65535 / MORPH_STEPS), nxt)); nxt += 1
+    except Exception as e:
+        log.warning("extras failed: %r", e)
+    log.info("extras: %d morph entries", len(morph_table))
+    write_pack(a.out, shapes, morph_table)
+    log.info("%.0fs", time.time() - t0)
 
 if __name__ == "__main__":
     main()

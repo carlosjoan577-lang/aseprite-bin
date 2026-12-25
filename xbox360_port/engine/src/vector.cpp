@@ -135,55 +135,70 @@ const Shape* ShapePack::Decode(const uint8_t* d, size_t n, uint16_t id, const En
 void ShapePack::Trim(size_t maxBytes) { if (cacheBytes_ > maxBytes) { cache_.clear(); cacheBytes_ = 0; } }
 
 // ---------------------------------------------------------------- TimelinePack
-bool TimelinePack::Open(const std::vector<uint8_t>& b, std::string* err) {
-  Rd r(b.data(), b.size());
-  if (b.size() < 32 || std::memcmp(b.data(), "HTL1", 4) != 0) { if (err) *err = "bad HTL1 magic"; return false; }
+namespace {
+// Reads one sprite record. With `d` null the record is only skipped (used to index the pack without decoding it).
+bool ReadSprite(Rd& r, SpriteDef* d, uint16_t* id, const TimelinePack& tp) {
+  *id = r.u16(); const uint16_t frames = r.u16(), nl = r.u16(); r.u16(); const uint32_t ncmd = r.u32();
+  if (r.bad || ncmd > (1u << 26)) return false;
+  if (d) { d->id = *id; d->frames = frames; d->cmds.reserve(ncmd); }
+  for (uint16_t k = 0; k < nl; ++k) { uint32_t n = r.u32(); uint16_t f = r.u16(); r.u16(); if (d) d->labels.emplace_back(tp.Str(int32_t(n)), f); }
+  for (uint32_t k = 0; k < ncmd && !r.bad; ++k) {
+    Cmd c; c.frame = r.u16(); c.op = r.u8(); r.u8();
+    if (c.op == 1) {
+      Place& p = c.p; p.depth = c.depth = r.u16(); p.flags = r.u16();
+      if (p.flags & 1) p.ch = r.u16();
+      if (p.flags & 4) for (auto& f : p.m) f = r.f32();
+      if (p.flags & 8) for (auto& f : p.cx) f = r.f32();
+      if (p.flags & 16) p.ratio = r.u16();
+      if (p.flags & 32) p.name = int32_t(r.u32());
+      if (p.flags & 64) p.clip = r.u16();
+      if (p.flags & 128) p.blend = r.u8();
+      if (p.flags & 512) p.visible = r.u8();
+      if (p.flags & 256) for (uint8_t nf = r.u8(); nf && !r.bad; --nf) { Filter f; f.type = r.u8(); uint8_t nv = r.u8(); r.u16(); for (uint8_t z = 0; z < nv; ++z) { float x = r.f32(); if (d) f.v.push_back(x); } if (d) p.filters.push_back(std::move(f)); }
+    } else if (c.op == 2) { c.depth = r.u16(); r.u16(); }
+    else if (c.op == 3) { c.a = r.u16(); c.b = r.u16(); }
+    else if (c.op == 4) { c.bytes = r.u32(); }
+    else return false;
+    if (d) d->cmds.push_back(std::move(c));
+  }
+  if (!d) return !r.bad;
+  d->frameStart.assign(size_t(frames) + 3, uint32_t(d->cmds.size()));  // frameStart[q] = index of the first cmd with frame >= q
+  size_t q = 0;
+  for (uint32_t k = 0; k < d->cmds.size(); ++k) while (q <= d->cmds[k].frame && q < d->frameStart.size()) d->frameStart[q++] = k;
+  return !r.bad;
+}
+}  // namespace
+
+bool TimelinePack::Open(std::vector<uint8_t> bytes, std::string* err) {
+  b_ = std::move(bytes); Rd r(b_.data(), b_.size());
+  if (b_.size() < 32 || std::memcmp(b_.data(), "HTL1", 4) != 0) { if (err) *err = "bad HTL1 magic"; return false; }
   r.o = 4; if (r.u32() != 1) { if (err) *err = "bad HTL1 version"; return false; }
   fps_ = r.f32(); stage[0] = r.f32(); stage[1] = r.f32();
   uint32_t ns = r.u32(), blob = r.u32(), nc = r.u32(), nsp = r.u32();
+  if (r.bad || size_t(ns) * 4 > b_.size()) { if (err) *err = "truncated strings"; return false; }
   std::vector<uint32_t> so(ns);
   for (auto& x : so) x = r.u32();
   size_t bo = r.o; r.o += blob;
-  if (r.bad) { if (err) *err = "truncated strings"; return false; }
-  for (uint32_t off : so) { if (bo + off >= b.size()) { if (err) *err = "bad string offset"; return false; } strs_.emplace_back(reinterpret_cast<const char*>(b.data() + bo + off)); }
+  if (r.bad || r.o > b_.size()) { if (err) *err = "truncated strings"; return false; }
+  for (uint32_t off : so) { if (off >= blob) { if (err) *err = "bad string offset"; return false; } strs_.emplace_back(reinterpret_cast<const char*>(b_.data() + bo + off)); }
   for (uint32_t i = 0; i < nc; ++i) { uint16_t id = r.u16(); uint8_t t = r.u8(); r.u8(); types_[id] = CharType(t); }
-  for (uint32_t s = 0; s <= nsp && !r.bad; ++s) {
-    SpriteDef d; d.id = r.u16(); d.frames = r.u16(); uint16_t nl = r.u16(); r.u16(); uint32_t ncmd = r.u32();
-    if (ncmd > (1u << 26)) { if (err) *err = "bad cmd count"; return false; }
-    for (uint16_t k = 0; k < nl; ++k) { uint32_t n = r.u32(); uint16_t f = r.u16(); r.u16(); d.labels.emplace_back(Str(int32_t(n)), f); }
-    d.cmds.reserve(ncmd);
-    for (uint32_t k = 0; k < ncmd && !r.bad; ++k) {
-      Cmd c; c.frame = r.u16(); c.op = r.u8(); r.u8();
-      if (c.op == 1) {
-        Place& p = c.p; p.depth = c.depth = r.u16(); p.flags = r.u16();
-        if (p.flags & 1) p.ch = r.u16();
-        if (p.flags & 4) for (auto& f : p.m) f = r.f32();
-        if (p.flags & 8) for (auto& f : p.cx) f = r.f32();
-        if (p.flags & 16) p.ratio = r.u16();
-        if (p.flags & 32) p.name = int32_t(r.u32());
-        if (p.flags & 64) p.clip = r.u16();
-        if (p.flags & 128) p.blend = r.u8();
-        if (p.flags & 512) p.visible = r.u8();
-        if (p.flags & 256) {
-          uint8_t nf = r.u8();
-          for (uint8_t q = 0; q < nf && !r.bad; ++q) { Filter f; f.type = r.u8(); uint8_t nv = r.u8(); r.u16(); for (uint8_t z = 0; z < nv; ++z) f.v.push_back(r.f32()); p.filters.push_back(std::move(f)); }
-        }
-      } else if (c.op == 2) { c.depth = r.u16(); r.u16(); }
-      else if (c.op == 3) { c.a = r.u16(); c.b = r.u16(); }
-      else if (c.op == 4) { c.bytes = r.u32(); }
-      else { if (err) *err = "bad cmd op"; return false; }
-      d.cmds.push_back(std::move(c));
-    }
-    d.frameStart.assign(size_t(d.frames) + 3, uint32_t(d.cmds.size()));
-    {  // frameStart[q] = index of the first cmd with frame >= q
-      size_t q = 0;
-      for (uint32_t k = 0; k < d.cmds.size(); ++k)
-        while (q <= d.cmds[k].frame && q < d.frameStart.size()) d.frameStart[q++] = k;
-    }
-    sprites_[d.id] = std::move(d);
+  for (uint32_t s = 0; s <= nsp; ++s) {
+    const uint32_t at = uint32_t(r.o); uint16_t id = 0;
+    if (!ReadSprite(r, nullptr, &id, *this)) { if (err) *err = "truncated timeline pack"; return false; }
+    at_[id] = at;
   }
-  if (r.bad) { if (err) *err = "truncated timeline pack"; return false; }
   return true;
+}
+
+const SpriteDef* TimelinePack::Sprite(uint16_t id) const {
+  auto c = sprites_.find(id); if (c != sprites_.end()) return c->second.get();
+  auto it = at_.find(id); if (it == at_.end()) return nullptr;
+  Rd r(b_.data(), b_.size(), it->second); auto d = std::make_unique<SpriteDef>(); uint16_t i = 0;
+  if (!ReadSprite(r, d.get(), &i, *this)) return nullptr;
+  return (sprites_[id] = std::move(d)).get();
+}
+void TimelinePack::Trim(const std::function<bool(const SpriteDef*)>& inUse) {
+  for (auto it = sprites_.begin(); it != sprites_.end();) if (inUse(it->second.get())) ++it; else it = sprites_.erase(it);
 }
 
 // ---------------------------------------------------------------- player

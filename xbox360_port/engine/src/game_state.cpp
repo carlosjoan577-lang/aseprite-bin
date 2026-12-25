@@ -92,6 +92,7 @@ std::vector<uint8_t> SaveCodec::Encode(const GameState& s) {
   for (auto& k : s.uniqueFails) recs.push_back("f_" + k);
   for (auto& k : s.achievements) recs.push_back("a_" + k);
   for (auto& k : s.bios) recs.push_back("b_" + k);
+  for (auto& kv : s.collected) for (auto& n : kv.second) recs.push_back("c_" + kv.first + ":" + n);
   recs.push_back("tfc" + std::to_string(s.totalFails));
   for (auto& kv : s.paths) recs.push_back("p_" + kv.first + "=" + std::to_string(kv.second));
   std::vector<uint8_t> out = {'H', 'S', 'V', '1', 0, 0, 0, 0};
@@ -121,6 +122,7 @@ bool SaveCodec::Decode(const std::vector<uint8_t>& b, GameState* out, std::strin
     if (r.size() < 2) continue;
     std::string v = r.substr(2);
     switch (r[0]) {
+      case 'c': { auto c = v.find(':'); if (c != std::string::npos) g.collected[v.substr(0, c)].insert(v.substr(c + 1)); break; }
       case 's': g.shoops.insert(v); break;
       case 'n': g.nailed.insert(v); break;
       case 'g': g.gmen.insert(v); break;

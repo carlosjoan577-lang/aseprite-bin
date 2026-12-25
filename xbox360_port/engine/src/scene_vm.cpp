@@ -256,6 +256,42 @@ bool SceneVM::Exec(const Op& op) {
       if (c) c->playing = op.code == Opcode::CHILD_PLAY;
       break;
     }
+    case Opcode::SETUP_PAINTING:    // StDMain.SetupPainting: unclaimed paintings are clickable once (-> frame 2); claimed ones show frame 2
+    case Opcode::SETUP_DONUT: {     // EtPMain.SetupDonut: click hides the donut; 5 -> etp_donuts
+      if (!player_) break;
+      const bool painting = op.code == Opcode::SETUP_PAINTING;
+      Inst* self = Self();
+      Inst* t = self ? (arg(0).empty() ? self : player_->Resolve(*self, arg(0))) : nullptr;
+      if (!t) break;
+      auto& got = state_.collected[painting ? "paintings" : "donuts"];
+      const std::string name = t->name;
+      const uint64_t uid = t->uid, owner = self_;
+      if (got.count(name)) {
+        if (painting) { t->playing = false; player_->GotoFrame(*t, 2); player_->Enter(*t, 2); } else t->visible = false;
+        break;
+      }
+      ActiveHandler h{arg(0), owner, Event::Click, nullptr, 0};
+      h.once = true;
+      h.fn = [this, painting, name, uid]() {
+        Inst* c = player_ ? player_->Find(uid) : nullptr;
+        auto& set = state_.collected[painting ? "paintings" : "donuts"];
+        if (!set.insert(name).second) return;
+        if (c) { if (painting) { c->playing = false; player_->GotoFrame(*c, 2); player_->Enter(*c, 2); } else c->visible = false; }
+        const size_t goal = painting ? 30 : 5;
+        if (set.size() == goal) { const std::string id = painting ? "std_paintings" : "etp_donuts"; if (state_.achievements.insert(id).second) host_.OnAchievement(id); }
+        host_.OnSave();
+      };
+      handlers_.push_back(std::move(h));
+      break;
+    }
+    case Opcode::SETUP_MAP_BUTTON2: {  // EtPMain.SetupMapButton(target, bg, scene): hover shows the map bg label, click starts the scene
+      if (!player_ || arg(2).empty() || arg(2) == "null") break;
+      ActiveHandler h{arg(0), self_, Event::Click, nullptr, 0};
+      const std::string scene = arg(2);
+      h.fn = [this, scene]() { StartScene(scene); };
+      handlers_.push_back(std::move(h));
+      break;
+    }
     case Opcode::SETUP_MAP_BUTTON:  // map overlay is a separate screen (not in the prototype)
     case Opcode::BIO_UNLOCKER:
     case Opcode::SETUP_GMAN:
@@ -269,6 +305,13 @@ bool SceneVM::Exec(const Op& op) {
 bool SceneVM::Activate(size_t i) {
   if (i >= handlers_.size()) return false;
   const std::vector<Op>* ops = handlers_[i].ops;  // handlers_ may be rebuilt while running
+  if (handlers_[i].fn) {
+    auto fn = handlers_[i].fn;
+    if (handlers_[i].once) handlers_[i].event = Event::Other;
+    fn();
+    if (player_) player_->RunQueued();
+    return true;
+  }
   if (!ops) return false;
   jumped_ = false;
   uint64_t saved = self_;

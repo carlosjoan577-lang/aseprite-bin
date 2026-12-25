@@ -112,6 +112,8 @@ bool HostFs::WriteAtomic(const std::string& p, const std::vector<uint8_t>& d) {
 
 bool HostFs::Exists(const std::string& p) { std::error_code ec; return fs::exists(p, ec); }
 
+bool HostFs::Remove(const std::string& p) { std::error_code ec; return fs::remove(p, ec); }
+
 std::vector<std::string> HostFs::List(const std::string& d) {
   std::vector<std::string> v;
   std::error_code ec;

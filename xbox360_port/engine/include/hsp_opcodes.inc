@@ -30,4 +30,7 @@ HSP_OP(CHILD_STOP, 27) // path
 HSP_OP(CHILD_PLAY, 28) // path
 HSP_OP(SAVE_STATE, 29) // 
 HSP_OP(STOP_ALL_SOUNDS, 30) // SoundMixer.stopAll
-HSP_OP(UNKNOWN, 31) // callee,args...
+HSP_OP(SETUP_PAINTING, 31) // target
+HSP_OP(SETUP_DONUT, 32) // target
+HSP_OP(SETUP_MAP_BUTTON2, 33) // target,bg,scene
+HSP_OP(UNKNOWN, 34) // callee,args...

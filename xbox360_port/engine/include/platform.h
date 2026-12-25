@@ -37,6 +37,9 @@ class IAudio {
  public:
   virtual ~IAudio() = default;
   virtual int PlayStream(const std::string& wavPath, bool loop, float volume) = 0;  // returns handle or -1
+  // Plays from `startSec`, `loops` times (each repeat starts at startSec, like Sound.play). Returns a handle or -1.
+  virtual int Play(const std::string& wavPath, double startSec, int loops, float volume) { (void)startSec; return PlayStream(wavPath, loops > 1, volume); }
+  virtual void SetVolume(int handle, float volume) { (void)handle; (void)volume; }
   virtual void Stop(int handle) = 0;
   virtual void StopAll() = 0;
 };
@@ -55,6 +58,7 @@ class IFileSystem {
   // Must be atomic: write "<path>.temp" then rename (the original did the same with ftc.temp -> ftc.sav).
   virtual bool WriteAtomic(const std::string& path, const std::vector<uint8_t>& data) = 0;
   virtual bool Exists(const std::string& path) = 0;
+  virtual bool Remove(const std::string& path) = 0;
   virtual std::vector<std::string> List(const std::string& dir) = 0;  // file names only
   virtual std::string Join(const std::string& a, const std::string& b) = 0;
 };

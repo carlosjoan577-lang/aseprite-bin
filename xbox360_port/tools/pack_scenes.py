@@ -41,12 +41,17 @@ OPCODES = [  # (name, comment)  index == opcode value
     ("SETUP_GMAN", "target"), ("SHOOP_CLICK", "name"), ("OPEN_URL", "target,url"),
     ("CHILD_GOTO_PLAY", "path,label"), ("CHILD_GOTO_STOP", "path,label"), ("CHILD_STOP", "path"),
     ("CHILD_PLAY", "path"), ("SAVE_STATE", ""), ("STOP_ALL_SOUNDS", "SoundMixer.stopAll"),
+    ("SETUP_PAINTING", "target"), ("SETUP_DONUT", "target"), ("SETUP_MAP_BUTTON2", "target,bg,scene"),
     ("UNKNOWN", "callee,args..."),
 ]
 OP = {n: i for i, (n, _) in enumerate(OPCODES)}
 EVENTS = {"CLICK": 1, "MOUSE_DOWN": 2, "ROLL_OVER": 3, "ROLL_OUT": 4, "MOUSE_UP": 5}
 PREFIXES = ("FtCMain.instance.", "CtMMain.instance.", "ItAMain.instance.", "AchMain.instance.", "BiosMain.instance.",
             "MainScene.instance.", "Helpers.")
+# Launcher/menu/cosmetic calls the original made on MainScene, BiosMain or the stage; the port has its own launcher and chrome.
+HOST_ONLY = {"ScrollBackground", "SetMenuUnlockedFrame", "GetMenuUnlockedFrame", "GotoGamePage", "GotoSubPage", "UnlockItA", "RefreshMap",
+             "removeChild", "Mouse.show", "Mouse.hide", "show", "hide", "EvalArrows", "ScrollLeft", "ScrollRight", "PlayGame", "SetupBg",
+             "UpdateBorder", "PopBackground", "FrameDelta", "SetButtonState", "CurrentFrameString", "SetVolume", "StopFaderMusic"}
 TRIVIAL_ARG = re.compile(r"^\s*$")
 
 
@@ -115,6 +120,16 @@ def encode_op(op, S, stats):
         code = "MUSIC_STOP"
     elif last == "CreateButton":
         code, a = "SETUP_BUTTON", a[:3]
+    elif last == "SetupPainting":
+        code = "SETUP_PAINTING"
+    elif last == "SetupDonut":
+        code = "SETUP_DONUT"
+    elif last == "SetupMapButton":
+        code = "SETUP_MAP_BUTTON2"
+    elif last == "SetBiggoronStage":
+        code, a = "SET_PATH", ["goron"] + a
+    elif last in HOST_ONLY:
+        code, a = "NOP", []
     elif last == "SetUpMapButton":
         code = "SETUP_MAP_BUTTON"
     elif last == "SetupUnlocker":
