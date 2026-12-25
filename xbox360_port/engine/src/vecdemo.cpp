@@ -31,24 +31,30 @@ int main(int argc, char** argv) {
   hs::ShapePack sp; hs::TimelinePack tl; std::string err;
   if (!sp.Open(ReadAll(argv[1]), &err)) { std::fprintf(stderr, "shapes: %s\n", err.c_str()); return 1; }
   if (!tl.Open(ReadAll(argv[2]), &err)) { std::fprintf(stderr, "timeline: %s\n", err.c_str()); return 1; }
+  bool batch = std::strcmp(argv[3], "-") == 0;
+  char line[1024]; int jid = 0, jf = 0; char jout[900];
+  while (true) {
+  if (batch) { if (!std::fgets(line, sizeof line, stdin)) break; if (std::sscanf(line, "%d %d %899s", &jid, &jf, jout) != 3) continue; }
+  else { jid = std::atoi(argv[3]); jf = std::atoi(argv[4]); std::snprintf(jout, sizeof jout, "%s", argv[5]); }
   hs::VectorPlayer pl(tl);
-  uint16_t id = uint16_t(std::atoi(argv[3])), frame = uint16_t(std::atoi(argv[4]));
+  uint16_t id = uint16_t(jid), frame = uint16_t(jf);
   hs::Inst* r = pl.Start(id);
-  if (!r) return 1;
-  pl.GotoFrame(*r, frame);
-  if (!W) W = int(tl.stage[0] * zoom);
-  if (!H) H = int(tl.stage[1] * zoom);
-  hs::Canvas cv(W, H);
+  if (!r) { if (batch) continue; return 1; }
+  for (uint16_t t = 1; t < frame; ++t) pl.Tick();  // run the timeline like Flash does, so nested clips animate with their parent
+  int w = W ? W : int(tl.stage[0] * zoom), h = H ? H : int(tl.stage[1] * zoom);
+  hs::Canvas cv(w, h);
   // translate so (ox,oy) px of the sprite space lands at 0,0
-  r->m[4] -= ox * 20.f; r->m[5] -= oy * 20.f;
+  r->m[4] = -ox * 20.f; r->m[5] = -oy * 20.f;
   hs::RenderInst(*r, sp, tl, cv, zoom);
   auto px = hs::CanvasToRgba8(cv);
-  FILE* f = std::fopen(argv[5], "wb");
-  std::fprintf(f, "P6\n%d %d\n255\n", W, H);
-  for (size_t k = 0; k < size_t(W) * H; ++k) {
+  FILE* f = std::fopen(jout, "wb");
+  std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+  for (size_t k = 0; k < size_t(w) * h; ++k) {
     float a = px[k * 4 + 3] / 255.f;
     for (int c = 0; c < 3; ++c) { uint8_t v = uint8_t(px[k * 4 + c] * a + bg[c] * (1 - a) + 0.5f); std::fputc(v, f); }
   }
   std::fclose(f);
+  if (!batch) break;
+  }
   return 0;
 }

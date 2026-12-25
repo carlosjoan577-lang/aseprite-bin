@@ -18,7 +18,7 @@ def render(sh, tess, scale=1 / 20.0, ss=4):
     def paint(items):
         for it in items:
             d = it["def"]
-            col = d["color"] if d and d["type"] == "solid" else ((d["stops"][0][1] if d and d.get("stops") else (128, 128, 128, 255)) if d else (0, 0, 0, 0))
+            col = d["color"] if d and d["type"] == "solid" else ((max(d["stops"], key=lambda st: st[1][3])[1] if d and d.get("stops") else (128, 128, 128, 255)) if d else (0, 0, 0, 0))
             layer = Image.new("RGBA", im.size, (0, 0, 0, 0)); dr = ImageDraw.Draw(layer); t = it["tris"].soup()
             for k in range(0, len(t), 6):
                 pts = [((t[k + i] - x0) * scale * ss, (t[k + i + 1] - y0) * scale * ss) for i in (0, 2, 4)]
@@ -51,9 +51,10 @@ def main():
         W, H = min(ref.width, mine.width), min(ref.height, mine.height)
         if abs(ref.width - mine.width) > 2 or abs(ref.height - mine.height) > 2: res.append((sid, 0, 0, f"size {ref.size} vs {mine.size}")); continue
         ra, ma = np.array(ref.crop((0, 0, W, H)), dtype=float), np.array(mine.crop((0, 0, W, H)), dtype=float)
-        A, B = ra[..., 3] > 127, ma[..., 3] > 127
-        iou = (A & B).sum() / max(1, (A | B).sum())
-        both = A & B
+        aa, ab = ra[..., 3] / 255.0, ma[..., 3] / 255.0
+        den = np.maximum(aa, ab).sum()
+        iou = 1.0 if den < 0.5 else np.minimum(aa, ab).sum() / den   # soft IoU on coverage*alpha
+        both = (aa > 0.5) & (ab > 0.5)
         cd = np.abs(ra[..., :3][both] - ma[..., :3][both]).mean() if both.any() else 0
         res.append((sid, round(float(iou), 4), round(float(cd), 1), ""))
     ok = [r for r in res if r[1] >= 0.97]

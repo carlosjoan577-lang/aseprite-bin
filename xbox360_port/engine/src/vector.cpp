@@ -116,7 +116,11 @@ bool TimelinePack::Open(const std::vector<uint8_t>& b, std::string* err) {
       d.cmds.push_back(std::move(c));
     }
     d.frameStart.assign(size_t(d.frames) + 3, uint32_t(d.cmds.size()));
-    for (size_t k = d.cmds.size(); k-- > 0;) { uint32_t f = d.cmds[k].frame; if (f < d.frameStart.size()) for (uint32_t q = f; q < d.frameStart.size() && d.frameStart[q] > k; ++q) d.frameStart[q] = uint32_t(k); }
+    {  // frameStart[q] = index of the first cmd with frame >= q
+      size_t q = 0;
+      for (uint32_t k = 0; k < d.cmds.size(); ++k)
+        while (q <= d.cmds[k].frame && q < d.frameStart.size()) d.frameStart[q++] = k;
+    }
     sprites_[d.id] = std::move(d);
   }
   if (r.bad) { if (err) *err = "truncated timeline pack"; return false; }
@@ -264,7 +268,8 @@ void Gradient(const Paint& p, float t, float out[4]) {
 }
 
 struct Ctx {
-  Canvas& c; ShapePack& shapes; const TimelinePack& tl; float zoom;
+  Canvas& c;  // current target (a scratch layer while drawing masked groups)
+  ShapePack& shapes; const TimelinePack& tl; float zoom;
 };
 
 void Tri(Canvas& cv, const float* p, const Fill& f, const M& toGradient, const float cx[8]) {
@@ -299,7 +304,108 @@ void Tri(Canvas& cv, const float* p, const Fill& f, const M& toGradient, const f
   }
 }
 
+void Draw(Ctx& c, const Inst& i, const M& parent, const float pcx[8]);
+void DrawBody(Ctx& c, const Inst& i, const M& parent, const float pcx[8]);
+
+// Children in depth order. A child with clipDepth=N is a mask for the siblings at depths (its depth, N]: they are drawn into a
+// scratch layer that is multiplied by the mask's coverage before compositing (on the GPU this is the stencil path).
+void DrawKids(Ctx& c, const Inst& i, const M& m, const float cx[8]) {
+  for (auto it = i.kids.begin(); it != i.kids.end(); ++it) {
+    const Inst& k = *it->second;
+    if (k.clip == 0) { Draw(c, k, m, cx); continue; }
+    Canvas mask(c.c.w, c.c.h), layer(c.c.w, c.c.h);
+    Canvas* saved = &c.c;
+    Ctx mc{mask, c.shapes, c.tl, c.zoom}; Draw(mc, k, m, cx);
+    Ctx lc{layer, c.shapes, c.tl, c.zoom};
+    auto j = std::next(it);
+    for (; j != i.kids.end() && j->first <= k.clip; ++j) Draw(lc, *j->second, m, cx);
+    for (size_t q = 0; q < size_t(saved->w) * saved->h; ++q) {
+      float ma = mask.px[q * 4 + 3]; const float* l = &layer.px[q * 4]; float* d = &saved->px[q * 4];
+      float la = l[3] * ma, ia = 1.f - la;
+      d[0] = l[0] * ma + d[0] * ia; d[1] = l[1] * ma + d[1] * ia; d[2] = l[2] * ma + d[2] * ia; d[3] = la + d[3] * ia;
+    }
+    it = std::prev(j);
+  }
+}
+
+// ---- filters (software path; the GPU path does the same on an offscreen target)
+void Blur1D(std::vector<float>& a, int w, int h, int r, bool horiz) {
+  if (r <= 0) return;
+  int n = horiz ? w : h, lines = horiz ? h : w; std::vector<float> tmp(static_cast<size_t>(n));
+  int win = 2 * r + 1;
+  for (int l = 0; l < lines; ++l) {
+    for (int ch = 0; ch < 1; ++ch) {
+      float acc = 0;
+      auto at = [&](int k) { if (k < 0 || k >= n) return 0.f; return horiz ? a[size_t(l) * w + k] : a[size_t(k) * w + l]; };
+      for (int k = -r; k <= r; ++k) acc += at(k);
+      for (int k = 0; k < n; ++k) { tmp[size_t(k)] = acc / win; acc += at(k + r + 1) - at(k - r); }
+      for (int k = 0; k < n; ++k) (horiz ? a[size_t(l) * w + k] : a[size_t(k) * w + l]) = tmp[size_t(k)];
+    }
+  }
+}
+void BlurAlpha(std::vector<float>& a, int w, int h, float bx, float by, int passes) {
+  for (int p = 0; p < std::max(1, passes); ++p) { Blur1D(a, w, h, int(std::lround((bx - 1) / 2.0f)), true); Blur1D(a, w, h, int(std::lround((by - 1) / 2.0f)), false); }
+}
+
+void ApplyFilters(Canvas& dst, Canvas& layer, const std::vector<Filter>& fl, float zoom) {
+  const int w = layer.w, h = layer.h; const size_t N = size_t(w) * h;
+  for (const Filter& f : fl) {
+    const auto& v = f.v;
+    if (f.type == 6 && v.size() >= 20) {  // colour matrix on straight colour
+      for (size_t q = 0; q < N; ++q) {
+        float* p = &layer.px[q * 4]; float a = p[3]; if (a <= 0) continue;
+        float c[4] = {p[0] / a, p[1] / a, p[2] / a, a}, o[4];
+        for (int r = 0; r < 4; ++r) o[r] = std::clamp(v[r * 5] * c[0] + v[r * 5 + 1] * c[1] + v[r * 5 + 2] * c[2] + v[r * 5 + 3] * c[3] + v[r * 5 + 4] / 255.f, 0.f, 1.f);
+        p[0] = o[0] * o[3]; p[1] = o[1] * o[3]; p[2] = o[2] * o[3]; p[3] = o[3];
+      }
+    } else if (f.type == 1 && v.size() >= 3) {  // blur
+      for (int ch = 0; ch < 4; ++ch) {
+        std::vector<float> a(N); for (size_t q = 0; q < N; ++q) a[q] = layer.px[q * 4 + ch];
+        BlurAlpha(a, w, h, v[0] * zoom, v[1] * zoom, int(v[2]));
+        for (size_t q = 0; q < N; ++q) layer.px[q * 4 + ch] = a[q];
+      }
+    } else if ((f.type == 0 && v.size() >= 14) || (f.type == 2 && v.size() >= 11)) {  // drop shadow / glow
+      bool sh = f.type == 0; int o = 4;
+      float bx = v[o], by = v[o + 1], ang = sh ? v[o + 2] : 0, dist = sh ? v[o + 3] : 0; int k = sh ? o + 4 : o + 2;
+      float strength = v[k]; bool inner = v[k + 1] != 0, knock = v[k + 2] != 0; int passes = int(v[k + 4] > 0 ? v[k + 4] : 1);
+      float dx = std::cos(ang * 3.14159265f / 180.f) * dist * zoom, dy = std::sin(ang * 3.14159265f / 180.f) * dist * zoom;
+      std::vector<float> a(N, 0.f);
+      for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        int sx = int(std::lround(x - dx)), sy = int(std::lround(y - dy));
+        if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+        float al = layer.px[(size_t(sy) * w + sx) * 4 + 3]; a[size_t(y) * w + x] = inner ? 1.f - al : al;
+      }
+      BlurAlpha(a, w, h, bx * zoom, by * zoom, passes);
+      float col[4] = {v[0] / 255.f, v[1] / 255.f, v[2] / 255.f, v[3] / 255.f};
+      for (size_t q = 0; q < N; ++q) {
+        float* p = &layer.px[q * 4]; float own = p[3];
+        float g = std::clamp(a[q] * strength, 0.f, 1.f) * col[3];
+        if (inner) g *= own;
+        float gr[4] = {col[0] * g, col[1] * g, col[2] * g, g};
+        if (knock) { float m = inner ? 0.f : 1.f - own; for (int c = 0; c < 4; ++c) p[c] = gr[c] * (inner ? 1.f : m); if (inner) { /* knockout inner: glow only */ } }
+        else if (inner) { float ia = 1.f - g; for (int c = 0; c < 4; ++c) p[c] = gr[c] + p[c] * ia; p[3] = std::max(p[3], own); }
+        else { float ia = 1.f - own; for (int c = 0; c < 4; ++c) p[c] = p[c] + gr[c] * ia; }
+      }
+    }
+  }
+  for (size_t q = 0; q < N; ++q) {
+    const float* l = &layer.px[q * 4]; float* d = &dst.px[q * 4]; float ia = 1.f - l[3];
+    for (int c = 0; c < 4; ++c) d[c] = l[c] + d[c] * ia;
+  }
+}
+
 void Draw(Ctx& c, const Inst& i, const M& parent, const float pcx[8]) {
+  if (!i.visible) return;
+  if (!i.filters.empty()) {
+    Canvas layer(c.c.w, c.c.h); Ctx lc{layer, c.shapes, c.tl, c.zoom};
+    DrawBody(lc, i, parent, pcx);
+    ApplyFilters(c.c, layer, i.filters, c.zoom);
+    return;
+  }
+  DrawBody(c, i, parent, pcx);
+}
+
+void DrawBody(Ctx& c, const Inst& i, const M& parent, const float pcx[8]) {
   if (!i.visible) return;
   M m = Mul(parent, FromSwf(i.m));
   float cx[8];  // compose colour transforms: outer applied after inner
@@ -331,7 +437,7 @@ void Draw(Ctx& c, const Inst& i, const M& parent, const float pcx[8]) {
     return;
   }
   // Pixel-space children carry the 1/20 twip->px scale only at the shape leaf: translation of placements is in twips.
-  for (const auto& kv : i.kids) Draw(c, *kv.second, m, cx);
+  DrawKids(c, i, m, cx);
 }
 
 }  // namespace
