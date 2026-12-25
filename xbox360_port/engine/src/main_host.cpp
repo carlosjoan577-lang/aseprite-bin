@@ -21,7 +21,7 @@ static const char* ModeName(Mode m) {
 int main(int argc, char** argv) {
   GameConfig cfg;
   std::string out = ".", start, script;
-  bool verbose = false;
+  bool verbose = false; int gameIdx = -1;
   for (int i = 1; i < argc; ++i) {
     auto next = [&](std::string& dst) { if (i + 1 < argc) dst = argv[++i]; };
     if (!std::strcmp(argv[i], "--root")) next(cfg.gameRoot);
@@ -32,13 +32,15 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--ui")) next(cfg.uiRoot);
     else if (!std::strcmp(argv[i], "--vector")) next(cfg.vectorRoot);
     else if (!std::strcmp(argv[i], "--live")) cfg.vectorLive = true;
+    else if (!std::strcmp(argv[i], "--collection")) next(cfg.collectionRoot);
+    else if (!std::strcmp(argv[i], "--game")) { std::string g; next(g); gameIdx = std::atoi(g.c_str()); }
     else if (!std::strcmp(argv[i], "--zoom")) { std::string z; next(z); cfg.vectorZoom = float(std::atof(z.c_str())); }
     else if (!std::strcmp(argv[i], "--fail")) next(cfg.failScreenClass);
     else if (!std::strcmp(argv[i], "--subs")) next(cfg.subsFile);
     else if (!std::strcmp(argv[i], "-v")) verbose = true;
     else { std::fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }
   }
-  if (cfg.gameRoot.empty() || cfg.saveDir.empty()) {
+  if ((cfg.gameRoot.empty() && cfg.collectionRoot.empty()) || cfg.saveDir.empty()) {
     std::fprintf(stderr, "usage: hsdemo --root <dir> --save <dir> [--out dir] [--start key] [--script steps] [-v]\n");
     return 2;
   }
@@ -49,6 +51,7 @@ int main(int argc, char** argv) {
   g.SetLog([&](const std::string& s) { if (verbose) std::fprintf(stderr, "[game] %s\n", s.c_str()); });
   std::string err;
   if (!g.Init(&err)) { std::fprintf(stderr, "init failed: %s\n", err.c_str()); return 1; }
+  if (gameIdx >= 0 && !g.LoadProfile(size_t(gameIdx), &err)) { std::fprintf(stderr, "game: %s\n", err.c_str()); return 1; }
   if (!start.empty()) g.StartAt(start);
 
   InputMapper mapper;

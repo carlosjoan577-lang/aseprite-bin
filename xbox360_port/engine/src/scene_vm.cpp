@@ -11,6 +11,8 @@ std::vector<std::string> SceneVM::Args(const Op& op, size_t from) const {
   return v;
 }
 
+void SceneVM::Reset() { scene_ = nullptr; handlers_.clear(); buttons_.clear(); frame_ = 0; playing_ = false; self_ = 0; if (player_) { player_->ClearOverlays(); player_->ClearQueue(); } }
+
 bool SceneVM::StartScene(const std::string& key) {
   ResolvedStart r = pack_.ResolveStart(key);
   if (!r.scene) {
@@ -189,7 +191,7 @@ bool SceneVM::Exec(const Op& op) {
       std::string name = a.size() > 2 && !a[2].empty() ? a[2] : arg(0);
       state_.RegisterFail(name);
       bool all = state_.HasAllFails();
-      if (all && state_.achievements.insert("ftc_fails").second) host_.OnAchievement("ftc_fails");
+      if (all && state_.achievements.insert(state_.game + "_fails").second) host_.OnAchievement(state_.game + "_fails");
       host_.OnSave();
       host_.OnShowFail(arg(0), arg(1), name);
       break;

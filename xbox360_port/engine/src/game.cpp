@@ -31,9 +31,53 @@ void ParseSubs(const std::string& text, std::map<std::string, std::string>& out)
 
 }  // namespace
 
+// Facts from Main.as (StartBtB/EtP/StD/ItA/FtC/CtM), each <G>Main (Scale, TotalUniqueFailCount) and the stage frame rates it sets.
+std::vector<GameProfile> DefaultProfiles() {
+  return {
+      {"btb", "Breaking the Bank", "Henry", "btb.hsp", "BtBIntro", "btb_main", "BtB_FailScreen", "btb.hsv", 1.0f, 24, 5},
+      {"etp", "Escaping the Prison", "Henry", "etp.hsp", "EtPIntro", "MainMenu", "EtP_FailScreen", "etp.hsv", 1.608f, 30, 18},
+      {"std", "Stealing the Diamond", "Henry", "std.hsp", "StDIntro", "main", "StDFailScreen", "std.hsv", 1.0f, 30, 40},
+      {"ita", "Infiltrating the Airship", "Henry", "ita.hsp", "ItAIntro", "mainchoice", "ItA_0_Failscreen", "ita.hsv", 1.5f, 24, 60},
+      {"ftc", "Fleeing the Complex", "HenryFtC", "scenes.hsp", "FtCIntro", "mainchoice", "FtC_0_FailScreen", "ftc.hsv", 1.5f, 24, 60},
+      {"ctm", "Completing the Mission", "HenryCtM", "scenes.hsp", "CtMHub", "CtMHub", "CtM_0_Failscreen", "ctm.hsv", 1.0f, 24, 164},
+  };
+}
+
+bool Game::LoadProfile(size_t i, std::string* err) {
+  auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
+  if (cfg_.profiles.empty()) cfg_.profiles = DefaultProfiles();
+  if (i >= cfg_.profiles.size()) return fail("no such game");
+  const GameProfile& P = cfg_.profiles[i];
+  std::string root = fs_.Join(cfg_.collectionRoot, P.root), e;
+  std::vector<uint8_t> bytes;
+  ScenePack np;
+  if (!fs_.ReadAll(fs_.Join(root, P.pack), &bytes) || !np.Load(bytes, &e)) return fail(P.id + ": scene pack: " + e);
+  auto nv = std::make_unique<VectorFrames>(P.zoom, 1280, 720);
+  if (!nv->Open(fs_, root, &e)) return fail(P.id + ": " + e);
+  vm_.Reset();
+  player_.reset();
+  pack_ = std::move(np);
+  vec_ = std::move(nv);
+  player_ = std::make_unique<VectorPlayer>(vec_->timeline());
+  vm_.AttachPlayer(player_.get());
+  cfg_.gameRoot = root; cfg_.vectorRoot = root; cfg_.vectorZoom = P.zoom; cfg_.vectorLive = true;
+  cfg_.failScreenClass = P.failClass; cfg_.saveName = P.saveName;
+  fps_ = P.fps;
+  state_ = GameState(); state_.game = P.id; state_.totalUniqueFails = P.totalFails;
+  if (fs_.ReadAll(fs_.Join(cfg_.saveDir, cfg_.saveName), &bytes)) {
+    GameState loaded;
+    if (SaveCodec::Decode(bytes, &loaded, &e)) { loaded.game = P.id; loaded.totalUniqueFails = P.totalFails; state_ = std::move(loaded); }
+  }
+  focusTarget_.clear(); failLabel_.clear(); subtitleText_.clear();
+  profile_ = int(i);
+  Log("game: " + P.title);
+  return true;
+}
+
 bool Game::Init(std::string* err) {
   auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
   std::vector<uint8_t> bytes;
+  if (!cfg_.collectionRoot.empty() && cfg_.gameRoot.empty()) cfg_.gameRoot = fs_.Join(cfg_.collectionRoot, "HenryFtC");
   if (!fs_.ReadAll(fs_.Join(cfg_.gameRoot, "scenes.hsp"), &bytes)) return fail("cannot read scenes.hsp");
   std::string e;
   if (!pack_.Load(bytes, &e)) return fail("scenes.hsp: " + e);
@@ -80,6 +124,10 @@ bool Game::Init(std::string* err) {
   subs_["b_acrobatics_stop"] = "HEY STOP!";
   subs_["b_item_where"] = "Where did he...";
   if (!cfg_.subsFile.empty() && fs_.ReadAll(cfg_.subsFile, &bytes)) ParseSubs(std::string(bytes.begin(), bytes.end()), subs_);
+  if (!cfg_.collectionRoot.empty()) {
+    if (!LoadProfile(4, &e)) return fail(e);
+    cfg_.uiRoot = fs_.Join(cfg_.collectionRoot, "Henry");
+  }
   if (!cfg_.uiRoot.empty()) {
     ui_ = std::make_unique<TextureCache>(r_, fs_, fs_.Join(cfg_.uiRoot, "frames"), size_t(48) << 20);
     mode_ = Mode::Title; titleFrame_ = 1; titleExit_ = false;
@@ -319,6 +367,13 @@ void Game::HandleLauncher(const InputFrame& in, double) {
   if (in.up || in.down) menuFocus_ ^= 1;
   if (in.altX) menuFocus_ = 1, menuGame_ = menuGame_;  // X jumps to Skip Intro like clicking it
   if (!(in.confirm || in.altX)) return;
+  if (!cfg_.collectionRoot.empty()) {
+    std::string e;
+    if (!LoadProfile(size_t(menuGame_), &e)) { Log(e); noticeTicks_ = 120; return; }
+    const GameProfile& P = cfg_.profiles[size_t(menuGame_)];
+    BeginPlay(menuFocus_ == 0 && !in.altX ? P.introKey : P.skipKey);
+    return;
+  }
   if (menuGame_ != 4) { noticeTicks_ = 120; return; }  // only Fleeing the Complex is ported so far
   if (menuFocus_ == 0 && !in.altX) StartNewGame(); else BeginPlay("mainchoice");
 }

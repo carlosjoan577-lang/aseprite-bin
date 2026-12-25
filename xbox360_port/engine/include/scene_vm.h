@@ -41,6 +41,7 @@ class SceneVM {
  public:
   SceneVM(const ScenePack& pack, GameState& state, VmHost& host) : pack_(pack), state_(state), host_(host) {}
 
+  void Reset();                              // forget the running scene (game switch)
   bool StartScene(const std::string& key);  // FtCMain.StartScene; false if unknown
   void Tick();                              // one timeline frame (call at pack.Fps())
   bool Activate(size_t handlerIndex);       // simulate CLICK on an active handler

@@ -42,6 +42,8 @@ int main(int argc, char** argv) {
   if (!r) { if (batch) continue; return 1; }
   for (uint16_t t = 1; t < frame; ++t) pl.Tick();  // run the timeline like Flash does, so nested clips animate with their parent
   int w = W ? W : int(tl.stage[0] * zoom), h = H ? H : int(tl.stage[1] * zoom);
+  if (const char* e = std::getenv("HS_ERASE")) r->kids.erase(uint16_t(std::atoi(e)));
+  if (std::getenv("HS_DUMP")) { struct D { static void Go(const hs::Inst& i, int d) { for (auto& k : i.kids) { std::fprintf(stderr, "%*sdepth %u ch %u type %d clip %u vis %d frame %u name '%s' a=%.2f\n", d * 2, "", k.first, k.second->ch, int(k.second->type), k.second->clip, k.second->visible, k.second->frame, k.second->name.c_str(), k.second->cx[3]); Go(*k.second, d + 1); } } }; D::Go(*r, 0); }
   hs::Canvas cv(w, h);
   // translate so (ox,oy) px of the sprite space lands at 0,0
   r->m[4] = -ox * 20.f; r->m[5] = -oy * 20.f;

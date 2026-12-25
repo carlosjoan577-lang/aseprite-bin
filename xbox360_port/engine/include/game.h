@@ -16,9 +16,20 @@ namespace hs {
 
 enum class Mode { Title, MainMenu, Playing, Fail, Pause, Panel };
 
+// One of the six games of the collection. `root` is the baked folder holding its vector packs (+ audio); `pack` its scene pack.
+struct GameProfile {
+  std::string id, title, root, pack, introKey, skipKey, failClass, saveName;
+  float zoom = 1.f;       // authored size -> 1280x720 (the original's `Scale`)
+  double fps = 24;
+  int totalFails = 0;
+};
+std::vector<GameProfile> DefaultProfiles();  // btb, etp, std, ita, ftc, ctm  (launcher order)
+
 struct GameConfig {
   std::string gameRoot;                 // baked/HenryFtC  (scenes.hsp, frames/, audio/, ui/, fail_words.tsv)
   std::string saveDir;                  // host: any dir.  Xenon: "hdd1:/HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
+  std::string collectionRoot;           // e.g. baked/: when set, the launcher starts any of the six games via LoadProfile
+  std::vector<GameProfile> profiles;    // empty => DefaultProfiles()
   std::string vectorRoot;               // dir with shapes.hvg + timeline.htl (route B); empty => baked PNG frames
   bool vectorLive = false;              // run the real clip timelines (child scripts, buttons from clip bounds) instead of per-frame images
   float vectorZoom = 1.5f;              // authored 853x480 -> 1280x720
@@ -35,6 +46,8 @@ class Game : public VmHost {
   Game(const GameConfig& cfg, IRenderer& r, IAudio& a, IFileSystem& fs) : cfg_(cfg), r_(r), audio_(a), fs_(fs), vm_(pack_, state_, *this) {}
   ~Game() override { if (liveTex_ != kNoTex) r_.DestroyTexture(liveTex_); for (auto& l : layouts_) for (auto& b : l.second) if (b.over != kNoTex) r_.DestroyTexture(b.over); }
   bool Init(std::string* err);
+  bool LoadProfile(size_t index, std::string* err);  // switch the running game (packs, art, saves, rules)
+  int profile() const { return profile_; }
 
   void Update(const InputFrame& in, double dt);  // dt seconds; also steps the timeline at fps
   void StepTimeline();                           // exactly one timeline frame (tests / fast-forward)
@@ -52,7 +65,7 @@ class Game : public VmHost {
   const std::string& subtitle() const { return subtitleText_; }
   bool quitRequested() const { return quit_; }
   bool nextGameRequested() const { return nextGame_; }
-  void StartNewGame() { BeginPlay("FtCIntro"); }
+  void StartNewGame() { BeginPlay(profile_ >= 0 && size_t(profile_) < cfg_.profiles.size() ? cfg_.profiles[size_t(profile_)].introKey : "FtCIntro"); }
   void StartAt(const std::string& key) { BeginPlay(key); }
   void SetLog(std::function<void(const std::string&)> f) { log_ = std::move(f); }
   const std::vector<std::string>& unhandled() const { return unhandled_; }
@@ -88,6 +101,7 @@ class Game : public VmHost {
   std::vector<std::pair<size_t, const Btn*>> Ring();
   void MoveFocus(int dx, int dy);
 
+  int profile_ = -1;
   GameConfig cfg_;
   IRenderer& r_;
   IAudio& audio_;

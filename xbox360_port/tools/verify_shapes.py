@@ -29,9 +29,9 @@ def render(sh, tess, scale=1 / 20.0, ss=4):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("swf"); ap.add_argument("ffdec"); ap.add_argument("work")
-    ap.add_argument("--count", type=int, default=150); ap.add_argument("--seed", type=int, default=1); a = ap.parse_args()
+    ap.add_argument("--count", type=int, default=150); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--ids"); a = ap.parse_args()
     random.seed(a.seed); os.makedirs(a.work, exist_ok=True)
-    allsh = list(swfshape.iter_shapes(a.swf)); pick = random.sample(allsh, min(a.count, len(allsh)))
+    allsh = list(swfshape.iter_shapes(a.swf)); pick = [t for t in allsh if str(struct.unpack_from('<H', t[1], t[2])[0]) in a.ids.split(',')] if a.ids else random.sample(allsh, min(a.count, len(allsh)))
     raw = b"".join(body[ts:ts + tl] for code, body, pos, ts, tl in pick)
     from render_sprite import rect_bytes
     rect = rect_bytes(16000, 8000)

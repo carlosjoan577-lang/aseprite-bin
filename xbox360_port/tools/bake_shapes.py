@@ -21,12 +21,13 @@ MORPH_STEPS = 48
 SYNTH_BASE = 40000
 
 def parts_of(sh):
-    t = swfshape.tessellate(sh); parts = []
-    for kind, lst in ((0, t["fills"]), (1, t["lines"])):
-        for it in lst:
-            if len(it["tris"]) == 0: continue
-            parts.append((kind, it["def"], it["tris"].v, it["tris"].i))
-    return parts
+    return ordered_parts(swfshape.tessellate(sh))
+
+def ordered_parts(t):
+    # Flash paints each style-change group (fills, then strokes) in sequence; later groups cover earlier strokes.
+    items = [(it.get("group", 0), kind, it) for kind, lst in ((0, t["fills"]), (1, t["lines"])) for it in lst if len(it["tris"])]
+    items.sort(key=lambda x: (x[0], x[1]))
+    return [(k, it["def"], it["tris"].v, it["tris"].i) for _, k, it in items]
 
 def work(args):
     swf, lo, hi = args
@@ -35,13 +36,7 @@ def work(args):
     for code, body, pos, ts, tl in items:
         sid = struct.unpack_from("<H", body, pos)[0]
         try:
-            sh = swfshape.parse_shape(body, pos, code); t = swfshape.tessellate(sh)
-            parts = []
-            for kind, lst in ((0, t["fills"]), (1, t["lines"])):
-                for it in lst:
-                    if len(it["tris"]) == 0: continue
-                    d = it["def"]
-                    parts.append((kind, d, it["tris"].v, it["tris"].i))
+            sh = swfshape.parse_shape(body, pos, code); parts = ordered_parts(swfshape.tessellate(sh))
             res.append((sid, sh["bounds"], parts, None))
         except Exception as e:
             res.append((sid, [0, 0, 0, 0], [], repr(e)))

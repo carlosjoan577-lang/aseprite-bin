@@ -12,7 +12,9 @@
 namespace hs {
 
 struct GameState {
-  static constexpr int kTotalUniqueFails = 60;  // FtCMain.TotalUniqueFailCount
+  static constexpr int kTotalUniqueFails = 60;  // FtCMain.TotalUniqueFailCount (default)
+  int totalUniqueFails = kTotalUniqueFails;     // per game: BtB 5, EtP 18, StD 40, ItA 60, FtC 60, CtM 164
+  std::string game = "ftc";                      // achievement prefix ("<game>_fails")
 
   std::set<std::string> uniqueFails, nailed, shoops, gmen, achievements, bios;
   std::map<std::string, int> paths;
@@ -25,7 +27,7 @@ struct GameState {
   int EndingCount() const;  // thresholds a>7 b>7 c>4 d>7 e>5
   // Records a fail; returns true if it was a new unique fail. "ftc_mlg" is never counted (as in the original).
   bool RegisterFail(const std::string& failName);
-  bool HasAllFails() const { return int(uniqueFails.size()) == kTotalUniqueFails; }
+  bool HasAllFails() const { return int(uniqueFails.size()) == totalUniqueFails; }
   int FailsByGroup(const std::string& group) const;  // FtCMain.GetFailsByGroup
 };
 
