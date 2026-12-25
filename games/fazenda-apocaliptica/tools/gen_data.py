@@ -26,6 +26,7 @@ ITEMS = [
     ("wheat", "Trigo", "Grãos para virar pão.", "RESOURCE", 30, 0.2, 0, 0, 0),
     ("bread", "Pão", "Pão duro de trigo, assado numa chapa.", "FOOD", 10, 0.3, 45, 4, 0),
     ("salad", "Salada", "Tomate com milho cru. Refresca.", "FOOD", 10, 0.3, 24, 8, 10),
+    ("repair_kit", "Kit de reparo", "Tábuas, pregos e cola de resina. Recupera uma construção inteira.", "MATERIAL", 5, 1.0, 0, 0, 0),
     ("compost", "Adubo", "Restos fermentados. Devolve nutrientes ao solo.", "RESOURCE", 20, 0.5, 0, 0, 0),
 ]
 ITEM_SCRIPT = "res://scripts/inventory/item_def.gd"
@@ -44,8 +45,10 @@ RECIPES = [
     ("bread", "Pão", [("wheat", 3), ("wood_log", 1)], [("bread", 1)]),
     ("salad", "Salada", [("tomato", 2), ("corn", 1)], [("salad", 1)]),
     ("compost", "Adubo", [("corn", 2)], [("compost", 1)]),
+    ("repair_kit", "Kit de reparo", [("plank", 2), ("scrap_metal", 1)], [("repair_kit", 1)], "workbench"),
 ]
-for rid, name, ins, outs in RECIPES:
+for rid, name, ins, outs, *rest in RECIPES:
+    station = rest[0] if rest else ""
     exts, subs, refs_in, refs_out = {}, [], [], []
     def ext(item):
         exts.setdefault(item, f"item_{item}")
@@ -62,7 +65,7 @@ for rid, name, ins, outs in RECIPES:
     n = 1 + len(exts) + len(subs) + 2
     open(f"{root}/resources/recipes/{rid}.tres", "w").write(
         f'[gd_resource type="Resource" script_class="RecipeDef" load_steps={n} format=3]\n\n{head}\n' + "\n".join(subs) +
-        f'\n[resource]\nscript = ExtResource("recipe")\nid = &"{rid}"\ndisplay_name = "{name}"\n'
+        f'\n[resource]\nscript = ExtResource("recipe")\nid = &"{rid}"\ndisplay_name = "{name}"\n' + (f'station = &"{station}"\n' if station else "") +
         f'inputs = Array[ExtResource("stack")]([{", ".join(f"SubResource(\"{s}\")" for s in refs_in)}])\n'
         f'outputs = Array[ExtResource("stack")]([{", ".join(f"SubResource(\"{s}\")" for s in refs_out)}])\n')
 open(f"{root}/resources/recipes/recipe_book.tres", "w").write(

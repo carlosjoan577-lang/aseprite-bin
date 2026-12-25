@@ -8,6 +8,8 @@ enum State { INACTIVE, PATROL, INVESTIGATE, CHASE, SEARCH, RETREAT, RETURN, STAG
 
 signal state_changed(new_state: State)
 signal attack_windup_started
+
+const STRUCTURE_DAMAGE_FACTOR: float = 1.5
 signal attacked_player(damage: float)
 signal defeated
 
@@ -197,12 +199,18 @@ func _do_chase(_delta: float) -> void:
 			attacking = false
 			_cooldown = config.attack_cooldown
 			_paint_eyes()
+			var wall: PlacedStructure = _blocking_structure(player)
+			if wall != null and _flat_dist(player.global_position) > config.attack_range:
+				Sfx.play_at("creature_hit", wall.global_position, 0.0)
+				wall.take_damage(config.attack_damage * STRUCTURE_DAMAGE_FACTOR)
+				return
 			if _flat_dist(player.global_position) <= config.attack_range * 1.4 and not _line_blocked(global_position + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.0):
 				Sfx.play_at("creature_hit", player.global_position, 0.0)
 				player.vitals.take_damage(config.attack_damage * Difficulty.value("creature_damage"))
 				attacked_player.emit(config.attack_damage)
 		return
-	if dist <= config.attack_range and _cooldown <= 0.0:
+	var blocker: PlacedStructure = _blocking_structure(player) if _cooldown <= 0.0 else null
+	if (dist <= config.attack_range or blocker != null) and _cooldown <= 0.0:
 		attacking = true
 		_attack_timer = config.attack_windup
 		_face(player.global_position)
@@ -214,6 +222,23 @@ func _do_chase(_delta: float) -> void:
 		_steer_to(player.global_position, config.chase_speed)
 	else:
 		_face(player.global_position)
+
+
+## A placed structure between this creature and the player within striking distance (null when none).
+func _blocking_structure(player: Node3D) -> PlacedStructure:
+	var from: Vector3 = global_position + Vector3.UP * 1.0
+	var to: Vector3 = from + (player.global_position + Vector3.UP * 1.0 - from).normalized() * config.attack_range * 1.1
+	var q := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK)
+	q.exclude = [get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return null
+	var n: Node = hit["collider"] as Node
+	while n != null:
+		if n is PlacedStructure:
+			return n as PlacedStructure
+		n = n.get_parent()
+	return null
 
 
 func _do_search() -> void:

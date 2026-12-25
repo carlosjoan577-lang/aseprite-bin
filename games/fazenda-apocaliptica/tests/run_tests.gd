@@ -20,6 +20,7 @@ const SUITES: Array[String] = [
 	"res://tests/integration/test_persistence.gd",
 	"res://tests/integration/test_v002.gd",
 	"res://tests/integration/test_v003.gd",
+	"res://tests/integration/test_v004.gd",
 ]
 
 
@@ -47,6 +48,7 @@ func _run() -> void:
 			total_tests += 1
 			var before: int = suite.failures.size()
 			await suite.call(method_name)
+			await _reap_leaks(path.get_file(), method_name)
 			var ok: bool = suite.failures.size() == before
 			print("%s %s :: %s" % ["PASS" if ok else "FAIL", path.get_file(), method_name])
 			if not ok:
@@ -56,3 +58,21 @@ func _run() -> void:
 		total_checks += suite.assertions
 	print("RESULT tests=%d checks=%d failed=%d" % [total_tests, total_checks, failed])
 	quit(1 if failed > 0 else 0)
+
+
+## A test that aborts on a script error never reaches its teardown; its world would then contaminate the next test
+## (group lookups like "player" find the stale one). Free any leftover, and report it so the culprit gets fixed.
+func _reap_leaks(file: String, method_name: String) -> void:
+	var leaked: Array[Node] = []
+	for n in get_nodes_in_group(&"player"):
+		leaked.append(n)
+	if leaked.is_empty():
+		return
+	print("LEAK %s :: %s left %d player(s) in the tree" % [file, method_name, leaked.size()])
+	for n in leaked:
+		var top: Node = n
+		while top.get_parent() != null and top.get_parent() != root:
+			top = top.get_parent()
+		top.queue_free()
+	paused = false
+	await process_frame

@@ -7,6 +7,9 @@ signal structures_changed
 signal power_changed
 
 const SAVE_VERSION: int = 1
+const REPAIR_KIT: StringName = &"repair_kit"
+const REPAIR_PLANK: StringName = &"plank"
+const PLANK_REPAIR_FRACTION: float = 0.4
 
 ## Loaded lazily (not preloaded): catalog -> part scenes -> scripts that reference BuildManager would be a load cycle.
 @export var catalog: BuildCatalog
@@ -141,7 +144,7 @@ func serialize() -> Dictionary:
 	for id: StringName in structures:
 		var st: PlacedStructure = structures[id]
 		list.append({"id": String(id), "part": String(st.part.id), "pos": [st.global_position.x, st.global_position.y, st.global_position.z],
-			"yaw": st.rotation.y, "state": st.get_state()})
+			"yaw": st.rotation.y, "state": st.get_state(), "hp": st.health})
 	var cables: Array = []
 	for e in grid.edges():
 		cables.append([String(e[0]), String(e[1])])
@@ -166,6 +169,8 @@ func validate(data: Dictionary) -> bool:
 			if typeof(n) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(n)):
 				return false
 		if typeof(d["yaw"]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(d["yaw"])):
+			return false
+		if d.has("hp") and (typeof(d["hp"]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(d["hp"])) or float(d["hp"]) < 0.0 or float(d["hp"]) > 10000.0):
 			return false
 		ids[d["id"]] = true
 	var probe := PowerGrid.new()
@@ -193,12 +198,63 @@ func restore(data: Dictionary) -> bool:
 		var xf := Transform3D(Basis(Vector3.UP, float(e["yaw"])), Vector3(float(p[0]), float(p[1]), float(p[2])))
 		var st := _spawn(part, xf, StringName(String(e["id"])))
 		st.set_state(e["state"])
+		if e.has("hp"):
+			st.health = minf(float(e["hp"]), st.max_health())
 	for c: Array in data["cables"]:
 		grid.connect_nodes(StringName(String(c[0])), StringName(String(c[1])))
 	_next_id = maxi(int(data.get("next_id", 1)), _next_id)
 	_after_cable_change()
 	structures_changed.emit()
 	return true
+
+
+## Destroys a structure from damage (no refund). Cables on it go with it.
+func destroy(structure: PlacedStructure) -> void:
+	if structure == null or not is_instance_valid(structure) or structures.get(structure.name) != structure:
+		return
+	if structure.is_inside_tree():
+		Sfx.play_at("build_remove", structure.global_position, 2.0)
+	_despawn(structure)
+	refresh()
+	structures_changed.emit()
+
+
+## Repairs with a repair kit (full) or planks (40%). Returns the result for the HUD.
+func repair(structure: PlacedStructure, actor: Node3D) -> InteractResult:
+	if structure == null or not is_instance_valid(structure) or structures.get(structure.name) != structure:
+		return InteractResult.fail(tr("Nada para reparar"))
+	if structure.health >= structure.max_health() - 0.01:
+		return InteractResult.fail(tr("Não precisa de reparo"))
+	if _actor_eye(actor).distance_to(structure.global_position) > max_build_distance + 2.0:
+		return InteractResult.fail(tr("Longe demais"))
+	var inv: Inventory = actor.get("inventory") as Inventory
+	if inv == null:
+		return InteractResult.fail(tr("Sem inventário"))
+	if inv.has(REPAIR_KIT):
+		inv.remove(REPAIR_KIT, 1)
+		structure.repair(structure.max_health())
+	elif inv.has(REPAIR_PLANK):
+		inv.remove(REPAIR_PLANK, 1)
+		structure.repair(structure.max_health() * PLANK_REPAIR_FRACTION)
+	else:
+		return InteractResult.fail(tr("Precisa de um kit de reparo ou tábua"))
+	Sfx.play_at("build_place", structure.global_position, -4.0)
+	return InteractResult.ok(tr("Reparado: %s (%d%%)") % [structure.part.display_name, int(structure.health_ratio() * 100.0)])
+
+
+## Neighbours within `radius` of `pos` for BuildSnap: [{part, xf}].
+func neighbours_near(pos: Vector3, radius: float = 4.5) -> Array:
+	var out: Array = []
+	for id: StringName in structures:
+		var st: PlacedStructure = structures[id]
+		if st.global_position.distance_to(pos) <= radius:
+			out.append({"part": st.part, "xf": st.global_transform})
+	return out
+
+
+func _actor_eye(actor: Node3D) -> Vector3:
+	var cam: Variant = actor.get("camera")
+	return (cam as Node3D).global_position if cam is Node3D else actor.global_position
 
 
 func clear_all() -> void:

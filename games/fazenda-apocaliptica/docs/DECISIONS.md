@@ -137,3 +137,6 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 ## D-034 — Agricultura
 - Cultura é dado (`CropDef` + `CropBook`); o canteiro planta a primeira cultura cuja semente o jogador carrega. Nutrientes e água são simulados em tempo de simulação (mesma integral para ticks grandes ou pequenos). Água é uma contagem de cargas no jogador (não por item) para não criar estado por pilha de inventário. `FarmPlot` carrega `CropBook` de forma preguiçosa (preload criaria ciclo de carga).
 
+## D-035 — Encaixe e durabilidade
+- O encaixe é uma função pura (`BuildSnap`) alimentada com a lista de vizinhos do `BuildManager`; peças declaram `snap_grid` (família de piso/telhado) ou `snap_edge` (bordas). Estruturas têm vida; quem causa dano (criaturas, eventos futuros) chama `take_damage`, o `BuildManager` destrói e limpa a rede. Baú construído guarda o conteúdo no estado da estrutura; baús do mundo continuam no bloco `chests` do save.
+

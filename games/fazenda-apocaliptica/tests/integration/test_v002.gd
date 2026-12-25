@@ -96,7 +96,7 @@ func test_highlight_follows_focus() -> void:
 	check(target != null, "a collectible exists")
 	if target == null:
 		await _teardown()
-	return
+		return
 	target.set_highlight(true)
 	var meshes: Array[Node] = target.find_children("*", "MeshInstance3D", true, false)
 	check(not meshes.is_empty(), "collectible has meshes")

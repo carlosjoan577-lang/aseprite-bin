@@ -42,7 +42,7 @@ func _process(_delta: float) -> bool:
 		10:
 			_builder.call("set_active", true)  # platform ghost, green
 		30:
-			_builder.call("select_tool", 2)  # generator ghost
+			_builder.call("select_named", &"generator")  # generator ghost
 		40:
 			_builder.call("confirm")
 		45:
@@ -63,7 +63,7 @@ func _process(_delta: float) -> bool:
 			_gen.call("start")
 			_mgr.call("refresh")
 		100:
-			_builder.call("select_tool", 1)  # wall ghost, overlapping the generator -> red
+			_builder.call("select_named", &"wooden_wall")  # wall ghost, overlapping the generator -> red
 			_player.call("look", Vector2(0.0, 0.2))
 		120:
 			_builder.call("set_active", false)

@@ -9,6 +9,11 @@ extends Resource
 @export var size: Vector3 = Vector3.ONE
 @export var cost: Array[ItemStack] = []
 @export var can_rotate: bool = true
+@export var durability: float = 100.0
+## Cell size (x, z) for snapping to neighbours of the same family (floors, roofs). ZERO = no grid snapping.
+@export var snap_grid: Vector2 = Vector2.ZERO
+## Snaps to the edge midpoints of grid parts (walls, doorways, windows, fences).
+@export var snap_edge: bool = false
 
 
 func cost_text() -> String:

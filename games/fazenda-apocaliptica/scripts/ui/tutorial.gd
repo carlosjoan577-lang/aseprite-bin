@@ -16,6 +16,7 @@ const TIPS: Dictionary = {
 	&"creature": "Algo te viu. Fique sob uma lâmpada acesa ou enfrente com a clava (botão esquerdo).",
 	&"water": "O regador tem 6 cargas. Encha no poço (E) e regue as plantas antes que sequem.",
 	&"soil": "Cada colheita gasta nutrientes. Solo fraco cresce devagar: use adubo (fabrique com milho) antes de plantar.",
+	&"repair": "Construções sofrem dano das criaturas. No modo construção, escolha Reparar: tábua cura 40%, kit de reparo cura tudo (fabrique na bancada).",
 	&"save": "F5 salva o jogo, F9 carrega. O jogo também salva sozinho ao amanhecer.",
 }
 
@@ -38,6 +39,9 @@ func _ready() -> void:
 	(_player.get_node("Builder") as BuildController).mode_changed.connect(func(on: bool) -> void:
 		if on:
 			trigger(&"build"))
+	_player.get_node("Builder").tool_changed.connect(func() -> void:
+		if (_player.get_node("Builder") as BuildController).tool_kind() == BuildController.KIND_REPAIR:
+			trigger(&"repair"))
 	var cycle := get_tree().get_first_node_in_group(&"day_cycle") as DayCycle
 	if cycle != null:
 		cycle.phase_changed.connect(func(p: DayClock.Phase) -> void:

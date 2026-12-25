@@ -160,7 +160,12 @@ func _refresh() -> void:
 	use_button.disabled = item == null or not item.is_consumable()
 	split_button.disabled = item == null or _inv.get_count(selected) < 2
 	for i in recipe_buttons.size():
-		recipe_buttons[i].disabled = not Crafting.can_craft(_inv, recipe_book.recipes[i])
+		recipe_buttons[i].disabled = not Crafting.can_craft(_inv, recipe_book.recipes[i], station())
+
+
+## Workstation available at the player's position (empty when none).
+func station() -> StringName:
+	return Workbench.station_near(get_tree(), _player.global_position) if _player != null else &""
 
 
 func _describe(item: ItemDef) -> String:
@@ -204,5 +209,5 @@ func _on_split_pressed() -> void:
 
 
 func _on_recipe_pressed(recipe: RecipeDef) -> void:
-	_message.text = tr(Crafting.craft(_inv, recipe).message)
+	_message.text = tr(Crafting.craft(_inv, recipe, station()).message)
 	_refresh()

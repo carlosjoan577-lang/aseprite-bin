@@ -12,6 +12,7 @@ const SNAP: float = 0.5
 const KIND_PART: StringName = &"part"
 const KIND_CABLE: StringName = &"cable"
 const KIND_REMOVE: StringName = &"remove"
+const KIND_REPAIR: StringName = &"repair"
 
 var active: bool = false
 var tool_index: int = 0
@@ -64,6 +65,7 @@ func set_active(value: bool) -> void:
 		for p in _manager.catalog.parts:
 			_tools.append({"kind": KIND_PART, "part": p})
 		_tools.append({"kind": KIND_CABLE})
+		_tools.append({"kind": KIND_REPAIR})
 		_tools.append({"kind": KIND_REMOVE})
 		tool_index = clampi(tool_index, 0, _tools.size() - 1)
 	active = value
@@ -83,6 +85,16 @@ func select_tool(index: int) -> void:
 	tool_changed.emit()
 
 
+## Selects a part tool by part id, or a non-part tool by kind ("cable", "repair", "remove"). Returns false if absent.
+func select_named(id: StringName) -> bool:
+	for i in _tools.size():
+		var t: Dictionary = _tools[i]
+		if (t["kind"] == KIND_PART and (t["part"] as BuildPartDef).id == id) or (t["kind"] != KIND_PART and t["kind"] == id):
+			select_tool(i)
+			return true
+	return false
+
+
 func tool_kind() -> StringName:
 	return _tools[tool_index]["kind"] if not _tools.is_empty() else &""
 
@@ -97,6 +109,8 @@ func tool_name() -> String:
 			return current_part().display_name
 		KIND_CABLE:
 			return tr("Cabo")
+		KIND_REPAIR:
+			return tr("Reparar")
 		KIND_REMOVE:
 			return tr("Remover")
 	return ""
@@ -113,6 +127,9 @@ func status_text() -> String:
 			line += "  -  %s" % (tr(_reason) if not _reason.is_empty() else tr("pronto"))
 		KIND_CABLE:
 			line += "  %s x%d  -  %s" % [_manager.cable_item.display_name, _manager.cable_item_count, tr("escolha o 2º ponto") if _cable_first != null else tr("escolha o 1º ponto")]
+		KIND_REPAIR:
+			var target: PlacedStructure = _aimed_structure()
+			line += "  -  " + (tr("%s: %d%%") % [target.part.display_name, int(target.health_ratio() * 100.0)] if target != null else tr("mire numa construção"))
 		KIND_REMOVE:
 			line += "  -  " + tr("mire numa construção")
 	return line
@@ -126,7 +143,9 @@ func aim_transform() -> Variant:
 	var pos: Vector3 = hit["position"]
 	pos.x = snappedf(pos.x, SNAP)
 	pos.z = snappedf(pos.z, SNAP)
-	return Transform3D(Basis(Vector3.UP, yaw_steps * PI * 0.5), pos)
+	var raw := Transform3D(Basis(Vector3.UP, yaw_steps * PI * 0.5), pos)
+	var part: BuildPartDef = current_part()
+	return BuildSnap.snap(part, raw, _manager.neighbours_near(pos)) if part != null and _manager != null else raw
 
 
 func confirm() -> InteractResult:
@@ -147,6 +166,8 @@ func confirm() -> InteractResult:
 			else:
 				res = _manager.toggle_cable(_cable_first, dev, _player)
 				_cable_first = null
+		KIND_REPAIR:
+			res = _manager.repair(_aimed_structure(), _player)
 		KIND_REMOVE:
 			res = _manager.remove(_aimed_structure(), _player)
 	message.emit(res.message)

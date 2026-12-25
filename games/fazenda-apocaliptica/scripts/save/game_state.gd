@@ -29,7 +29,8 @@ static func capture(main: Node) -> Dictionary:
 	var doors := {}
 	var chests := {}
 	for n in world.find_children("*", "StorageChest", true, false):
-		chests[String((n as StorageChest).object_id)] = (n as StorageChest).to_array()
+		if not n.get_parent() is PlacedStructure:  # placed chests save their contents with the structure
+			chests[String((n as StorageChest).object_id)] = (n as StorageChest).to_array()
 	for n in main.get_tree().get_nodes_in_group(&"interactable"):
 		if n is FarmPlot:
 			plots[String(n.object_id)] = (n as FarmPlot).to_dict()
@@ -174,6 +175,8 @@ static func apply(main: Node, d: Dictionary) -> String:
 static func _by_id(world: Node, cls: String) -> Dictionary:
 	var out := {}
 	for n in world.find_children("*", cls, true, false):
+		if cls == "StorageChest" and n.get_parent() is PlacedStructure:
+			continue
 		out[String(n.get("object_id"))] = n
 	return out
 

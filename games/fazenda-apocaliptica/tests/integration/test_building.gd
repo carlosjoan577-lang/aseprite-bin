@@ -55,7 +55,7 @@ func _stock_everything() -> void:
 
 func test_catalog_is_consistent() -> void:
 	await _boot()
-	check(_mgr.catalog.parts.size() == 5, "five parts")
+	check(_mgr.catalog.parts.size() == 12, "twelve parts")
 	for p in _mgr.catalog.parts:
 		check(p.scene != null and p.size.x > 0.0 and p.size.y > 0.0 and p.size.z > 0.0, "%s has scene and size" % p.id)
 		check(not p.cost.is_empty(), "%s has a cost" % p.id)
@@ -364,7 +364,7 @@ func test_cable_and_remove_tools_through_the_controller() -> void:
 	var gen := _place("generator", SITE.x, SITE.z) as Generator
 	var lamp := _place("lamp_post", SITE.x + 3.0, SITE.z) as Lamp
 	_builder.set_active(true)
-	_builder.select_tool(5)  # parts 0..4, then cable
+	_builder.select_named(&"cable")
 	check(_builder.tool_kind() == BuildController.KIND_CABLE, "cable tool")
 	_player.teleport(Vector3(SITE.x + 1.5, 0.05, SITE.z + 4.0), 0.0)
 	# aim at the generator body, then at the lamp
@@ -376,7 +376,7 @@ func test_cable_and_remove_tools_through_the_controller() -> void:
 	var r := _builder.confirm()
 	check(r.success and r.message == "Cabo ligado", "cable made (msg=%s)" % r.message)
 	check(_mgr.grid.is_connected_pair(gen.name, lamp.name), "grid knows the cable")
-	_builder.select_tool(6)
+	_builder.select_named(&"remove")
 	check(_builder.tool_kind() == BuildController.KIND_REMOVE, "remove tool")
 	_aim_at(lamp.global_position + Vector3(0, 1.0, 0))
 	await physics_frames(2)

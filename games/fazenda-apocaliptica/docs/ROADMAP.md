@@ -14,7 +14,8 @@ Estados: Planejado · Especificado · Em desenvolvimento · Implementado, não v
 | V001.6 | Persistência: save/load, estabilidade, demo interna | **Implementada e validada nos testes automatizados e no render por software**; validação manual pendente. Fecha a V001 (demo interna) |
 | V002 | Qualidade do ciclo (áudio, arte, tema, dicas, dificuldade) | **Implementada e validada em testes automatizados** |
 | V003 | Agricultura aprofundada (4 culturas, nutrientes, água, murcha, baú, calendário) | **Implementada e validada em testes automatizados** |
-| V004–V005 | Construção e energia aprofundadas | Planejado |
+| V004 | Construção aprofundada (7 peças, encaixe, durabilidade, reparo, bancada) | **Implementada e validada em testes automatizados** |
+| V005 | Energia aprofundada | Planejado |
 | V006–V010 | Regiões, clima, estações, animais, horror ampliado | Planejado |
 | V011–V015 | Exploração/narrativa, economia, veículo, máquinas, progressão | Planejado |
 | V016–V019 | Multiplayer: rede, coop hospedado, persistência, servidor dedicado | Planejado |

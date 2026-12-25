@@ -1,0 +1,38 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/building/placed_structure.gd" id="main"]
+[ext_resource type="Texture2D" path="res://assets/textures/tex_roof.png" id="grid"]
+
+[sub_resource type="StandardMaterial3D" id="M_Main"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("grid")
+texture_filter = 0
+roughness = 1.0
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(2, 0.15, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2"]
+size = Vector3(2, 0.15, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(2, 0.15, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_4"]
+size = Vector3(2, 0.15, 2)
+
+[node name="Roof" type="StaticBody3D"]
+collision_layer = 17
+collision_mask = 0
+script = ExtResource("main")
+
+[node name="Shape0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.075, 0)
+shape = SubResource("BoxShape3D_3")
+
+[node name="Mesh0" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.075, 0)
+mesh = SubResource("BoxMesh_4")
+surface_material_override/0 = SubResource("M_Main")
