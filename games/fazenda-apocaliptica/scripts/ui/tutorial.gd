@@ -18,6 +18,7 @@ const TIPS: Dictionary = {
 	&"soil": "Cada colheita gasta nutrientes. Solo fraco cresce devagar: use adubo (fabrique com milho) antes de plantar.",
 	&"repair": "Construções sofrem dano das criaturas. No modo construção, escolha Reparar: tábua cura 40%, kit de reparo cura tudo (fabrique na bancada).",
 	&"breaker": "O disjuntor desarma sozinho na sobrecarga. Reduza a demanda (ou ligue outro gerador/bateria) e rearme-o com E.",
+	&"map": "M abre o mapa. Regiões e pontos de interesse aparecem conforme você explora; a bússola no alto mostra o rumo.",
 	&"save": "F5 salva o jogo, F9 carrega. O jogo também salva sozinho ao amanhecer.",
 }
 
@@ -43,6 +44,9 @@ func _ready() -> void:
 	_player.get_node("Builder").tool_changed.connect(func() -> void:
 		if (_player.get_node("Builder") as BuildController).tool_kind() == BuildController.KIND_REPAIR:
 			trigger(&"repair"))
+	var rm := get_tree().get_first_node_in_group(&"region_manager") as RegionManager
+	if rm != null:
+		rm.poi_discovered.connect(func(_r: RegionDef, _n: String) -> void: trigger(&"map"))
 	var cycle := get_tree().get_first_node_in_group(&"day_cycle") as DayCycle
 	if cycle != null:
 		cycle.phase_changed.connect(func(p: DayClock.Phase) -> void:

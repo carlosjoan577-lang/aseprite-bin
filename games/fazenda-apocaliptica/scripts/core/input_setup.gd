@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
-	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"attack", &"quick_save", &"quick_load", &"pause", &"toggle_debug",
+	&"sprint", &"jump", &"interact", &"inventory", &"build_mode", &"build_next", &"build_prev", &"build_rotate", &"build_confirm", &"build_cancel", &"attack", &"quick_save", &"quick_load", &"pause", &"toggle_debug", &"map",
 	&"look_left", &"look_right", &"look_up", &"look_down",
 ]
 
@@ -30,6 +30,7 @@ static func register_defaults() -> void:
 	_mouse(&"attack", MOUSE_BUTTON_LEFT)
 	_mouse(&"build_next", MOUSE_BUTTON_WHEEL_DOWN)
 	_mouse(&"build_prev", MOUSE_BUTTON_WHEEL_UP)
+	_key(&"map", KEY_M)
 	_key(&"pause", KEY_ESCAPE)
 	_key(&"toggle_debug", KEY_F3)
 	# Gamepad (Xbox layout): left stick moves, right stick looks.
@@ -53,6 +54,7 @@ static func register_defaults() -> void:
 	_axis(&"build_confirm", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_axis(&"attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_button(&"pause", JOY_BUTTON_START)
+	_button(&"map", JOY_BUTTON_BACK)
 
 
 static func _ensure(action: StringName) -> void:

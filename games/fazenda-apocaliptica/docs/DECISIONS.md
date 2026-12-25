@@ -143,3 +143,6 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 ## D-036 — Bateria e disjuntor
 - A bateria é um nó do `PowerGrid` com taxa e capacidade; a energia armazenada fica só no grid. A soma de geração + descarga disponível decide a sobrecarga. O disjuntor é uma chave que o `BuildManager` abre quando a sua parte da rede está sobrecarregada, repetindo a solução até estabilizar (máximo 3 passes); sem disjuntor, a sobrecarga continua apagando tudo (V001.4).
 
+## D-037 — Regiões em cenas com streaming por distância
+- Cada região é uma cena própria, instanciada pelo `RegionManager` na posição do centro; a fazenda continua sempre carregada. Itens pegos nas regiões são salvos pelo gerenciador (existem só enquanto a região está carregada). Sem navmesh nem LOD ainda: o custo de carregar foi medido em teste (< 3 s em render por software).
+

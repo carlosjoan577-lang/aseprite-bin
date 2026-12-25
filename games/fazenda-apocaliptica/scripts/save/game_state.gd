@@ -36,6 +36,8 @@ static func capture(main: Node) -> Dictionary:
 			plots[String(n.object_id)] = (n as FarmPlot).to_dict()
 	for n in world.find_children("*", "Collectible", true, false):
 		var c := n as Collectible
+		if RegionManager.region_of(c) != &"":
+			continue  # region pickups are saved by the RegionManager (they exist only while it is loaded)
 		if not c.is_collected():
 			collectibles[String(c.object_id)] = c.amount
 	for n in world.find_children("*", "Door", true, false):
@@ -54,6 +56,7 @@ static func capture(main: Node) -> Dictionary:
 		"build": (world.get_node("BuildManager") as BuildManager).serialize(),
 		"night": {"active": director.night_active, "creatures": creatures},
 		"chests": chests,
+		"regions": (world.get_node("Regions") as RegionManager).to_dict() if world.has_node("Regions") else {},
 		"tips": (main.get("tutorial") as Tutorial).seen_list() if main.get("tutorial") != null else [],
 	}
 
@@ -111,6 +114,8 @@ static func validate(main: Node, d: Dictionary) -> String:
 				return cerr
 	if p.has("water") and (not _is_num(p["water"]) or float(p["water"]) < 0.0 or float(p["water"]) > Player.WATER_MAX):
 		return "Água inválida"
+	if d.has("regions") and not (d["regions"] as Dictionary).is_empty() and not RegionManager.valid_dict(d["regions"]):
+		return "Regiões inválidas"
 	if d.has("tips") and not Tutorial.valid_ids(d["tips"]):
 		return "Dicas inválidas"
 	var night: Dictionary = d["night"]
@@ -166,6 +171,8 @@ static func apply(main: Node, d: Dictionary) -> String:
 	var chest_nodes2 := _by_id(world, "StorageChest")
 	for id: String in chest_nodes2:
 		(chest_nodes2[id] as StorageChest).load_array(d["chests"][id] if d.has("chests") and d["chests"].has(id) else [])
+	if world.has_node("Regions") and d.has("regions") and not (d["regions"] as Dictionary).is_empty():
+		(world.get_node("Regions") as RegionManager).restore(d["regions"])
 	if main.get("tutorial") != null:
 		(main.get("tutorial") as Tutorial).restore(d.get("tips", []))
 	(world.get_node("NightDirector") as NightDirector).restore(bool(d["night"]["active"]), d["night"]["creatures"])
@@ -176,6 +183,8 @@ static func _by_id(world: Node, cls: String) -> Dictionary:
 	var out := {}
 	for n in world.find_children("*", cls, true, false):
 		if cls == "StorageChest" and n.get_parent() is PlacedStructure:
+			continue
+		if RegionManager.region_of(n) != &"":
 			continue
 		out[String(n.get("object_id"))] = n
 	return out

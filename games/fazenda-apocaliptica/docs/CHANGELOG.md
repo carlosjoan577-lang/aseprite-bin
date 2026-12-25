@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — V006 Regiões (2026-12-25)
+### Adicionado
+- Mapa ampliado com 3 regiões novas em cenas próprias (`scenes/regions/`): Vila Abandonada (leste, casas, igreja, praça), Depósito Industrial (oeste, armazém, silo, contêineres) e Pântano (norte, barraco, cais, árvores mortas). Cada uma tem 9 a 16 itens, bilhetes de história e 3 pontos de interesse.
+- `RegionManager`: carrega e descarrega regiões por distância (histerese 130/170 m), detecta a região atual, descobre pontos de interesse a 18 m e lembra os itens pegos mesmo com a região descarregada. Estado salvo no save (`regions`), validado contra ids malformados e `..`.
+- `RegionDef`/`RegionBook` (dados) e `resources/world/regions.tres`.
+- HUD de navegação (`NavHud`): bússola com pontos descobertos, faixa com o nome da região ao entrar, aviso de descoberta e mapa em tela cheia (M) que mostra regiões só depois de visitadas.
+- `Compass` (matemática pura), ação `map` (M / Back), dica de tutorial do mapa.
+- Gerador `tools/gen_regions.py` e `tools/worldkit.py` (blocos reutilizáveis para gerar cenas).
+- Testes: 8 de integração (dados, streaming, entrada/descoberta, persistência dos itens, saves inválidos, mapa, faixa).
+
+Testes: `tests=190 checks=1534 failed=0`
+
 ## 0.5.0 — V005 Energia (2026-12-25)
 ### Adicionado
 - Bateria (`Battery`): carrega com o excedente (eficiência 85%), descarrega no déficit, soma sua potência à oferta antes de contar sobrecarga, LED indica a carga. A energia armazenada vive no `PowerGrid` (fonte única), com `step(dt)` que avisa quando esvazia/enche.

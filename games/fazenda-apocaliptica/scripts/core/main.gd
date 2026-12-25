@@ -17,6 +17,7 @@ var player: Player
 var world: Node3D
 var spawn_point: Marker3D
 var tutorial: Tutorial
+var nav: NavHud
 
 @onready var pause_menu: PauseMenu = $PauseMenu
 @onready var inventory_menu: InventoryMenu = $InventoryMenu
@@ -33,6 +34,12 @@ func _ready() -> void:
 	pause_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	inventory_menu.visibility_changed.connect(_on_menu_visibility_changed)
 	player.vitals.died.connect(_on_player_died)
+	var regions := world.get_node_or_null("Regions") as RegionManager
+	if regions != null:
+		regions.track(player)
+		nav = NavHud.new()
+		add_child(nav)
+		nav.bind(regions, player)
 	add_child(StorageMenu.new())
 	add_child(PowerPanelMenu.new())
 	tutorial = Tutorial.new()
