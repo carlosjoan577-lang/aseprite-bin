@@ -1,0 +1,107 @@
+// game.h - application layer: authored main menu, scene playback, native fail screen, pause, panels.
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "assets.h"
+#include "game_state.h"
+#include "platform.h"
+#include "scene_vm.h"
+
+namespace hs {
+
+enum class Mode { MainMenu, Playing, Fail, Pause, Panel };
+
+struct GameConfig {
+  std::string gameRoot;                 // baked/HenryFtC  (scenes.hsp, frames/, audio/, ui/, fail_words.tsv)
+  std::string saveDir;                  // host: any dir.  Xenon: "hdd1:\\HenryStickmin" or "usb0:\\HenryStickmin" (FILL: device naming)
+  std::string saveName = "ftc.hsv";
+  std::string subsFile;                 // optional ftc_<lang>.txt (key=value lines); not shipped inside the SWF
+  size_t textureBudget = 160u << 20;    // POT bytes; leaves room for audio buffers, code and the OS under 512 MB
+  double fpsOverride = 24.0;            // MainFtC.StartFtC sets stage.frameRate = 24 (SWF header says 30)
+  std::string failScreenClass = "FtC_0_FailScreen";
+};
+
+class Game : public VmHost {
+ public:
+  Game(const GameConfig& cfg, IRenderer& r, IAudio& a, IFileSystem& fs) : cfg_(cfg), r_(r), audio_(a), fs_(fs), vm_(pack_, state_, *this) {}
+  bool Init(std::string* err);
+
+  void Update(const InputFrame& in, double dt);  // dt seconds; also steps the timeline at fps
+  void StepTimeline();                           // exactly one timeline frame (tests / fast-forward)
+  void Render();
+
+  Mode mode() const { return mode_; }
+  SceneVM& vm() { return vm_; }
+  GameState& state() { return state_; }
+  const ScenePack& pack() const { return pack_; }
+  const std::string& failLabel() const { return failLabel_; }
+  const std::string& failRetryKey() const { return failRetry_; }
+  std::vector<std::string> FocusableTargets() const;
+  size_t focus() const { return focus_; }
+  const std::string& subtitle() const { return subtitleText_; }
+  bool quitRequested() const { return quit_; }
+  bool nextGameRequested() const { return nextGame_; }
+  void StartNewGame() { BeginPlay("FtCIntro"); }
+  void StartAt(const std::string& key) { BeginPlay(key); }
+  void SetLog(std::function<void(const std::string&)> f) { log_ = std::move(f); }
+  const std::vector<std::string>& unhandled() const { return unhandled_; }
+
+  // VmHost
+  void OnSubtitle(const std::string& key) override;
+  void OnShowFail(const std::string& label, const std::string& last, const std::string& failName) override;
+  void OnMainMenu() override;
+  void OnToggle(const char* panel) override;
+  void OnNextGame() override { nextGame_ = true; Log("NextGame requested (FtC -> CtM hand-off)"); }
+  void OnMusic(bool start, const std::string& name, const std::vector<std::string>&) override;
+  void OnAchievement(const std::string& id) override { Log("achievement unlocked: " + id); }
+  void OnOpenUrl(const std::string& url) override { Log("open url (ignored on console): " + url); }
+  void OnSceneChanged(const Scene& s) override;
+  void OnUnhandled(const std::string& callee, const std::vector<std::string>& args) override;
+  void OnSave() override;
+
+ private:
+  void BeginPlay(const std::string& key);
+  void HandlePlaying(const InputFrame& in);
+  void HandleFail(const InputFrame& in);
+  void HandleMenu(const InputFrame& in);
+  void DrawFrameOf(uint32_t symbol, uint32_t frame, const char* fallbackTitle);
+  void Text(const std::string& s, int x, int y, float sc, uint32_t c);
+  void Log(const std::string& s) const { if (log_) log_(s); }
+  bool IsChrome(const std::string& t) const;
+
+  GameConfig cfg_;
+  IRenderer& r_;
+  IAudio& audio_;
+  IFileSystem& fs_;
+  ScenePack pack_;
+  GameState state_;
+  SceneVM vm_;
+  FrameIndex frames_;
+  std::unique_ptr<TextureCache> cache_;
+  BitmapFont font_;
+  bool haveFont_ = false;
+  std::function<void(const std::string&)> log_;
+
+  Mode mode_ = Mode::MainMenu;
+  Mode before_ = Mode::Playing;  // where Pause/Panel returns to
+  size_t menuSel_ = 0, pauseSel_ = 0, focus_ = 0;
+  double acc_ = 0, fps_ = 24;
+  uint32_t uiTick_ = 0;
+
+  // fail screen
+  std::string failLabel_, failRetry_;
+  uint32_t failTick_ = 0, failScreenSym_ = 0, failWordsSym_ = 0;
+  struct Span { uint32_t first, last; };
+  std::map<std::string, Span> failWords_;
+
+  std::map<std::string, std::string> subs_;
+  std::string subtitleText_, panelName_;
+  std::vector<std::string> unhandled_;
+  bool quit_ = false, nextGame_ = false;
+};
+
+}  // namespace hs

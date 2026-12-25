@@ -1,0 +1,305 @@
+#include "game.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <sstream>
+
+namespace hs {
+namespace {
+
+const char* const kMenuItems[] = {"NEW GAME", "CONTINUE", "ACHIEVEMENTS", "QUIT"};
+constexpr size_t kMenuCount = 4;
+const char* const kPauseItems[] = {"RESUME", "MAIN MENU"};
+constexpr uint32_t kFailSettleFrame = 14;  // FtC_0_FailScreen.frame14(): stop() + buttons bound
+
+// Parses the original "key=value\n" subtitle format (FtCMain.LoadSubs): '\\n' -> newline, CR stripped.
+void ParseSubs(const std::string& text, std::map<std::string, std::string>& out) {
+  std::istringstream in(text);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    auto eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    std::string v = line.substr(eq + 1);
+    for (size_t p; (p = v.find("\\n")) != std::string::npos;) v.replace(p, 2, "\n");
+    out[line.substr(0, eq)] = v;
+  }
+}
+
+}  // namespace
+
+bool Game::Init(std::string* err) {
+  auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
+  std::vector<uint8_t> bytes;
+  if (!fs_.ReadAll(fs_.Join(cfg_.gameRoot, "scenes.hsp"), &bytes)) return fail("cannot read scenes.hsp");
+  std::string e;
+  if (!pack_.Load(bytes, &e)) return fail("scenes.hsp: " + e);
+  fps_ = cfg_.fpsOverride > 0 ? cfg_.fpsOverride : pack_.Fps();
+
+  std::string savePath = fs_.Join(cfg_.saveDir, cfg_.saveName);
+  if (fs_.ReadAll(savePath, &bytes)) {
+    GameState loaded;
+    if (SaveCodec::Decode(bytes, &loaded, &e)) state_ = std::move(loaded);
+    else Log("save ignored (" + e + "): starting fresh");
+  }
+
+  frames_.Scan(fs_, fs_.Join(cfg_.gameRoot, "frames"));
+  cache_ = std::make_unique<TextureCache>(r_, fs_, fs_.Join(cfg_.gameRoot, "frames"), cfg_.textureBudget);
+  if (const Scene* s = pack_.FindScene(cfg_.failScreenClass)) failScreenSym_ = s->symbol;
+
+  std::vector<uint8_t> tsv;  // "#symbol <id>" then "label<TAB>first<TAB>last"
+  if (fs_.ReadAll(fs_.Join(cfg_.gameRoot, "fail_words.tsv"), &tsv)) {
+    std::istringstream in(std::string(tsv.begin(), tsv.end()));
+    std::string line;
+    while (std::getline(in, line)) {
+      if (line.rfind("#symbol ", 0) == 0) { failWordsSym_ = uint32_t(std::strtoul(line.c_str() + 8, nullptr, 10)); continue; }
+      char lab[128];
+      unsigned a = 0, b = 0;
+      if (std::sscanf(line.c_str(), "%127[^\t]\t%u\t%u", lab, &a, &b) == 3) failWords_[lab] = {a, b};
+    }
+  }
+  std::string fe;
+  haveFont_ = font_.Load(fs_, r_, fs_.Join(cfg_.gameRoot, "ui/font.bmf"), fs_.Join(cfg_.gameRoot, "ui/font.png"), &fe);
+  if (!haveFont_) Log("font unavailable: " + fe);
+
+  // Four lines hard-coded in FtCMain.LoadSubs; the rest lives in the external ftc_<lang>.txt (not in the SWF).
+  subs_["b_acrobatics_whyboxes"] = "Why do we have so many boxes here anyway?";
+  subs_["b_acrobatics_what"] = "What?";
+  subs_["b_acrobatics_stop"] = "HEY STOP!";
+  subs_["b_item_where"] = "Where did he...";
+  if (!cfg_.subsFile.empty() && fs_.ReadAll(cfg_.subsFile, &bytes)) ParseSubs(std::string(bytes.begin(), bytes.end()), subs_);
+  mode_ = Mode::MainMenu;
+  return true;
+}
+
+void Game::BeginPlay(const std::string& key) {
+  mode_ = Mode::Playing;
+  acc_ = 0;
+  focus_ = 0;
+  subtitleText_.clear();
+  if (!vm_.StartScene(key)) { Log("unknown scene key: " + key); mode_ = Mode::MainMenu; }
+}
+
+bool Game::IsChrome(const std::string& t) const {
+  static const char* const k[] = {"menu", "ach", "bio", "choicemap", "map", "bios_ftc", "skipbutton", "retryButton"};
+  for (auto* c : k) if (t == c) return true;
+  return false;
+}
+
+std::vector<std::string> Game::FocusableTargets() const {
+  std::vector<std::string> v;
+  for (auto& h : vm_.handlers())
+    if (h.event == Event::Click && !IsChrome(h.target)) v.push_back(h.target);
+  return v;
+}
+
+// ---------------------------------------------------------------- VmHost
+void Game::OnSubtitle(const std::string& key) {
+  auto it = subs_.find(key);
+  subtitleText_ = it == subs_.end() ? std::string() : it->second;  // FtCMain.DriveSub: empty when unknown
+}
+
+void Game::OnShowFail(const std::string& label, const std::string& last, const std::string& failName) {
+  (void)failName;
+  mode_ = Mode::Fail;
+  failLabel_ = label;
+  failRetry_ = last;
+  failTick_ = 0;
+  Log("fail: " + label + " (retry -> " + last + ") unique=" + std::to_string(state_.uniqueFails.size()) +
+      " total=" + std::to_string(state_.totalFails));
+}
+
+void Game::OnMainMenu() { audio_.StopAll(); mode_ = Mode::MainMenu; }
+
+void Game::OnToggle(const char* panel) {
+  if (mode_ == Mode::Panel) { mode_ = before_; return; }
+  before_ = mode_;
+  panelName_ = panel;
+  mode_ = Mode::Panel;
+}
+
+void Game::OnMusic(bool start, const std::string& name, const std::vector<std::string>&) {
+  // Looping music classes are embedded Sound symbols; their PCM is baked under audio/snd (symbol-class names: FILL map).
+  if (!start && name == "*") { audio_.StopAll(); return; }  // SoundMixer.stopAll()
+  Log(std::string(start ? "music start: " : "music stop: ") + name);
+}
+
+void Game::OnSceneChanged(const Scene& s) {
+  audio_.StopAll();
+  char name[64];
+  std::snprintf(name, sizeof name, "audio/stream/sprite_%05u.wav", s.symbol);
+  std::string p = fs_.Join(cfg_.gameRoot, name);
+  if (fs_.Exists(p)) audio_.PlayStream(p, false, 1.0f);
+}
+
+void Game::OnUnhandled(const std::string& callee, const std::vector<std::string>& args) {
+  std::string s = callee + "(";
+  for (size_t i = 0; i < args.size(); ++i) s += (i ? "," : "") + args[i];
+  unhandled_.push_back(s + ")");
+  Log("unhandled op: " + unhandled_.back());
+}
+
+void Game::OnSave() {
+  if (!fs_.WriteAtomic(fs_.Join(cfg_.saveDir, cfg_.saveName), SaveCodec::Encode(state_))) Log("SAVE FAILED");
+}
+
+// ---------------------------------------------------------------- update
+void Game::StepTimeline() {
+  if (mode_ == Mode::Playing) vm_.Tick();
+  else if (mode_ == Mode::Fail) ++failTick_;
+}
+
+void Game::Update(const InputFrame& in, double dt) {
+  ++uiTick_;
+  switch (mode_) {
+    case Mode::MainMenu: HandleMenu(in); break;
+    case Mode::Playing: HandlePlaying(in); break;
+    case Mode::Fail: HandleFail(in); break;
+    case Mode::Pause:
+      if (in.up || in.down) pauseSel_ = (pauseSel_ + 1) % 2;
+      if (in.pause || in.back) mode_ = Mode::Playing;
+      if (in.confirm) { if (pauseSel_ == 0) mode_ = Mode::Playing; else OnMainMenu(); }
+      return;
+    case Mode::Panel:
+      if (in.back || in.confirm || in.pause) mode_ = before_;
+      return;
+  }
+  if (mode_ == Mode::Playing || mode_ == Mode::Fail) {
+    acc_ += dt;
+    const double step = 1.0 / fps_;
+    for (int n = 0; acc_ >= step && n < 4; ++n, acc_ -= step) StepTimeline();
+    if (acc_ > 4 * step) acc_ = 0;
+  }
+}
+
+void Game::HandleMenu(const InputFrame& in) {
+  if (in.up) menuSel_ = (menuSel_ + kMenuCount - 1) % kMenuCount;
+  if (in.down) menuSel_ = (menuSel_ + 1) % kMenuCount;
+  if (!in.confirm) return;
+  switch (menuSel_) {
+    case 0: StartNewGame(); break;
+    case 1: BeginPlay("mainchoice"); break;  // FtCIntro's choice screen, same entry as MainFtC(skipIntro=true)
+    case 2: before_ = Mode::MainMenu; panelName_ = "ach"; mode_ = Mode::Panel; break;
+    case 3: quit_ = true; break;
+  }
+}
+
+void Game::HandlePlaying(const InputFrame& in) {
+  if (in.pause) { pauseSel_ = 0; mode_ = Mode::Pause; return; }
+  auto& hs = vm_.handlers();
+  auto byTarget = [&](const char* t) -> int {
+    for (size_t i = 0; i < hs.size(); ++i) if (hs[i].target == t && hs[i].event == Event::Click) return int(i);
+    return -1;
+  };
+  if (in.back) {  // B: skip when the scene offers it, otherwise open the pause menu
+    int s = byTarget("skipbutton");
+    if (s >= 0) { vm_.Activate(size_t(s)); return; }
+    pauseSel_ = 0; mode_ = Mode::Pause; return;
+  }
+  if (in.altX) { int a = byTarget("ach"); if (a >= 0) { vm_.Activate(size_t(a)); return; } }
+  if (in.altY) {
+    int m = byTarget("choicemap");
+    if (m < 0) m = byTarget("map");
+    if (m >= 0) { vm_.Activate(size_t(m)); return; }
+  }
+  // Focus ring over the scene's clickable choices, in registration order (spatial nav needs baked rects: FILL).
+  std::vector<size_t> idx;
+  for (size_t i = 0; i < hs.size(); ++i) if (hs[i].event == Event::Click && !IsChrome(hs[i].target)) idx.push_back(i);
+  if (idx.empty()) { focus_ = 0; return; }
+  if (focus_ >= idx.size()) focus_ = 0;
+  if (in.up || in.left) focus_ = (focus_ + idx.size() - 1) % idx.size();
+  if (in.down || in.right) focus_ = (focus_ + 1) % idx.size();
+  if (in.confirm) { vm_.Activate(idx[focus_]); focus_ = 0; }
+}
+
+void Game::HandleFail(const InputFrame& in) {
+  if (failTick_ < kFailSettleFrame) return;  // buttons are bound at frame 14 in the original
+  if (in.confirm) { audio_.StopAll(); BeginPlay(failRetry_); return; }  // retrybuttonClicked
+  if (in.back) { OnMainMenu(); return; }                                 // menubuttonClicked
+  if (in.altX) { before_ = Mode::Fail; panelName_ = "ach"; mode_ = Mode::Panel; }
+  if (in.altY) { before_ = Mode::Fail; panelName_ = "map"; mode_ = Mode::Panel; }
+}
+
+// ---------------------------------------------------------------- render
+void Game::Text(const std::string& s, int x, int y, float sc, uint32_t c) {
+  if (!haveFont_) return;
+  font_.Draw(r_, s, x + 2, y + 2, sc, Rgba(0, 0, 0, 200));  // drop shadow
+  font_.Draw(r_, s, x, y, sc, c);
+}
+
+void Game::DrawFrameOf(uint32_t symbol, uint32_t frame, const char* title) {
+  uint32_t f = frames_.Resolve(symbol, frame);
+  int tw = 0, th = 0;
+  TexId t = f ? cache_->Get(symbol, f, &tw, &th) : kNoTex;
+  if (t != kNoTex) { r_.DrawTexture(t, {0, 0, r_.Width(), r_.Height()}, {0, 0, tw, th}, 0xFFFFFFFF); return; }
+  r_.FillRect({0, 0, r_.Width(), r_.Height()}, Rgba(24, 24, 40));
+  Text(std::string("[frames not baked] ") + title + " sym=" + std::to_string(symbol) + " f=" + std::to_string(frame), 40, 40, 1.0f, Rgba(255, 200, 80));
+}
+
+void Game::Render() {
+  r_.Begin(Rgba(0, 0, 0));
+  const int W = r_.Width(), H = r_.Height();
+  switch (mode_) {
+    case Mode::MainMenu: {
+      r_.FillRect({0, 0, W, H}, Rgba(20, 24, 48));
+      Text("THE HENRY STICKMIN COLLECTION", 60, 70, 1.3f, Rgba(255, 220, 90));
+      Text("Fleeing the Complex  (Xenon port prototype)", 60, 130, 0.9f, Rgba(200, 200, 220));
+      for (size_t i = 0; i < kMenuCount; ++i) {
+        bool sel = i == menuSel_;
+        if (sel) r_.FillRect({50, 250 + int(i) * 70 - 6, 520, 58}, Rgba(255, 255, 255, 40));
+        Text(std::string(sel ? "> " : "  ") + kMenuItems[i], 70, 250 + int(i) * 70, 1.4f, sel ? Rgba(255, 255, 120) : Rgba(220, 220, 220));
+      }
+      Text("D-Pad/Stick: move   A: select   B: back   Start: pause", 60, H - 60, 0.7f, Rgba(160, 160, 180));
+      break;
+    }
+    case Mode::Playing:
+    case Mode::Pause:
+    case Mode::Panel: {
+      if (const Scene* s = vm_.scene()) DrawFrameOf(s->symbol, vm_.frame(), pack_.Str(s->name).c_str());
+      else r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0));
+      auto names = FocusableTargets();
+      if (!names.empty()) {  // top-left so it never covers the scene's own Map/Menu/Ach/Bio chrome
+        r_.FillRect({16, 16, 300, int(names.size()) * 40 + 12}, Rgba(0, 0, 0, 150));
+        for (size_t i = 0; i < names.size(); ++i)
+          Text(std::string(i == focus_ ? "> " : "  ") + names[i], 26, 20 + int(i) * 40, 0.9f, i == focus_ ? Rgba(255, 255, 90) : Rgba(230, 230, 230));
+      }
+      if (!subtitleText_.empty()) Text(subtitleText_, 200, H - 110, 0.9f, Rgba(255, 255, 255));
+      if (mode_ == Mode::Pause) {
+        r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0, 160));
+        for (size_t i = 0; i < 2; ++i)
+          Text(std::string(i == pauseSel_ ? "> " : "  ") + kPauseItems[i], W / 2 - 150, H / 2 - 50 + int(i) * 70, 1.4f, i == pauseSel_ ? Rgba(255, 255, 120) : Rgba(220, 220, 220));
+      }
+      if (mode_ == Mode::Panel) {
+        r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0, 200));
+        std::string t = panelName_ == "ach" ? "ACHIEVEMENTS: " + std::to_string(state_.achievements.size()) + " unlocked"
+                        : panelName_ == "map" ? "MAP (overlay not in prototype)  endings=" + std::to_string(state_.EndingCount())
+                                              : "BIOS: " + std::to_string(state_.bios.size()) + " unlocked";
+        Text(t, 80, 120, 1.2f, Rgba(255, 255, 255));
+        Text("B / A: close", 80, 190, 0.8f, Rgba(180, 180, 200));
+      }
+      break;
+    }
+    case Mode::Fail: {
+      if (const Scene* s = vm_.scene()) DrawFrameOf(s->symbol, vm_.frame(), pack_.Str(s->name).c_str());  // dimmed scene behind
+      r_.FillRect({0, 0, W, H}, Rgba(0, 0, 0, 90));
+      if (failScreenSym_) DrawFrameOf(failScreenSym_, std::min(failTick_ + 1, kFailSettleFrame), "FailScreen");
+      auto w = failWords_.find(failLabel_);
+      if (w != failWords_.end() && failWordsSym_) {
+        uint32_t f = std::min(w->second.first + failTick_, w->second.last);
+        uint32_t rf = frames_.Resolve(failWordsSym_, f);
+        int tw = 0, th = 0;
+        TexId t = rf ? cache_->Get(failWordsSym_, rf, &tw, &th) : kNoTex;
+        if (t != kNoTex) r_.DrawTexture(t, {0, 0, W, H}, {0, 0, tw, th}, 0xFFFFFFFF);
+      } else {
+        Text("FAIL: " + failLabel_, 80, 260, 1.6f, Rgba(255, 90, 90));
+      }
+      Text("Fails: " + std::to_string(state_.totalFails) + "   Unique: " + std::to_string(state_.uniqueFails.size()) + "/" + std::to_string(GameState::kTotalUniqueFails), W - 420, 24, 0.8f, Rgba(255, 255, 255));
+      if (failTick_ >= kFailSettleFrame) Text("A: Retry     B: Main menu     X: Achievements     Y: Map", 40, H - 50, 0.8f, Rgba(255, 255, 255));
+      break;
+    }
+  }
+  r_.End();
+}
+
+}  // namespace hs

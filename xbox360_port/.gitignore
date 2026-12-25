@@ -1,0 +1,7 @@
+# bulk, reproducible artefacts - regenerate with tools/ (see PORT_ARCHITECTURE.md "Reproduzir")
+extracted_assets/
+baked/*/audio/
+baked/*/frames/
+*.swf
+*.7z*
+build/
