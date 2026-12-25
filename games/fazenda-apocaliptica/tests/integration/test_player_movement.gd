@@ -9,6 +9,7 @@ var _main: Node3D
 
 func _boot() -> Player:
 	_main = (load(MAIN_SCENE) as PackedScene).instantiate() as Node3D
+	_main.set("world_scene", load("res://scenes/world/test_area.tscn"))
 	tree.root.add_child(_main)
 	await tree.process_frame
 	await physics_frames(60)  # settle on the ground
@@ -209,4 +210,43 @@ func test_input_disabled_blocks_movement() -> void:
 	Input.action_press(&"move_forward")
 	await physics_frames(30)
 	check(p.global_position.distance_to(start) < 0.01, "no movement while input disabled")
+	await _teardown()
+
+
+func test_stairs_are_climbed_automatically() -> void:
+	var p := await _boot()
+	p.teleport(_marker("StairsStart").global_position, 0.0)
+	Input.action_press(&"move_forward")
+	for i in 150:
+		await physics_frames(1)
+		if p.global_position.y > 1.0 and p.is_on_floor():
+			break  # the landing is only 2 m deep
+	Input.action_release(&"move_forward")
+	await physics_frames(20)
+	check(p.is_on_floor(), "on floor at the top")
+	check_near(p.global_position.y, 1.08, 0.03, "reached the landing at 1.08 m (y=%.3f)" % p.global_position.y)
+	check(p.global_position.z < -12.2, "advanced past the first step (z=%.2f)" % p.global_position.z)
+	await _teardown()
+
+
+func test_ledge_higher_than_step_height_still_blocks() -> void:
+	var p := await _boot()
+	p.teleport(_marker("PlatformApproach").global_position, 0.0)
+	Input.action_press(&"move_forward")
+	await physics_frames(150)
+	Input.action_release(&"move_forward")
+	check(p.global_position.y < 0.05, "did not climb the 0.9 m platform (y=%.3f)" % p.global_position.y)
+	check(p.global_position.z > 0.5, "stopped at the platform face (z=%.2f)" % p.global_position.z)
+	await _teardown()
+
+
+func test_step_up_disabled_when_step_height_zero() -> void:
+	var p := await _boot()
+	p.config = p.config.duplicate() as PlayerConfig  # the .tres is a shared cached resource
+	p.config.step_height = 0.0
+	p.teleport(_marker("StairsStart").global_position, 0.0)
+	Input.action_press(&"move_forward")
+	await physics_frames(150)
+	Input.action_release(&"move_forward")
+	check(p.global_position.y < 0.05, "no climbing without step height (y=%.3f)" % p.global_position.y)
 	await _teardown()

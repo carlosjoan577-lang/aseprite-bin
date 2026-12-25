@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
-	&"sprint", &"jump", &"pause", &"toggle_debug",
+	&"sprint", &"jump", &"interact", &"pause", &"toggle_debug",
 	&"look_left", &"look_right", &"look_up", &"look_down",
 ]
 
@@ -17,6 +17,7 @@ static func register_defaults() -> void:
 	_key(&"move_right", KEY_D)
 	_key(&"sprint", KEY_SHIFT)
 	_key(&"jump", KEY_SPACE)
+	_key(&"interact", KEY_E)
 	_key(&"pause", KEY_ESCAPE)
 	_key(&"toggle_debug", KEY_F3)
 	# Gamepad (Xbox layout): left stick moves, right stick looks.
@@ -30,6 +31,7 @@ static func register_defaults() -> void:
 	_axis(&"look_down", JOY_AXIS_RIGHT_Y, 1.0)
 	_button(&"jump", JOY_BUTTON_A)
 	_button(&"sprint", JOY_BUTTON_LEFT_STICK)
+	_button(&"interact", JOY_BUTTON_X)
 	_button(&"pause", JOY_BUTTON_START)
 
 

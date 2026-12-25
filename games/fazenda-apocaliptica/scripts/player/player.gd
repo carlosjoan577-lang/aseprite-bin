@@ -3,12 +3,17 @@ extends CharacterBody3D
 ## First-person controller: acceleration-based movement, gravity, jump, sprint, mouse/gamepad look.
 ## Capsule 1.8 m tall; the camera sits on a Head pivot (yaw on the body, pitch on the head).
 
+const STEP_PROBE: float = 0.12  ## m, minimum forward probe when stepping up
+
 signal fell_out_of_world
+signal item_received(item: ItemDef, amount: int)
 
 @export var config: PlayerConfig
 
 var input_enabled: bool = true
 var is_sprinting: bool = false
+## Temporary pocket contents (item id -> count). V001.3 replaces this with the real inventory.
+var carried: Dictionary = {}
 
 var _pitch: float = 0.0
 var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
@@ -44,6 +49,16 @@ func look(delta_rad: Vector2) -> void:
 
 func pitch() -> float:
 	return _pitch
+
+
+## Receives an item from the world (Collectible). Contract kept when the inventory arrives in V001.3.
+func receive_item(item: ItemDef, amount: int) -> void:
+	carried[item.id] = carried_count(item.id) + amount
+	item_received.emit(item, amount)
+
+
+func carried_count(item_id: StringName) -> int:
+	return int(carried.get(item_id, 0))
 
 
 ## Teleports the player (also clears velocity) and sets the yaw.
@@ -86,10 +101,40 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= _gravity * delta
 
+	if on_floor:
+		_try_step_up(delta)
 	move_and_slide()
 
 	if global_position.y < config.fall_limit_y:
 		fell_out_of_world.emit()
+
+
+## CharacterBody3D has no stair support, so when the horizontal motion this tick is blocked by a low
+## vertical face (riser <= config.step_height) the body is lifted onto the tread: up, forward, down.
+func _try_step_up(delta: float) -> void:
+	var motion := Vector3(velocity.x, 0.0, velocity.z) * delta
+	if motion.length_squared() < 1.0e-8:
+		return
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform, motion, hit):
+		return
+	if hit.get_normal().y > 0.75:
+		return  # walkable slope: floor handling already deals with it
+	var rise := Vector3.UP * config.step_height
+	if test_move(global_transform, rise):
+		return  # ceiling
+	var raised := global_transform.translated(rise)
+	# The capsule must travel past the tread edge to rest on flat ground instead of the edge corner,
+	# so the forward probe is longer than this tick's motion (a one-off advance of a few centimetres).
+	var forward: Vector3 = motion.normalized() * maxf(motion.length(), STEP_PROBE)
+	if test_move(raised, forward):
+		return  # still blocked: a wall, not a step
+	var landing := KinematicCollision3D.new()
+	if not test_move(raised.translated(forward), -rise, landing):
+		return  # no tread under the raised position
+	if landing.get_normal().y < cos(floor_max_angle):
+		return
+	global_position += forward + rise + landing.get_travel()
 
 
 func _on_settings_changed(_key: StringName) -> void:

@@ -3,7 +3,11 @@ extends CanvasLayer
 ## Minimal HUD: crosshair, control hints and an F3 debug readout (FPS, position, speed).
 
 var _debug_label: Label
+var _prompt_label: Label
+var _toast_label: Label
+var _toast_time: float = 0.0
 var _player: Player
+var _interactor: PlayerInteractor
 
 
 func _ready() -> void:
@@ -19,7 +23,7 @@ func _ready() -> void:
 	add_child(cross)
 
 	var hint := Label.new()
-	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  Esc pausa  |  F3 debug")
+	hint.text = tr("WASD mover  |  Shift correr  |  Espaço pular  |  E interagir  |  Esc pausa  |  F3 debug")
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -29,6 +33,10 @@ func _ready() -> void:
 	hint.offset_bottom = -12.0
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
+
+	_prompt_label = _make_center_label(40.0)
+	_toast_label = _make_center_label(86.0)
+	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7, 1.0))
 
 	_debug_label = Label.new()
 	_debug_label.position = Vector2(12, 8)
@@ -44,13 +52,54 @@ func _unhandled_input(event: InputEvent) -> void:
 		_debug_label.visible = not _debug_label.visible
 
 
-func _process(_delta: float) -> void:
-	if not _debug_label.visible:
-		return
+func _make_center_label(offset_y: float) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	label.set_anchors_preset(Control.PRESET_CENTER)
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	label.offset_top = offset_y
+	label.offset_bottom = offset_y + 24.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	return label
+
+
+static func key_label(action: StringName) -> String:
+	for ev: InputEvent in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			return (ev as InputEventKey).as_text_physical_keycode()
+	return "?"
+
+
+func _on_interacted(_target: Interactable, result: InteractResult) -> void:
+	if not result.message.is_empty():
+		_toast_label.text = result.message
+		_toast_time = 3.5
+
+
+func _process(delta: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group(&"player") as Player
 		if _player == null:
 			return
+		_interactor = _player.get_node("Interactor") as PlayerInteractor
+		_interactor.interacted.connect(_on_interacted)
+	var prompt: String = _interactor.prompt()
+	if prompt.is_empty():
+		_prompt_label.text = ""
+	elif _interactor.prompt_is_blocked():
+		_prompt_label.text = prompt
+		_prompt_label.modulate = Color(1, 1, 1, 0.55)
+	else:
+		_prompt_label.text = "[%s] %s" % [key_label(&"interact"), prompt]
+		_prompt_label.modulate = Color.WHITE
+	_toast_time = maxf(_toast_time - delta, 0.0)
+	if _toast_time <= 0.0:
+		_toast_label.text = ""
+	if not _debug_label.visible:
+		return
 	var p: Vector3 = _player.global_position
 	var horizontal_speed: float = Vector2(_player.velocity.x, _player.velocity.z).length()
 	_debug_label.text = "Fazenda Apocalíptica v%s\nFPS %d\nPos %.2f %.2f %.2f\nVel %.2f m/s  chão=%s  correndo=%s" % [

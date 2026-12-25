@@ -10,3 +10,10 @@ Todos os assets desta versão são **placeholders** originais, sem origem extern
 | `docs/design/04_DIRECAO_ARTISTICA/referencias/direcao_artistica_geral.png` | Prancha conceitual fornecida com o pacote | Fornecida pelo responsável do projeto; **referência de direção, não asset de jogo** | referência |
 
 Regra da bíblia visual: arte conceitual não vira textura final. Antes de qualquer conjunto importante de modelos, criar as folhas de referência específicas (ambiente, personagem, criatura, kit modular, props, UI, iluminação).
+
+## V001.2 (todos placeholders, obra própria)
+| Arquivo | Descrição |
+|---|---|
+| `scenes/world/farm.tscn` | Mundo greybox gerado por `tools/gen_farm.py`: caixas com textura de grade, cilindros/cones de 6 lados para árvores |
+| `resources/items/{wood_log,stone,scrap_metal}.tres` | Definições mínimas de item (ID e nome) |
+| Textos de `Inspectable` (bilhete, caixa de correio, placa) | Texto provisório de teste, **não é narrativa oficial** |

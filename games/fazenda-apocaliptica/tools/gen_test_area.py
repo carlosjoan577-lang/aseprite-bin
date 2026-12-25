@@ -83,6 +83,12 @@ static_box("Ramp25", (3, 0.2, 5), (-9, half * math.sin(th) - 0.12, -6), (25, 0, 
 # Steep slope, 55 deg (> floor_max_angle 45 deg): must NOT be climbable
 static_box("Steep55", (3, 0.2, 3), (-14, 1.5 * math.sin(math.radians(55)) - 0.12, -6), (55, 0, 0), mat="MAT_RED")
 
+# Stairs: 6 steps, riser 0.18 m, tread 0.3 m, rising towards -Z from z=-12, then a landing (steps must be climbed automatically)
+for i in range(6):
+    h = 0.18 * (i + 1)
+    static_box(f"Stair{i+1}", (2, h, 0.3), (3, h / 2, -12.15 - 0.3 * i), mat="MAT_WOOD")
+static_box("StairLanding", (2, 1.08, 2), (3, 0.54, -14.95), mat="MAT_STONE")
+
 lamp("Lamp1", 4, 6, "1, 0.78, 0.45, 1")
 lamp("Lamp2", -7, 1, "1, 0.7, 0.4, 1")
 lamp("Lamp3", 9, -6, "1, 0.75, 0.45, 1")
@@ -91,6 +97,7 @@ lamp("Lamp3", 9, -6, "1, 0.75, 0.45, 1")
 marker("PlayerSpawn", (0, 0.05, 8), 0)
 marker("RampStart", (-9, 0.05, -1.0), 0)
 marker("PlatformApproach", (7, 0.05, 4), 0)
+marker("StairsStart", (3, 0.05, -9.5), 0)
 
 header = '[gd_scene load_steps=%d format=3]\n\n[ext_resource type="Texture2D" path="res://assets/textures/placeholder_grid.png" id="1_grid"]\n\n' % (len(subs) + 2)
 body = "\n".join(s.replace("{mat}", "MAT_STONE") if "{mat}" in s else s for s in subs)

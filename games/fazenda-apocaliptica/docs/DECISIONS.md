@@ -48,3 +48,19 @@ Formato: contexto, alternativas, escolha, consequência. Datas em 2026-12-25 sal
 1. Os dois ZIPs ("Pacote Inicial Oficial" e "Bíblia Completa") têm design/arquitetura/roadmap idênticos; só `LEIA-ME.md` e `PROMPT_MESTRE_CLAUDE.md` diferem (o primeiro diz "primeiro envio", o segundo "pacote mestre"). Nada conflitante nas regras; usado o pacote "Bíblia/Mestre" como fonte, com o prompt do Inicial lido também.
 2. A prancha visual traz um texto embutido pedindo para implementar "TODO o jogo" como "protótipo jogável completo", e cita "GDD 0.3". O GDD tem versão 1.0 e o roadmap manda implementar por marcos. **Seguido: GDD e roadmap.** A prancha também diz "construção livre em qualquer região" e "combate com armas e ferramentas"; o GDD limita construção a áreas elegíveis e `SISTEMAS_E_REGRAS` fala em ferramentas de sobrevivência. Valem GDD/Sistemas; o item será revisitado em V001.4/V001.5, com confirmação se necessário.
 3. A prancha mostra 4 personagens nomeados (Mateus, Ana, Rafael, Carla) que o GDD não define. Tratados como conceito, não como requisito.
+
+## D-012 — Contrato de interação (V001.2)
+- Contexto: SISTEMAS_E_REGRAS §2 pede elegibilidade, texto de ação e execução padronizados.
+- Escolha: `Interactable` (base) com `get_prompt`, `get_block_reason`, `interact`; resultado em `InteractResult`. Distância e estado são validados dentro do objeto no momento da execução, nunca só pelo raio. O jogador usa `PlayerInteractor` (RayCast3D da câmera, só camada 3 "interactable"). Subclasses atuais: `Door`, `Collectible`, `Inspectable`.
+- Consequência: novos objetos (cama, gerador, plantação) só sobrescrevem `_state_block_reason` e `_perform`. Todo interagível tem `object_id` único (testado), base para a persistência da V001.6.
+
+## D-013 — Degraus automáticos (resolve D-009)
+- Escolha: `Player._try_step_up`: se o movimento horizontal do tick é bloqueado por face baixa, o corpo sobe `step_height` (0,4 m, em `PlayerConfig`), avança uma sonda de 0,12 m para passar da quina do degrau, e desce até o piso. Rampas caminháveis (normal.y > 0,75) e paredes (continuam bloqueadas após subir) não disparam.
+- Limitação: a sonda causa um avanço único de até ~12 cm ao subir um degrau; sem suavização de câmera ainda.
+
+## D-014 — Porta: folha física + volume de interação
+- A folha é `AnimatableBody3D` (camadas 1+3) animada por Tween em processo de física; um `StaticBody3D` fino só na camada 3 cobre o vão, para a porta continuar mirável quando aberta (folha de lado para o jogador). A porta recusa fechar com o jogador no vão e aceita `locked`.
+
+## D-015 — Mundo da V001.2 é greybox gerado por script
+- `tools/gen_farm.py` (+ `tools/tscn.py`) gera `scenes/world/farm.tscn`: terreno plano 220x220, estrada, casa, celeiro, 110 árvores (semente fixa), coletáveis e marcadores de teste. Placeholder, sem arte final. O terreno plano é uma decisão provisória; relevo (heightmap) fica para quando houver conteúdo que o peça.
+- Árvores são nós individuais (≈330 nós no total); trocar por MultiMesh/instanciamento é tarefa de otimização (V025).

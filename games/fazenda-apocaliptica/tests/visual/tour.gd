@@ -11,6 +11,7 @@ var _frame: int = 0
 
 func _initialize() -> void:
 	_main = (load("res://scenes/bootstrap/main.tscn") as PackedScene).instantiate() as Node3D
+	_main.set("world_scene", load("res://scenes/world/test_area.tscn"))
 	root.add_child(_main)
 	_player = _main.get("player") as Node
 

@@ -9,6 +9,7 @@ extends Resource
 @export var deceleration: float = 40.0  ## m/s^2 on the ground, no input
 @export_range(0.0, 1.0) var air_control: float = 0.35  ## fraction of ground acceleration in the air
 @export var jump_velocity: float = 4.8  ## m/s (apex about 1.2 m)
+@export_range(0.0, 0.6, 0.01) var step_height: float = 0.4  ## m, max riser climbed automatically (stairs, porch)
 
 @export_group("Camera")
 @export var eye_height: float = 1.62  ## m above the feet

@@ -7,7 +7,7 @@ Estados: Planejado · Especificado · Em desenvolvimento · Implementado, não v
 |---|---|---|
 | P000 | Preparação: ambiente, docs, convenções | **Validado** (parte da V001.1: `ENVIRONMENT.md`, `DECISIONS.md`, `PLATFORMS.md`) |
 | V001.1 | Fundação: projeto, jogador 1ª pessoa, câmera, colisão, cena de teste | **Validado nos testes automatizados e no render por software**; validação manual com GPU/mouse/gamepad reais pendente |
-| V001.2 | Mundo e interação: terreno pequeno, casa, celeiro, floresta, estrada, coleta, portas | Planejado |
+| V001.2 | Mundo e interação: terreno pequeno, casa, celeiro, floresta, estrada, coleta, portas | **Implementada e validada nos testes automatizados e no render por software**; validação manual pendente |
 | V001.3 | Sobrevivência: inventário, saúde, resistência, alimento, uma cultura, crafting | Planejado |
 | V001.4 | Construção e energia: colocação, gerador, cabos, lâmpadas | Planejado |
 | V001.5 | Horror: dia/noite, uma criatura, percepção, evento noturno, defesa | Planejado |

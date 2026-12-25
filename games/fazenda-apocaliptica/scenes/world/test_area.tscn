@@ -1,4 +1,4 @@
-[gd_scene load_steps=30 format=3]
+[gd_scene load_steps=44 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/textures/placeholder_grid.png" id="1_grid"]
 
@@ -137,6 +137,55 @@ size = Vector3(3, 0.2, 3)
 [sub_resource type="BoxMesh" id="BoxMesh_17"]
 material = SubResource("MAT_STONE")
 size = Vector3(3, 0.2, 3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_18"]
+size = Vector3(2, 0.18, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_19"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 0.18, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_20"]
+size = Vector3(2, 0.36, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_21"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 0.36, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_22"]
+size = Vector3(2, 0.54, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_23"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 0.54, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_24"]
+size = Vector3(2, 0.72, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_25"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 0.72, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_26"]
+size = Vector3(2, 0.9, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_27"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 0.9, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_28"]
+size = Vector3(2, 1.08, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_29"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 1.08, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_30"]
+size = Vector3(2, 1.08, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_31"]
+material = SubResource("MAT_STONE")
+size = Vector3(2, 1.08, 2)
 
 [node name="TestArea" type="Node3D"]
 
@@ -336,6 +385,97 @@ shape = SubResource("BoxShape3D_16")
 mesh = SubResource("BoxMesh_17")
 surface_material_override/0 = SubResource("MAT_RED")
 
+[node name="Stair1" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.09, -12.15)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/Stair1"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/Stair1"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("MAT_WOOD")
+
+[node name="Stair2" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.18, -12.45)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/Stair2"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/Stair2"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("MAT_WOOD")
+
+[node name="Stair3" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.27, -12.75)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/Stair3"]
+shape = SubResource("BoxShape3D_22")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/Stair3"]
+mesh = SubResource("BoxMesh_23")
+surface_material_override/0 = SubResource("MAT_WOOD")
+
+[node name="Stair4" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.36, -13.05)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/Stair4"]
+shape = SubResource("BoxShape3D_24")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/Stair4"]
+mesh = SubResource("BoxMesh_25")
+surface_material_override/0 = SubResource("MAT_WOOD")
+
+[node name="Stair5" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.45, -13.35)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/Stair5"]
+shape = SubResource("BoxShape3D_26")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/Stair5"]
+mesh = SubResource("BoxMesh_27")
+surface_material_override/0 = SubResource("MAT_WOOD")
+
+[node name="Stair6" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.54, -13.65)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/Stair6"]
+shape = SubResource("BoxShape3D_28")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/Stair6"]
+mesh = SubResource("BoxMesh_29")
+surface_material_override/0 = SubResource("MAT_WOOD")
+
+[node name="StairLanding" type="StaticBody3D" parent="Geometry"]
+position = Vector3(3, 0.54, -14.95)
+rotation = Vector3(0, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/StairLanding"]
+shape = SubResource("BoxShape3D_30")
+
+[node name="Mesh" type="MeshInstance3D" parent="Geometry/StairLanding"]
+mesh = SubResource("BoxMesh_31")
+surface_material_override/0 = SubResource("MAT_STONE")
+
 [node name="Lamp1" type="Node3D" parent="Props"]
 position = Vector3(4, 0, 6)
 
@@ -406,4 +546,8 @@ rotation = Vector3(0, 0, 0)
 
 [node name="PlatformApproach" type="Marker3D" parent="."]
 position = Vector3(7, 0.05, 4)
+rotation = Vector3(0, 0, 0)
+
+[node name="StairsStart" type="Marker3D" parent="."]
+position = Vector3(3, 0.05, -9.5)
 rotation = Vector3(0, 0, 0)
