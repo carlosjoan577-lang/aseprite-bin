@@ -11,7 +11,7 @@ Layout (all BE): 'HVG1' u32 version=2, u32 shapeCount, u32 paintCount, u32 morph
           u32 vcount u32 icount u32 flags(bit0: u32 indices) | f32 ox,oy,scale | s16 q[2*vcount] (v = o + (q+32768)*scale) | u16|u32 i[icount]
 Coordinates are twips in the shape's local space (y down). Usage: bake_shapes.py <swf> <out.hvg> [-j N] [-v]
 """
-import argparse, logging, multiprocessing as mp, os, struct, sys, time
+import array, argparse, logging, multiprocessing as mp, os, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swfshape, swfextra
 
@@ -27,7 +27,7 @@ def ordered_parts(t):
     # Flash paints each style-change group (fills, then strokes) in sequence; later groups cover earlier strokes.
     items = [(it.get("group", 0), kind, it) for kind, lst in ((0, t["fills"]), (1, t["lines"])) for it in lst if len(it["tris"])]
     items.sort(key=lambda x: (x[0], x[1]))
-    return [(k, it["def"], it["tris"].v, it["tris"].i) for _, k, it in items]
+    return [(k, it["def"], array.array("d", it["tris"].v), array.array("I", it["tris"].i)) for _, k, it in items]  # lists would take 10 GB for a whole game
 
 def work(args):
     swf, lo, hi = args

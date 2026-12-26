@@ -29,7 +29,20 @@ Dados big-endian, lidos byte a byte. Sem exceções nem RTTI no que vai para o c
 
 ## Verificação
 
-@@VERIF@@
+Feito no PC (x86-64), salvo indicação:
+
+| O quê | Resultado |
+|---|---|
+| 589 cenas registradas, cada uma forçada por até 900 ticks | sem erro de script, exceto `EtPMap` forçada fora de contexto; pelo botão real o mapa abre sem erro |
+| Exploração automática por cliques, 6 jogos, várias sementes | 0 erros, 0 becos sem saída nas sementes finais; nem toda ramificação foi alcançada por cliques |
+| Imagem contra o ffdec (diferença média, de 255) | BtB 0,32; EtP 1,62; StD 0,41; ItA 1,03; FtC 0,41; CtM 0,75; CtM2 0,58, em 12 a 24 quadros por jogo |
+| 235 textos estáticos contra o ffdec | todos comparados; restam diferenças de suavização, piores casos conferidos a olho |
+| GPU (Vulkan por software, camada de validação ligada) contra a referência | pior média 1,08 de 255 nas cenas sorteadas |
+| Mixer contra o ffmpeg | amostras iguais; os últimos 30 samples de um arquivo diferem |
+| PowerPC 32-bit big-endian sob qemu | mesmos alvos e mesma imagem (1 pixel, 2 níveis) na cena testada; 142 MB de heap |
+
+**Não verificado:** compilação e link com o toolchain do xsdk (só a sintaxe de `platform_xenon*.cpp` e `main_xenon.cpp` contra os headers reais);
+execução num console; velocidade, uso de GPU e leitura de disco no hardware. Vídeos do jogo original não foram comparados quadro a quadro.
 
 ## 1. Inventário dos SWFs
 
