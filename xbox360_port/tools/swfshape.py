@@ -74,13 +74,14 @@ def linestyles(b, p, code):
         w = struct.unpack_from("<H", b, p)[0]; p += 2
         if code == 83:
             fl = struct.unpack_from("<H", b, p)[0]; p += 2
-            ls = {"width": w, "startcap": (fl >> 14) & 3, "join": (fl >> 12) & 3, "hasfill": (fl >> 11) & 1, "noclose": (fl >> 2) & 1, "endcap": fl & 3, "miter": 3.0}
+            # bit fields, first byte first: startcap 2, join 2, hasfill 1, ... | reserved 5, noclose 1, endcap 2
+            ls = {"width": w, "startcap": (fl >> 6) & 3, "join": (fl >> 4) & 3, "hasfill": (fl >> 3) & 1, "noclose": (fl >> 10) & 1, "endcap": (fl >> 8) & 3, "miter": 3.0}
             if ls["join"] == 2: ls["miter"] = struct.unpack_from("<H", b, p)[0] / 256.0; p += 2
             if ls["hasfill"]: ls["fill"], p = fillstyle(b, p, code)
             else: c, p = rgb(b, p, True); ls["fill"] = {"type": "solid", "color": c}
         else:
             c, p = rgb(b, p, code >= 32)
-            ls = {"width": w, "startcap": 1, "join": 0, "endcap": 1, "miter": 3.0, "fill": {"type": "solid", "color": c}}
+            ls = {"width": w, "startcap": 0, "join": 0, "endcap": 0, "miter": 3.0, "fill": {"type": "solid", "color": c}}  # always round before DefineShape4
         out.append(ls)
     return out, p
 
@@ -166,6 +167,19 @@ def _loops(segments):
 
 def _k(p): return (round(p[0], 3), round(p[1], 3))
 
+def _chains(segs):
+    """Joins consecutive open point lists that continue each other; drops repeated points."""
+    out = []
+    for s in segs:
+        if out and _k(out[-1][-1]) == _k(s[0]) and _k(out[-1][0]) != _k(out[-1][-1]): out[-1].extend(s[1:])
+        else: out.append(list(s))
+    res = []
+    for s in out:
+        c = [s[0]] + [b for a, b in zip(s, s[1:]) if _k(a) != _k(b)]
+        if len(c) == 1: c.append((c[0][0] + 0.5, c[0][1]))  # a dot: just its caps
+        res.append(c)
+    return res
+
 def _area(l): return 0.5 * sum(l[i][0] * l[(i + 1) % len(l)][1] - l[(i + 1) % len(l)][0] * l[i][1] for i in range(len(l)))
 
 class Mesh:
@@ -184,7 +198,7 @@ def _emit(mesh, verts, idx):
     mesh.i += [base + int(q) for q in idx]
 
 def tessellate(shape):
-    from shapely.geometry import Polygon, LineString
+    from shapely.geometry import Polygon, LineString, LinearRing
     from shapely.ops import unary_union
     import mapbox_earcut as earcut, numpy as np
     out = {"fills": [], "lines": []}
@@ -222,7 +236,11 @@ def tessellate(shape):
             ls = g["lines"][li - 1]; w = max(ls["width"], 20.0 if ls["width"] == 0 else ls["width"])
             cap = {0: "round", 1: "flat", 2: "square"}.get(ls["startcap"], "round") if "startcap" in ls else "round"
             capm = {"round": 1, "flat": 2, "square": 3}[cap]; join = {0: 1, 1: 3, 2: 2}.get(ls["join"], 1)
-            geoms = [LineString(s).buffer(w / 2.0, quad_segs=4, cap_style=capm, join_style=join, mitre_limit=ls["miter"]) for s in segs if len(s) >= 2]
+            geoms = []
+            for ch in _chains(segs):  # one stroke even where a fill change split its record, so caps only land on real ends
+                ring = len(ch) > 3 and _k(ch[0]) == _k(ch[-1]) and not ls.get("noclose")
+                geoms.append((LinearRing(ch) if ring else LineString(ch)).buffer(w / 2.0, quad_segs=4, cap_style=capm, join_style=join, mitre_limit=max(ls["miter"], 1.0)))
+            geoms = [x for x in geoms if not x.is_empty]
             if not geoms: continue
             u = unary_union(geoms); tris = Mesh()
             for part in (u.geoms if hasattr(u, "geoms") else [u]):

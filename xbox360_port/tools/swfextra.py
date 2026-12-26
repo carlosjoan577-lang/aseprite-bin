@@ -43,9 +43,7 @@ def fonts(swf):
                 wide = fl & 8; wo = fl & 8
                 fmt = "<%dI" if (fl & 8) else "<%dH"; sz = 4 if (fl & 8) else 2
                 offs = list(struct.unpack_from(fmt % n, b, q)); q += sz * n
-                base_tbl = q  # CodeTableOffset follows
-                q += sz
-                f.glyphs = [glyph_paths(b, base_tbl + o) if True else None for o in offs]  # offsets are relative to the first offset entry
+                f.glyphs = [glyph_paths(b, q - sz * n + o) for o in offs]  # relative to the start of the offset table
                 if code == 75: f.em = 20480.0
         except Exception as e:
             f.glyphs = []
@@ -108,6 +106,7 @@ def morph_fillstyle(b, p):
         n = b[p] & 15; p += 1; stops = []
         for _ in range(n):
             r0, c0 = b[p], tuple(b[p + 1:p + 5]); r1, c1 = b[p + 5], tuple(b[p + 6:p + 10]); p += 10; stops.append((r0, c0, r1, c1))
+        if t == 0x13: p += 4  # start and end focal points (none used away from 0 here)
         return {"type": {0x10: "linear", 0x12: "radial", 0x13: "focal"}[t], "m0": m0, "m1": m1, "stops": stops}, p
     if t in (0x40, 0x41, 0x42, 0x43):
         bid = struct.unpack_from("<H", b, p)[0]; r = Bits(b, p + 2); m0 = matrix(r); m1 = matrix(r)
@@ -123,7 +122,7 @@ def inst_fill(d, t):
 class MorphDef:
     def at(s, t):
         grp = {"fills": [inst_fill(f, t) for f in s.fills],
-               "lines": [{"width": lerp(w0, w1, t), "startcap": 1, "join": 0, "endcap": 1, "miter": 3.0, "fill": {"type": "solid", "color": mix_color(c0, c1, t)}} for w0, w1, c0, c1 in s.lines],
+               "lines": [dict(st, width=lerp(w0, w1, t), fill=inst_fill(f, t)) for w0, w1, f, st in s.lines],
                "paths": []}
         for p0, p1 in zip(s.start, s.end):
             segs = []; cur0 = p0["start"]; cur1 = p1["start"]
@@ -153,11 +152,13 @@ def morph_shapes(swf):
         m.lines = []
         for _ in range(n):
             w0, w1 = struct.unpack_from("<HH", b, q); q += 4
-            if code == 84:
-                q += 4  # start/end flags (caps/joins); miter only if join==miter: not handled, use defaults
-                c0, c1, q = mcolor(b, q)
-            else: c0, c1, q = mcolor(b, q)
-            m.lines.append((w0, w1, c0, c1))
+            st = {"startcap": 0, "join": 0, "endcap": 0, "miter": 3.0}; f = None
+            if code == 84:  # MORPHLINESTYLE2: LINESTYLE2's flags, one miter limit, colours or a fill
+                fl = struct.unpack_from("<H", b, q)[0]; q += 2; st = {"startcap": (fl >> 6) & 3, "join": (fl >> 4) & 3, "noclose": (fl >> 10) & 1, "endcap": (fl >> 8) & 3, "miter": 3.0}
+                if st["join"] == 2: st["miter"] = struct.unpack_from("<H", b, q)[0] / 256.0; q += 2
+                if (fl >> 3) & 1: f, q = morph_fillstyle(b, q)
+            if f is None: c0, c1, q = mcolor(b, q); f = {"type": "solid", "s": c0, "e": c1}
+            m.lines.append((w0, w1, f, st))
         try:
             r = Bits(b, q); m.start = read_records(b, r, 22, [], [], False)[0]["paths"]; q = r.pos
             r = Bits(b, q); m.end = read_records(b, r, 22, [], [], False)[0]["paths"]

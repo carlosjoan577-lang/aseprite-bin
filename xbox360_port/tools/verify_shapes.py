@@ -8,6 +8,14 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swfshape
 
+def rect_bytes(xmax, ymax):
+    n = max(xmax, ymax).bit_length() + 1; bits = f"{n:05b}" + "".join(format(v, f"0{n}b") for v in (0, xmax, 0, ymax)); bits += "0" * (-len(bits) % 8)
+    return int(bits, 2).to_bytes(len(bits) // 8, "big")
+
+def plain_stroke(t):  # True if every line style of a DefineShape4 is the default round one
+    try: return all(l["startcap"] == 0 and l["join"] == 0 and not l["hasfill"] for g in swfshape.parse_shape(t[1], t[2], 83)["groups"] for l in g["lines"])
+    except Exception: return False
+
 def tagbytes(code, payload):
     return struct.pack("<H", code << 6 | 63) + struct.pack("<I", len(payload)) + payload
 
@@ -29,11 +37,12 @@ def render(sh, tess, scale=1 / 20.0, ss=4):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("swf"); ap.add_argument("ffdec"); ap.add_argument("work")
-    ap.add_argument("--count", type=int, default=150); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--ids"); a = ap.parse_args()
+    ap.add_argument("--count", type=int, default=150); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--ids"); ap.add_argument("--strokes", action="store_true", help="only DefineShape4 with caps, joins or stroke fills of their own"); a = ap.parse_args()
     random.seed(a.seed); os.makedirs(a.work, exist_ok=True)
-    allsh = list(swfshape.iter_shapes(a.swf)); pick = [t for t in allsh if str(struct.unpack_from('<H', t[1], t[2])[0]) in a.ids.split(',')] if a.ids else random.sample(allsh, min(a.count, len(allsh)))
+    allsh = list(swfshape.iter_shapes(a.swf))
+    if a.strokes: random.shuffle(allsh); allsh = [t for t in [t for t in allsh if t[0] == 83][:a.count * 40] if not plain_stroke(t)]; a.count = min(a.count, len(allsh)); print(len(allsh), "candidates")
+    pick = [t for t in allsh if str(struct.unpack_from('<H', t[1], t[2])[0]) in a.ids.split(',')] if a.ids else random.sample(allsh, min(a.count, len(allsh)))
     raw = b"".join(body[ts:ts + tl] for code, body, pos, ts, tl in pick)
-    from render_sprite import rect_bytes
     rect = rect_bytes(16000, 8000)
     out = rect + struct.pack("<HH", 24 * 256, 1) + raw + struct.pack("<H", 1 << 6) + struct.pack("<H", 0)
     swf = os.path.join(a.work, "pick.swf"); open(swf, "wb").write(b"FWS" + bytes([32]) + struct.pack("<I", 8 + len(out)) + out)
