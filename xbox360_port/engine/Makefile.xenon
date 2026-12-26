@@ -1,0 +1,34 @@
+# Console build: henry.xex from xsdk + vulkan4xenon. Needs both libraries built (README_XENON.md has every step):
+#   make -f Makefile.xenon XSDK=~/xsdk V4X=~/vulkan4xenon [TOOLCHAIN=~/xsdk-gcc/bin/powerpc-xsdk-elf-]
+XSDK ?= $(HOME)/xsdk
+V4X ?= $(HOME)/vulkan4xenon
+TOOLCHAIN ?= $(HOME)/xsdk-gcc/bin/powerpc-xsdk-elf-
+CXX := $(TOOLCHAIN)g++
+CC := $(TOOLCHAIN)gcc
+PYTHON ?= python3
+BUILD ?= build-xenon
+
+INCLUDES := -Iinclude -Isrc -Ithird_party -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include -I$(XSDK)/include
+CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti $(INCLUDES) -MMD -MP
+CFLAGS := -mcpu=cell -fno-pic -std=gnu17 -O2 -g $(INCLUDES) -MMD -MP
+LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
+LIBS := -Wl,--start-group $(V4X)/build/libvulkan4xenon.a -lstdc++ $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
+
+SRC := avm avm_core flashplayer flash_api vector raster assets input mixer frontend vkdraw platform_xenon platform_xenon_vk main_xenon
+OBJ := $(SRC:%=$(BUILD)/%.o) $(BUILD)/hs_shaders.o
+
+.PHONY: all clean
+all: $(BUILD)/henry.xex
+$(BUILD)/%.o: src/%.cpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+$(BUILD)/%.o: src/%.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/henry.elf: $(OBJ) $(V4X)/build/libvulkan4xenon.a $(XSDK)/build/libxsdk.a
+	$(CXX) $(LDFLAGS) -Wl,-Map,$(BUILD)/henry.map -o $@ $(OBJ) $(LIBS)
+$(BUILD)/henry.xex: $(BUILD)/henry.elf
+	$(PYTHON) $(XSDK)/tools/elf2xex.py $< $@
+clean:
+	rm -rf $(BUILD)
+-include $(OBJ:.o=.d)

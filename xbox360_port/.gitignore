@@ -1,0 +1,10 @@
+# bulk, reproducible artefacts - regenerate with tools/ (see PORT_ARCHITECTURE.md "Reproduzir")
+extracted_assets/
+baked/*/audio/
+baked/*/frames/
+*.swf
+*.7z*
+build/
+baked/*/shapes.hvg
+baked/*/timeline.htl
+tools/__pycache__/
