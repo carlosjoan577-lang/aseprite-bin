@@ -4,10 +4,21 @@ import numpy as np
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 
+def plain(b):
+    """so os blocos de pixel do PNG: metadados quebrados de editores fazem o leitor recusar a imagem"""
+    if b[:8] != b'\x89PNG\r\n\x1a\n': return b
+    o, i = b[:8], 8
+    while i + 12 <= len(b):
+        n = int.from_bytes(b[i:i + 4], 'big'); c = b[i:i + 12 + n]
+        if c[4:8] in (b'IHDR', b'PLTE', b'tRNS', b'IDAT', b'IEND'): o += c
+        i += 12 + n
+    return o
+
 class Bake:
     def __init__(s, d, jars, vis_so):
         s.j = json.load(open(os.path.join(d, 'bake.json'))); s.F = np.fromfile(os.path.join(d, 'bake.bin'), '>f4').astype('f4')
-        s.zips = [zipfile.ZipFile(x) for x in jars]; s.tex = {}; s.lib = ctypes.CDLL(vis_so)
+        # jar em memoria: os processos filhos nao dividem o cursor do arquivo
+        s.zips = [zipfile.ZipFile(io.BytesIO(open(x, 'rb').read())) for x in jars]; s.tex = {}; s.lib = ctypes.CDLL(vis_so)
     def read(s, path):
         for z in s.zips:
             try: return z.read(path)
@@ -16,7 +27,7 @@ class Bake:
     def asset(s, rl): ns, p = rl.split(':', 1); return s.read('assets/%s/%s' % (ns, p))
     def image(s, rl):
         if rl not in s.tex:
-            b = s.asset(rl); s.tex[rl] = np.array(Image.open(io.BytesIO(b)).convert('RGBA')) if b else None
+            b = s.asset(rl); s.tex[rl] = np.array(Image.open(io.BytesIO(plain(b))).convert('RGBA')) if b else None
         return s.tex[rl]
     def mesh(s, i): o, n = s.j['meshes'][i]; o //= 4; return s.F[o:o + n * 20].reshape(n, 4, 5)
     def track(s, d, n): k = 9 if d['canon'] else 12; o = d['track'] // 4; return s.F[o:o + n * k].reshape(n, k).astype('f8')
