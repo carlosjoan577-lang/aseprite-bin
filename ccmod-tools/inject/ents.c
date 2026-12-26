@@ -1,8 +1,5 @@
 /* Entidades: preenche ModInfo para o RegisterAll nativo, amplia as vagas de 48 para 56 e liga modelo, som, IA e ovos. */
 #include "cc.h"
-#define SLOTS 0x83d64218 /* mesma metade baixa do original (83c34218): basta trocar o lis; ver slots.json */
-#define NSLOT 56
-#define SLOTSZ 248
 //@ slots 83d64218
 /* limites 48 -> 56 e tipos 501 -> 509 */
 //@ w 8379a960 2f0a0038
@@ -37,6 +34,7 @@ GAME(0x837a7f28, void, RegisterAll, (void));
 GAME(0x8379cd88, void *, CtorMonster, (void *m, void *lv, i32 slot));
 GAME(0x8379dc30, void *, CtorPathfinder, (void *m, void *lv, i32 slot));
 GAME(0x82ba2a48, void, Decref, (void *rc));
+GAME(0x833167c8, u32, Level_isDay, (void *lv));
 typedef struct { Str key, cls, cat; void *ref; float w, h; u8 fire, attrs, rend, place, pad[4]; double hp, speed, dmg, range, armor; } EntityInfo;
 typedef struct { Str file, id, name, ver, cls; u8 failed, pad[3]; Str reason, stage, detail; Vec entries, blocks, items, entities, notes; u32 subs; } ModInfo;
 _Static_assert(sizeof(EntityInfo) == 144, "EntityInfo"); _Static_assert(sizeof(ModInfo) == 312, "ModInfo"); _Static_assert(__builtin_offsetof(ModInfo, entities) == 276, "ModInfo.entities");
@@ -65,12 +63,17 @@ void *ModAt(i32 i) { return i >= 0 && i < g_nMods ? g_info + i : NULL; }
 void h_RegisterAll(void) { i32 i; RegisterAll(); for (i = 0; i < NSLOT; i++) { u8 *s = P(u8, SLOTS + SLOTSZ * i); CEnt *e = s[0] ? ent_of(AT(i32, s, 4), NULL) : NULL; if (e) wstr_set((WStr *)(s + 64), e->name); } }
 i32 EggColours(i32 aux, u32 *a, u32 *b) { u32 s = aux - 2500; if (s >= NSLOT || !P(u8, SLOTS + SLOTSZ * s)[0]) return 0; CEnt *e = ent_of(AT(i32, SLOTS + SLOTSZ * s, 4), NULL); if (!e) return 0; *a = e->egg1; *b = e->egg2; return 1; }
 
+/* ---- de dia os animatronicos ficam parados: LivingEntity::isImmobile, slot 688 das duas vtables de CCJavaMobT ---- */
+//@ ptr 821c3114 h_immobile
+//@ ptr 821c355c h_immobile
+GAME(0x83521908, u32, isImmobile, (void *m));
+u32 h_immobile(void *m) { CEnt *e; if (isImmobile(m) & 255) return 1; return g_nMods && (e = ent_by(m, NULL)) && e->flags & 16 && Level_isDay(AT(void *, m, 56)) & 255; }
+
 /* ---- IA: o mod so deixa atacar em certas horas ---- */
 //@ bl 837003f0 h_targets
 GAME(0x83845880, void, GoalSelector_tick, (void *g));
 GAME(0x836ff2d0, void, Mob_persist, (void *m));
 GAME(0x83700ce0, void, Mob_setTarget, (void *m, void *sp));
-GAME(0x833167c8, u32, Level_isDay, (void *lv));
 void h_targets(void *sel, i32 a, i32 b, i32 c, i32 d, i32 e, i32 f, unsigned long long *regs) {
     void *mob = (void *)(u32)regs[31 - 14]; CEnt *k = g_nMods ? ent_by(mob, NULL) : NULL;
     if (k) { Mob_persist(mob); if (!(k->flags & (Level_isDay(AT(void *, mob, 56)) & 255 ? 4 : 8))) { u32 none[2] = {0, 0}; if (AT(u32, mob, 836)) Mob_setTarget(mob, none); return; } }

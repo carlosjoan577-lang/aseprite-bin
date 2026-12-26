@@ -71,7 +71,7 @@ void LoadAll(void) {
     *S_FRAMEFN = 0; scan();
     for (i = 0; i < g_nFound; i++) {
         i32 h; if (g_nMods == MAXMODS) g_found[i].on = 0; Ccm *c = g_found[i].on ? open_mod(g_found[i].file, &h) : NULL;
-        if (!c) { g_found[i].on = 0; continue; }
+        if (!c) { g_found[i].on = g_found[i].was = 0; continue; }
         Mod *d = g_mod + g_nMods++; cc_strcpy(d->file, g_found[i].file, 40); d->c = c; d->h = h; d->baseModel = g_nMods > 1 ? d[-1].baseModel + d[-1].c->nModels : 0; nb += c->nBlocks; ni += c->nItems;
     }
     if (!g_nMods) return;
@@ -83,7 +83,7 @@ void LoadAll(void) {
         str_set((Str *)def, g_mod[m].file); str_set((Str *)(def + 28), g_mod[m].file); wstr_set((WStr *)(def + 56), c->name); str_set((Str *)(def + 84), c->ver); str_set((Str *)(def + 112), "ccm"); def[140] = 1; AT(u32, def, 164) = 15; AT(i32, def, 280) = c->nBlocks + c->nItems + c->nEnts;
         for (i = 0; i < c->nBlocks && b < be; i++, b++) {
             CBlock *s = c->blocks + i; const char *n = tail(s->key); memset(b, 0, sizeof *b); str_set(&b->key, s->key); ns(&b->ns, s->key); str_set(&b->name, n); wstr_set(&b->label, s->label); str_set(&b->side, n); str_set(&b->top, n); str_set(&b->bottom, n);
-            b->cSide = b->cTop = b->cBottom = cell(&nc, used, 1, s->png, s->npng, n); b->hard = s->hard; b->light = s->light; b->transparent = !s->opaque; str_set(&b->shape, ""); str_set(&b->drop, s->drop ? s->drop : ""); b->dmin = s->dmin; b->dmax = s->dmax; b->nodrop = !s->drop; b->mod = m; b->tileId = -1; b->java = -1; b->material = MaterialKind(s->mat);
+            b->cSide = b->cTop = b->cBottom = cell(&nc, used, 1, s->png, s->npng, n); b->hard = s->hard; b->light = s->light; b->transparent = !(s->opaque & 1); str_set(&b->shape, ""); str_set(&b->drop, s->drop ? s->drop : ""); b->dmin = s->dmin; b->dmax = s->dmax; b->nodrop = !s->drop; b->mod = m; b->tileId = -1; b->java = -1; b->material = MaterialKind(s->mat);
             *map_si(S_IDBLOCKS, &b->key) = s->id;
         }
         for (i = 0; i < c->nItems && t < te; i++, t++) {

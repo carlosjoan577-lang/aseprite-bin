@@ -1,16 +1,42 @@
-# ccmod-tools — ConsoleCraft (Xbox 360) mod compatibility work
+# ccmod-tools: mods Forge 1.12.x no ConsoleCraft (Xbox 360)
 
-Ferramentas e notas para estender o build ConsoleCraft (Minecraft Xbox 360 + CCJvm) com mods Java 1.12.x.
-Nada aqui foi testado no jogo; só análise estática do build recebido.
+O console não roda Java. O mod é executado uma vez no computador, vira dados nativos (`.ccm` + WAV), e um código PowerPC
+injetado no executável registra e desenha tudo com as funções do próprio jogo.
 
-## Ferramentas (tools/)
-- `unxex.py <in.xex> <out.pe>` — decifra (chave devkit) e descompacta (basic) o XEX para PE em layout de memória (offset = VA - 0x82000000).
-- `repack_pdb.py <in.pdb> <out.pdb>` — reempacota o PDB MSF de blocos 1024 B em 4096 B para o `llvm-pdbutil` abrir.
-- `dis.py <VA> [bytes]` — desmonta PPC32 (llvm-mc) com `bl` resolvido por nomes do `.map`. Variável `CCWORK` aponta para a pasta de trabalho (espera `pdb/Minecraft.Client.pe`, `pdb/funcsizes.json`, `extract/X360_Release/Minecraft.Client.map`).
-- `cpscan.py <dir> <out.json>` — varre `.class` de um mod e lista as classes/membros externos que ele usa.
+| Pasta | Função |
+|---|---|
+| `baker/` | Executa o mod Forge 1.12.x no computador e grava blocos, itens, entidades, animações e sons |
+| `converter/` | Transforma essa gravação em `.ccm` (malha só com faces visíveis, um atlas por modelo, ossos em forma fechada) |
+| `inject/` | Código C para PowerPC, montador (`build.py`), recompositor de XEX (`xex.py`) e interpretador PowerPC de teste (`ppc.c`, `emu.py`) |
+| `menu/` | Gera as imagens da tela inicial e do painel Mods a partir de uma captura 16:9 |
+| `test/` | Testes que rodam o executável remendado no interpretador |
+| `tools/` | Utilitários de XEX, PDB e classes |
 
-## Achados-chave (ver docs/)
-1. O `.xex` embute um **jar Java 8 de 1.033.072 bytes** (975 classes) em 6 partes (`g_ccjvmRuntimePart1..6`, tamanho em `g_ccjvmRuntimeJarSize`), com a camada Forge 1.16.5 (`ccjvm/forge/*`, `net/minecraft/*`, `net/minecraftforge/*`) e uma mini biblioteca `java/*`.
-   A camada de compatibilidade 1.12.x pode ser escrita em Java e empacotada junto do mod convertido, sem patch PowerPC.
-2. Menu principal: `CScene_Main::javaBuild` (0x82f0f518) usa visuais XUI nomeados (`btn_%ls_n/h`) e a tabela de botões em 0x829649b0 (6 entradas de 24 B: nome, x, y, w, h, id).
-3. Layouts de modelo no runtime: `ccforge::ModelBox` (56 B), `ModelPartInfo` (60 B), `EntityModelInfo` (384 B).
+## Montagem
+
+```sh
+python3 inject/xex.py extrai Minecraft.Client.xex jogo.pe
+python3 inject/build.py jogo.pe novo.pe --dir obj        # clang-18 e lld-18
+python3 inject/xex.py monta Minecraft.Client.xex novo.pe saida.xex
+```
+
+`xex.py` exige `pycryptodome`. Ele refaz os SHA-1 de página e de cabeçalho; a assinatura RSA fica a antiga, então o arquivo
+só abre em console destravado, devkit ou emulador.
+
+## No console
+
+- `mods/<nome>.ccm`: um arquivo por mod. Sons ficam no caminho gravado dentro dele (`mods/fnaf/*.wav`).
+- `mods/ativados.txt`: nomes ligados, um por linha. Sem o arquivo, todo mod fica desligado. O painel **Mods** grava esse arquivo.
+- Limites: 8 mods ligados, 56 tipos de criatura ao todo, 256 eventos de som, 14 MB de modelos na memória de vídeo (pico 28 MB).
+
+## Injeção
+
+Código em `0x83d10000` e dados em `0x83d40000`, dentro de `.reloc`, que uma imagem de base fixa não usa. Os ganchos são
+declarados no topo de cada `.c` com `//@`. A tabela de criaturas do jogo (48 vagas) foi movida para `0x83d64218` com 56.
+Todos os endereços valem só para o build recebido; `build.py` confere os pontos de `bl` e da tabela de criaturas antes de trocar.
+
+## O que os testes cobrem
+
+`test/` roda com o diretório de trabalho apontando para uma pasta com `new.pe`, `pdb/`, `obj/`, `ccm/`, `gui/` e `disco/`.
+Verificam registro, colisão, colocação, desenho comparado ao conversor, criação das criaturas, regra de dia/noite, sons, aba
+criativa e menu. Não simulam GPU, áudio nem uma partida inteira. **Nada foi executado em console real ou no Xenia.**

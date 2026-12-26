@@ -16,7 +16,7 @@ GAME(0x833192a0, i32, Level_setData, (void *lv, i32 x, i32 y, i32 z, i32 d, i32 
 //@ fn t_placed
 //@ fn t_placedBy
 #define VT 119
-static u32 g_vtfull[VT + 1]; /* a palavra antes da vtable e a RTTI, usada por dynamic_cast */
+static u32 g_vtfull[VT + 1], g_seatfull[VT + 1]; /* a palavra antes da vtable e a RTTI, usada por dynamic_cast */
 #define g_vt (g_vtfull + 1)
 static CBlock *g_byTile[256]; static i32 g_modelOf[256]; /* id 2600..2855 */
 #define ID(t) AT(i32, t, 32)
@@ -58,6 +58,10 @@ void h_CreateTiles(void) {
         if (!any++) { memcpy(g_vtfull, *(u32 **)t - 1, sizeof g_vtfull);
             g_vt[28 / 4] = 0x83465f88; g_vt[36 / 4] = 0x83465f78; g_vt[120 / 4] = 0x83465f80; /* isCubeShaped, getRenderShape = 41, isSolidRender (do rebolo nativo) */
             g_vt[44 / 4] = (u32)t_javaModel_g; g_vt[108 / 4] = (u32)t_tileAABB_g; g_vt[116 / 4] = (u32)t_getAABB_g; g_vt[256 / 4] = (u32)t_placed_g; g_vt[272 / 4] = (u32)t_updateShape_g; g_vt[332 / 4] = (u32)t_defaultShape_g; g_vt[356 / 4] = (u32)t_placedBy_g; }
+        if (b->opaque & 2) { /* cadeira: sentar e a acao da almofada nativa, que so usa a posicao */
+            if (!g_seatfull[1]) { memcpy(g_seatfull, g_vtfull, sizeof g_vtfull); g_seatfull[1 + 240 / 4] = 0x83374028; g_seatfull[1 + 244 / 4] = 0x83378020; }
+            *(u32 **)t = g_seatfull + 1; shape(t, 0); continue;
+        }
         *(u32 **)t = g_vt; shape(t, 0);
     }
 }

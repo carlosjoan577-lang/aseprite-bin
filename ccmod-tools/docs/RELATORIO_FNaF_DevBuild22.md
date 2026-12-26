@@ -1,5 +1,7 @@
 # FNaF Universe Mod 1.12.2 DevBuild22 — relatório de análise (fase 1)
 
+> Histórico: análise inicial. O caminho adotado depois (execução no computador e código nativo injetado) está em `../README.md`.
+
 Fonte: `FNaFUniverseMod1.12.2_DevBuild22.7z` (2 partes, integridade OK), já vem como jar descompactado.
 Ferramenta: `tools/cpscan.py` (lê o constant pool de cada .class). Dados brutos: `report.json`.
 

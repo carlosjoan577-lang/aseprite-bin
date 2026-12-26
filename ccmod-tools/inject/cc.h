@@ -58,11 +58,14 @@ float cc_sqrt(float x); float cc_sin(float x); float cc_cos(float x);
 static inline void sync_w(void) { __asm__ volatile("lwsync" ::: "memory"); }
 #define DEG 0.017453292f
 /* chamadas virtuais do jogo passam por um thunk generico (endereco no r11) */
-i32 vcall4(void *t, i32 slot, i32 a, i32 b, i32 c) __asm__("vcallx"); i32 vcall6(void *t, i32 slot, i32 a, i32 b, i32 c, i32 d, i32 e) __asm__("vcallx");
+void vcallf(void *t, i32 slot, i32 a, float b, float c) __asm__("vcallx"); i32 vcall4(void *t, i32 slot, i32 a, i32 b, i32 c) __asm__("vcallx"); i32 vcall6(void *t, i32 slot, i32 a, i32 b, i32 c, i32 d, i32 e) __asm__("vcallx");
 typedef struct { i32 x, z; i16 y; u8 data, miss; i32 id; } Prop;
 #define MAXPROP 4096
 extern Prop g_prop[MAXPROP]; extern i32 g_nProp; CBlock *block_of(i32 id, i32 *model);
 int model_ready(i32 gid); void model_draw(i32 gid, const float *root, const float *pose, i32 walk); void model_bind(i32 gid); u32 model_tex(i32 gid); void draw_frame(void);
 CEnt *ent_of(i32 handle, i32 *gid);
+#define SLOTS 0x83d64218 /* mesma metade baixa do original (83c34218): basta trocar o lis; ver slots.json */
+#define NSLOT 56
+#define SLOTSZ 248
 #include "thunks.h"
 #endif

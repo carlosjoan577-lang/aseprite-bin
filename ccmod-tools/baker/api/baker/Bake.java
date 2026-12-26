@@ -153,7 +153,7 @@ public final class Bake {
         o.add("place", pl);
         List<Object> pr = new ArrayList<>(problems);
         for (int m = 0; m < 16; m++) { final int meta = m; sw.clear(); pp.played.clear(); IBlockState s = val(w, () -> b.func_176203_a(meta), def); sw.blocks.put(p, s); boolean r = false; try { r = b.func_180639_a(sw, p, s, pp, EnumHand.MAIN_HAND, EnumFacing.UP, .5f, .5f, .5f); } catch (Throwable t) { if (m == 0) o.addProperty("useError", String.valueOf(t)); } IBlockState e = sw.blocks.get(p); us.add(!r && e == s ? -1 : e != null && e.func_177230_c() == b ? b.func_176201_c(e) : -1); if (m == 0) for (String x : sw.sounds) snd.add(x); }
-        o.add("use", us); o.add("useSounds", snd); return o;
+        o.add("use", us); o.add("useSounds", snd); o.addProperty("seat", pp.riding != null); return o;
     }
 
     static JsonObject item(Item i) {
@@ -193,7 +193,7 @@ public final class Bake {
             JsonArray sn = new JsonArray(); String[] ss = val(w + " sons", l::sounds, new String[4]); for (String x : ss) sn.add(x); o.add("sounds", sn);
             JsonObject amb = new JsonObject(); Map<String, Integer> hits = new TreeMap<>(); attempt(w + " ambiente", () -> { for (int i = 0; i < 3000; i++) { String x = l.sounds()[0]; if (x != null) hits.merge(x, 1, Integer::sum); } }); for (Map.Entry<String, Integer> x : hits.entrySet()) amb.addProperty(x.getKey(), x.getValue() / 3000.0); o.add("ambient", amb);
             attempt(w + " dano", () -> { EntityPlayer v = new EntityPlayer(cw); l.func_70652_k(v); o.addProperty("damage", v.hurtTimes > 0 ? v.hurtAmount : 0); });
-            JsonObject ai = new JsonObject(); for (boolean day : new boolean[]{true, false}) { Entity q = val(w, () -> (Entity) c.getConstructor(World.class).newInstance(World.SERVER), null); World.SERVER.day = day; if (q instanceof EntityLiving z) { attempt(w + " IA", () -> { z.tickAI(); z.tickAI(); }); JsonArray a = new JsonArray(); for (EntityAIBase x : z.field_70714_bg.all.keySet()) a.add(x.getClass().getName()); for (EntityAIBase x : z.field_70715_bh.all.keySet()) a.add("alvo:" + x.getClass().getName()); ai.add(day ? "day" : "night", a); } } World.SERVER.day = false; o.add("ai", ai);
+            JsonObject ai = new JsonObject(); for (boolean day : new boolean[]{true, false}) { Entity q = val(w, () -> (Entity) c.getConstructor(World.class).newInstance(World.SERVER), null); World.SERVER.day = day; if (q instanceof EntityLiving z) { attempt(w + " IA", () -> { z.tickAI(); z.tickAI(); }); JsonArray a = new JsonArray(); for (EntityAIBase x : z.field_70714_bg.all.keySet()) a.add(x.getClass().getName()); for (EntityAIBase x : z.field_70715_bh.all.keySet()) a.add("alvo:" + x.getClass().getName()); ai.add(day ? "day" : "night", a); } } World.SERVER.day = false; o.add("ai", ai); cw.day = true; o.addProperty("immobileDay", val(w + " imovel", l::immobile, false)); cw.day = false;
         }
         Object rf = RenderingRegistry.ALL.get(c); if (rf == null) return o;
         Render r = rf instanceof IRenderFactory f ? f.createRenderFor(net.minecraft.client.Minecraft.func_71410_x().func_175598_ae()) : (Render) rf;
