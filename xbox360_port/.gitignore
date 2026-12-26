@@ -7,3 +7,4 @@ baked/*/frames/
 build/
 baked/*/shapes.hvg
 baked/*/timeline.htl
+tools/__pycache__/

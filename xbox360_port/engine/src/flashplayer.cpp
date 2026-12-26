@@ -133,6 +133,12 @@ bool Player::Boot(std::string* err) {
   ConstructNode(root); return true;
 }
 
+Node* Player::ShowSprite(const std::string& lib, uint16_t id, float scale) {
+  std::string err; Lib* l = LoadLib(lib, &err); if (!l || !l->tl.Sprite(id)) return nullptr;
+  raw_ = true; loads_.clear(); timers_.clear(); while (!stage_->kids.empty()) Detach(stage_->kids.back(), false);
+  Node* n = NewNode(l, id, cClip_); Attach(stage_, n, -1); n->m[0] = n->m[3] = scale; ConstructNode(n); return n;
+}
+
 // ---------------------------------------------------------------- nodes
 Node* Player::NewNode(Lib* lib, uint16_t ch, Class* cls) { Node* n = static_cast<Node*>(vm_.Alloc(cls)); if (lib) Bind(n, lib, ch); return n; }
 
@@ -155,7 +161,7 @@ Node* Player::PlaceChild(Node* p, const Place& pl, uint16_t frame, std::vector<N
   const CharType t = p->lib->tl.TypeOf(pl.ch); if (t == kCharNone || t == kCharSound || t == kCharFont) return nullptr;
   Class* c = t == kCharSprite ? cClip_ : t == kCharButton ? cButton_ : t == kCharEdit ? cText_ : cShape_;
   auto s = p->lib->symbols.find(pl.ch);
-  if (s != p->lib->symbols.end()) {
+  if (!raw_ && s != p->lib->symbols.end()) {
     bool f = false; Value v = vm_.FindDefByName(s->second, &f); if (vm_.thrown) vm_.Report(s->second.c_str());
     if (f && v.IsObj() && v.o->kind == K::Class && static_cast<Class*>(v.o)->Is(cNode_)) c = static_cast<Class*>(v.o);
   }

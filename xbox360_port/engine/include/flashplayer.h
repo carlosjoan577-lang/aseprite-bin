@@ -95,6 +95,7 @@ class Player {
   Player(IFileSystem& fs, IAudio* audio, PlayerConfig cfg);
   ~Player();
   bool Boot(std::string* err);
+  Node* ShowSprite(const std::string& lib, uint16_t id, float scale);  // tests: one clip alone on the stage, timeline only, no scripts
   void Tick();                               // one frame at frameRate()
   float frameRate() const { return fps_; }
   float stageW() const { return stageW_; }
@@ -174,7 +175,7 @@ class Player {
   float mx_ = -1000, my_ = -1000, fps_ = 24, stageW_ = 853, stageH_ = 480;
   uint32_t tick_ = 0;
   double time_ = 0;
-  bool exit_ = false, cursorHidden_ = false;
+  bool raw_ = false, exit_ = false, cursorHidden_ = false;
   float drawScale_ = 1;
   size_t liveAfterGc_ = 0;
   std::vector<Voice> voices_;

@@ -6,6 +6,9 @@
 #include <fstream>
 
 #include "flashplayer.h"
+#ifdef HS_VK
+#include "vkoffscreen.h"
+#endif
 #include "platform_host.h"
 
 using namespace hs;
@@ -19,6 +22,7 @@ const char* kHelp =
     "       targets     list clickable targets    tree        dump the display list\n"
     "       scene:M,NAME start scene NAME of running main class M (e.g. scene:FtC,FtCToolgun)\n"
     "       game:N      write a save that unlocks everything, boot straight into game N (0-5, first step only)\n"
+    "       sprite:LIB,ID,FRAME,SCALE,FILE  render one clip alone (no scripts), e.g. for comparison with ffdec\n"
     "       key:C       key press                 exit code: 0 ok, 1 usage/boot, 2 step failed, 3 script errors were raised\n";
 void Snap(Player& p, float scale, int ss, const std::string& file) {
   std::vector<DrawCmd> l; p.BuildDrawList(scale * float(ss), &l); int w = int(p.stageW() * scale + .5f), h = int(p.stageH() * scale + .5f);
@@ -27,6 +31,9 @@ void Snap(Player& p, float scale, int ss, const std::string& file) {
   for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) for (int k = 0; k < 4; ++k) { float a = 0; for (int j = 0; j < ss; ++j) for (int i = 0; i < ss; ++i) a += c.px[(size_t(y * ss + j) * size_t(c.w) + size_t(x * ss + i)) * 4 + size_t(k)]; img.rgba[(size_t(y) * size_t(w) + size_t(x)) * 4 + size_t(k)] = uint8_t(a / float(ss * ss) * 255.f + .5f); }
   r.Begin(0xFFFFFFFF); TexId t = r.CreateTexture(img); r.DrawTexture(t, {0, 0, w, h}, {0, 0, w, h}, 0xFFFFFFFF); r.SavePng(file);
 }
+#ifdef HS_VK
+void SavePixels(int w, int h, const std::vector<uint8_t>& px, const std::string& file) { Image im; im.w = w; im.h = h; im.rgba = px; SoftRenderer r(w, h); r.Begin(0xFFFFFFFF); r.DrawTexture(r.CreateTexture(im), {0, 0, w, h}, {0, 0, w, h}, 0xFFFFFFFF); r.SavePng(file); }
+#endif
 void Tree(Player& p, const Node* n, int d) {
   std::printf("%*s%s ch%d d%d %s%s%s m[%.2f %.2f %.2f %.2f %.1f %.1f] a%.2f%s\n", d * 2, "", n->cls ? n->cls->name.c_str() : "?", n->ch, n->depth, n->name.c_str(), n->def && n->def->frames > 1 ? ("@" + std::to_string(n->frame) + (n->playing ? ">" : "")).c_str() : "", n->visible ? "" : " hidden", n->m[0], n->m[1], n->m[2], n->m[3], n->m[4] / 20, n->m[5] / 20, n->cx[3], n->clip ? " MASK" : "");
   for (const Node* k : n->kids) Tree(p, k, d + 1);
@@ -63,6 +70,21 @@ int main(int argc, char** argv) {
     else if (op == "key") p.KeyDown(arg[0]);
     else if (op == "tree") Tree(p, p.stage(), 0);
     else if (op == "targets") { p.Targets(&t); std::printf("tick %u: %zu targets\n", p.tick(), t.size()); for (auto& e : t) std::printf("  (%.0f,%.0f) [%.0f %.0f %.0f %.0f] %s\n", e.x, e.y, e.box[0], e.box[1], e.box[2], e.box[3], p.Describe(e.node).c_str()); }
+    else if (op == "sprite") {
+      char lib[64], file[512]; int id = 0, fr = 1; float sc = 1; if (std::sscanf(arg.c_str(), "%63[^,],%d,%d,%f,%511s", lib, &id, &fr, &sc, file) != 5) return 1;
+      if (!p.ShowSprite(lib, uint16_t(id), sc)) { std::fprintf(stderr, "no sprite %s\n", arg.c_str()); return 2; }
+      p.Tick(); for (int k = 1; k < fr; ++k) p.Tick();
+      Snap(p, scale, ss, file);
+    }
+#ifdef HS_VK
+    else if (op == "vkcmp") {  // same draw list through the GPU back-end (offscreen) and the software one
+      static OffscreenVk vk; std::vector<uint8_t> g; std::vector<DrawCmd> c; const int W = int(p.stageW()), H = int(p.stageH()); p.BuildDrawList(1, &c); if (!vk.Render(c, W, H, &g)) return 2;
+      std::vector<DrawCmd> c4; p.BuildDrawList(2, &c4); Canvas big(W * 2, H * 2); Rasterize(c4, &big, 2); double sum = 0; size_t over = 0; std::vector<uint8_t> ref(size_t(W) * size_t(H) * 4, 255);
+      for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) { bool o = false; for (size_t k = 0; k < 3; ++k) { float v = 0; for (int q = 0; q < 4; ++q) { const float* f = &big.px[(size_t(y * 2 + q / 2) * size_t(W) * 2 + size_t(x * 2 + q % 2)) * 4]; v += (f[k] + 1 - f[3]) * 63.75f; } const size_t i = (size_t(y) * size_t(W) + size_t(x)) * 4 + k; ref[i] = uint8_t(std::clamp(v, 0.f, 255.f)); const int d = std::abs(int(ref[i]) - int(g[i])); sum += d; o |= d > 48; } over += o; }
+      const auto& st = vk.stats(); std::printf("vkcmp %s: mean %.3f  pixels off by >48: %zu  draws %u layers %u (cached %u) passes %u samples %u meshes %.1f MB layers %.1f MB\n", arg.c_str(), sum / (double(W) * H * 3), over, st.draws, st.layers, st.layerHits, st.passes, st.samples, double(st.meshBytes) / 1048576, double(st.layerBytes) / 1048576);
+      if (!arg.empty()) { SavePixels(W, H, g, arg + "_gpu.png"); SavePixels(W, H, ref, arg + "_cpu.png"); }
+    }
+#endif
     else if (op == "scene") {
       const std::string m = arg.substr(0, arg.find(',')), nm = arg.substr(arg.find(',') + 1); av::VM& vm = p.vm(); bool ok = false;
       av::Value c = vm.FindDef("com.innersloth.henry." + m, m + "Main", &ok), i = ok ? vm.Get(c, "instance") : av::Value(), n = vm.Str(nm); if (!i.IsObj()) { std::fprintf(stderr, "no running %sMain\n", m.c_str()); return 2; }
