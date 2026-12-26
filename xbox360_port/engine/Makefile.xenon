@@ -1,44 +1,34 @@
-# Console build of the port against xsdk + vulkan4xenon (mirrors vulkan4xenon/Makefile). Run in WSL Debian after building
-# xsdk and vulkan4xenon:   make -f Makefile.xenon XSDK=../../../Xbox-360-SDK V4X=../../../vulkan4xenon
-# NOT run here: the powerpc-xsdk-elf toolchain and xost/glslang are not installed in this container.
-XSDK ?= ../../../xsdk
-V4X ?= ../../../vulkan4xenon
+# Console build: henry.xex from xsdk + vulkan4xenon. Needs both libraries built (README_XENON.md has every step):
+#   make -f Makefile.xenon XSDK=~/xsdk V4X=~/vulkan4xenon [TOOLCHAIN=~/xsdk-gcc/bin/powerpc-xsdk-elf-]
+XSDK ?= $(HOME)/xsdk
+V4X ?= $(HOME)/vulkan4xenon
 TOOLCHAIN ?= $(HOME)/xsdk-gcc/bin/powerpc-xsdk-elf-
 CXX := $(TOOLCHAIN)g++
 CC := $(TOOLCHAIN)gcc
 PYTHON ?= python3
-BUILD := build-xenon
+BUILD ?= build-xenon
 
-INCLUDES := -Iinclude -Ithird_party -Isrc -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include -I$(XSDK)/include
-CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti -DHS_XENON_VK -DHS_XENON_SDK $(INCLUDES) -MMD -MP
+INCLUDES := -Iinclude -Isrc -Ithird_party -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include -I$(XSDK)/include
+CXXFLAGS := -mcpu=cell -fno-pic -std=gnu++20 -O2 -g -fno-exceptions -fno-rtti $(INCLUDES) -MMD -MP
+CFLAGS := -mcpu=cell -fno-pic -std=gnu17 -O2 -g $(INCLUDES) -MMD -MP
 LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
 LIBS := -Wl,--start-group $(V4X)/build/libvulkan4xenon.a -lstdc++ $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
 
-SRC := src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp src/vector.cpp src/vector_frames.cpp \
-	src/platform_host.cpp src/platform_xenon.cpp src/platform_xenon_vk.cpp src/main_xenon.cpp
-OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRC)) $(BUILD)/sprite_shaders.o
+SRC := avm avm_core flashplayer flash_api vector raster assets input mixer frontend vkdraw platform_xenon platform_xenon_vk main_xenon
+OBJ := $(SRC:%=$(BUILD)/%.o) $(BUILD)/hs_shaders.o
 
-.PHONY: all shaders clean
+.PHONY: all clean
 all: $(BUILD)/henry.xex
-
-# GLSL -> SPIR-V -> Xenos container; writes src/sprite_shaders.{c,h} and the v4x_shader_bundle the layer looks SPIR-V up in.
-# Needs xost + glslang (Windows glslang.exe under xost, as vulkan4xenon's tools/build_shaders.py expects).
-shaders:
-	$(PYTHON) $(V4X)/tools/build_shaders.py --xost $(XSDK)/xenos-toolchain --output src/sprite_shaders \
-		shaders/sprite.vert shaders/sprite.frag
-
 $(BUILD)/%.o: src/%.cpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
-$(BUILD)/sprite_shaders.o: src/sprite_shaders.c
+$(BUILD)/%.o: src/%.c
 	@mkdir -p $(BUILD)
-	$(CC) -mcpu=cell -fno-pic -std=gnu17 -O2 -g $(INCLUDES) -c $< -o $@
-
-$(BUILD)/henry.elf: $(OBJ)
-	$(CXX) $(LDFLAGS) -o $@ $(OBJ) $(LIBS)
-$(BUILD)/henry.xex: $(BUILD)/henry.elf $(XSDK)/tools/elf2xex.py
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/henry.elf: $(OBJ) $(V4X)/build/libvulkan4xenon.a $(XSDK)/build/libxsdk.a
+	$(CXX) $(LDFLAGS) -Wl,-Map,$(BUILD)/henry.map -o $@ $(OBJ) $(LIBS)
+$(BUILD)/henry.xex: $(BUILD)/henry.elf
 	$(PYTHON) $(XSDK)/tools/elf2xex.py $< $@
-
 clean:
 	rm -rf $(BUILD)
--include $(BUILD)/*.d
+-include $(OBJ:.o=.d)

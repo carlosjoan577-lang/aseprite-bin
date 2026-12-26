@@ -1,31 +1,35 @@
+# Desktop build of the player: test program, scripted-pad rehearsal of the console build, tests. The console build is Makefile.xenon.
 cmake_minimum_required(VERSION 3.20)
-project(HenryPort CXX)
+project(HenryPort C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-# Portable core: no platform headers, no exceptions/RTTI required, endian-explicit I/O.
-add_library(hsengine STATIC
-  src/hsp_pack.cpp src/game_state.cpp src/scene_vm.cpp src/input.cpp src/assets.cpp src/game.cpp src/vector.cpp src/vector_frames.cpp)
-target_include_directories(hsengine PUBLIC include third_party)
-if(MSVC)
-  target_compile_options(hsengine PRIVATE /W4)
-else()
-  target_compile_options(hsengine PRIVATE -Wall -Wextra -Wpedantic)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
 endif()
+find_package(Vulkan)
+set(V4X "$ENV{HOME}/vulkan4xenon" CACHE PATH "vulkan4xenon checkout: its header is all the desktop GPU build needs")
+set(HS_DATA "${CMAKE_CURRENT_SOURCE_DIR}/../baked" CACHE PATH "baked data, for the tests")
 
-# Host back-end (Linux/Windows): software renderer, null audio, std::filesystem. Used for dev + golden frames.
-add_library(hshost STATIC src/platform_host.cpp)
-target_link_libraries(hshost PUBLIC hsengine)
-
-add_executable(hsdemo src/main_host.cpp)
-target_link_libraries(hsdemo PRIVATE hshost)
+add_library(hsengine STATIC src/avm.cpp src/avm_core.cpp src/flashplayer.cpp src/flash_api.cpp src/vector.cpp src/raster.cpp src/assets.cpp
+  src/input.cpp src/mixer.cpp src/frontend.cpp src/platform_host.cpp)
+target_include_directories(hsengine PUBLIC include src third_party)
+target_compile_options(hsengine PRIVATE -Wall -Wextra -Wno-misleading-indentation)
+if(Vulkan_FOUND AND EXISTS "${V4X}/include/vulkan4xenon.h")
+  target_include_directories(hsengine PRIVATE "${V4X}/include")
+  target_sources(hsengine PRIVATE src/vkdraw.cpp src/hs_shaders.c)
+  target_compile_definitions(hsengine PUBLIC HS_VK)
+  target_link_libraries(hsengine PUBLIC Vulkan::Vulkan)
+  add_executable(hspad src/main_pad.cpp)
+  target_link_libraries(hspad PRIVATE hsengine)
+endif()
+add_executable(hsplayer src/main_player.cpp)
+target_link_libraries(hsplayer PRIVATE hsengine)
 
 enable_testing()
-add_executable(hstests tests/test_core.cpp)
-target_link_libraries(hstests PRIVATE hshost)
-add_test(NAME core COMMAND hstests)
-
-# Xenon: built with the XSDK toolchain, not with this CMake file. Create a static-library project with
-# src/{hsp_pack,game_state,scene_vm,input,assets,game,vector,vector_frames}.cpp + src/platform_xenon.cpp, include/ and third_party/.
-# See PORT_ARCHITECTURE.md section "Xenon build" for the settings that must be filled from the SDK.
+add_executable(hstests tests/test_engine.cpp)
+target_link_libraries(hstests PRIVATE hsengine)
+if(EXISTS "${HS_DATA}/Henry/shapes.hvg")
+  add_test(NAME engine COMMAND hstests "${HS_DATA}")
+else()
+  add_test(NAME engine COMMAND hstests)
+endif()

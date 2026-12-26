@@ -40,6 +40,7 @@ class IAudio {
   // Plays from `startSec`, `loops` times (each repeat starts at startSec, like Sound.play). Returns a handle or -1.
   virtual int Play(const std::string& wavPath, double startSec, int loops, float volume) { (void)startSec; return PlayStream(wavPath, loops > 1, volume); }
   virtual void SetVolume(int handle, float volume) { (void)handle; (void)volume; }
+  virtual void SetPaused(bool paused) { (void)paused; }
   virtual void Stop(int handle) = 0;
   virtual void StopAll() = 0;
 };

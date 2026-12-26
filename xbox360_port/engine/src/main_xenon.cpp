@@ -1,45 +1,43 @@
-// main_xenon.cpp - console entry (xsdk titles start at main(void); xenosworks/xsdk samples/*/main.c).
-// Built by Makefile.xenon against xsdk + vulkan4xenon. Not run on a console from this container.
+// main_xenon.cpp - console entry. The data folder is <folder of the .xex>/baked; saves go to the hard disk, or beside the game
+// when there is none. Everything the game logs is in <title>.log beside the .xex.
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <string>
 
-#include "game.h"
-#include "platform_host.h"  // NullAudio fallback
+#include "frontend.h"
+#include "platform.h"
+#include "video_xenon.h"
 #include "xsdk/log.h"
+#include "xsdk/thread.h"
 
 namespace hs {
-std::unique_ptr<IRenderer> CreateXenonVkRenderer();
 bool XenonPollPad(PadState* out);
 std::unique_ptr<IFileSystem> CreateXenonFs();
-std::unique_ptr<IAudio> CreateXenonAudio(IFileSystem& fs);
+IAudio* StartXenonAudio(IFileSystem& fs);
 }  // namespace hs
-
 using namespace hs;
 
-int main(void) {
-  xsdk_log_write("Henry Stickmin port");
-  // No xsdk_splash_show: vkCreateDevice takes the GPU from XAM and shows the vulkan4xenon boot logo itself
-  // (vulkan4xenon docs/SUPPORT.md, Device), which is what its CLAUDE.md "every title starts with the splash" asks for.
-  GameConfig cfg;
-  cfg.gameRoot = "game:/HenryFtC";     // baked/HenryFtC copied beside the .xex ("game:" = launch folder, xsdk docs/GUIDE.md)
-  cfg.saveDir = "hdd:/HenryStickmin";  // hard disk data partition; usb0:/HenryStickmin is the alternative
-  auto renderer = CreateXenonVkRenderer();
-  if (!renderer) { xsdk_log_write("renderer init failed"); return 1; }
-  auto fs = CreateXenonFs();
-  auto audio = CreateXenonAudio(*fs);
-  NullAudio silent;
-  if (!audio) xsdk_log_write("audio init failed; running silent");
-  Game game(cfg, *renderer, audio ? *audio : static_cast<IAudio&>(silent), *fs);
-  std::string err;
-  if (!game.Init(&err)) { xsdk_log_write("game init failed: %s", err.c_str()); return 2; }
+static double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-  InputMapper mapper;
-  const double dt = 1.0 / 60.0;  // FIFO present (60 Hz vblank) paces the loop; no sleeps (xsdk docs: sleeps run long)
-  for (;;) {
-    PadState pad;
-    XenonPollPad(&pad);
-    game.Update(mapper.Update(pad, dt), dt);
-    game.Render();
+int main() {
+  xsdk_log_write("Henry Stickmin: start");
+  auto fs = CreateXenonFs(); auto video = CreateXenonVideo(); if (!video) { xsdk_log_write("no video, giving up"); return 1; }
+  IAudio* audio = StartXenonAudio(*fs); if (!audio) xsdk_log_write("no sound");
+  PlayerConfig cfg; cfg.root = "game:/baked"; cfg.log = [](const std::string& s) { xsdk_log_write("player: %s", s.c_str()); };
+  for (const char* dir : {"hdd:/HenryStickmin", "game:/save"}) { cfg.saveDir = dir; if (fs->WriteAtomic(cfg.saveDir + "/probe.tmp", {1})) { fs->Remove(cfg.saveDir + "/probe.tmp"); break; } }
+  xsdk_log_write("saves in %s", cfg.saveDir.c_str());
+  Frontend game(*fs, audio, cfg); std::string err; double t = Now();
+  if (!game.Boot(&err)) { xsdk_log_write("boot failed: %s", err.c_str()); return 2; }
+  xsdk_log_write("booted in %d ms", int((Now() - t) * 1000));
+  std::vector<DrawCmd> list; double last = Now(), report = last, worst = 0, busy = 0; int frames = 0;
+  while (!game.exited()) {
+    const double now = Now(), dt = now - last; last = now; PadState pad; XenonPollPad(&pad);
+    if (game.Update(pad, dt)) { game.Draw(1, &list); if (!video->Present(list)) { xsdk_log_write("present failed"); return 3; } ++frames; }
+    game.player().Trim(8u << 20);
+    const double used = Now() - now; busy += used; if (used > worst) worst = used;
+    if (now - report > 10) { const VkDrawStats& s = video->stats(); xsdk_log_write("%d frames, busy %d%%, worst %d ms, %u draws, %u samples, meshes %u KB, layers %u KB", frames, int(busy * 100 / (now - report)), int(worst * 1000), unsigned(s.draws), unsigned(s.samples), unsigned(s.meshBytes >> 10), unsigned(s.layerBytes >> 10)); report = now; frames = 0; worst = busy = 0; }
+    if (used < 0.002) xsdk_thread_sleep(2);
   }
+  xsdk_log_write("Henry Stickmin: end"); return 0;
 }

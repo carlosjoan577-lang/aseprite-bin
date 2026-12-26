@@ -1,5 +1,4 @@
-// vector.h - route B: the games' own vector art. ShapePack (HVG1 meshes), TimelinePack (HTL1 display lists), VectorPlayer
-// (Flash timeline semantics) and a software rasteriser used on the desktop to verify output against ffdec renders.
+// vector.h - the games' own vector art: ShapePack (HVG1 meshes) and TimelinePack (HTL1 display lists).
 // Packs are big-endian on disk; every read is byte-wise (no unaligned loads) so the same code runs on Xenon.
 #pragma once
 #include <array>
@@ -99,80 +98,8 @@ class TimelinePack {
   mutable std::unordered_map<uint16_t, std::unique_ptr<SpriteDef>> sprites_;
 };
 
-// ---------------------------------------------------------------- player
-class VectorPlayer;
-struct Inst {
-  uint16_t ch = 0, depth = 0, ratio = 0, clip = 0, frame = 1;
-  CharType type = kCharNone;
-  const SpriteDef* def = nullptr;
-  float m[6] = {1, 0, 0, 1, 0, 0};
-  float cx[8] = {1, 1, 1, 1, 0, 0, 0, 0};
-  std::string name;
-  uint8_t blend = 0;
-  bool visible = true, playing = true;
-  uint32_t born = 0;  // player tick of creation: a clip does not advance on the tick that created it
-  uint64_t uid = 0;   // unique for the player's lifetime; scripts/handlers refer to clips by uid, never by pointer
-  Inst* parent = nullptr;
-  std::map<std::string, std::string> vars;  // script-visible fields set by the host (e.g. failwordLabel)
-  bool disabled = false, selected = false;  // MovieClip.disabled / .selected as used by Helpers.CreateButton
-  std::vector<Filter> filters;
-  std::map<uint16_t, std::unique_ptr<Inst>> kids;  // depth -> instance
-  VectorPlayer* owner = nullptr;
-  ~Inst();
-  Inst* Child(const std::string& n) const;
-};
-
-class VectorPlayer {
- public:
-  using EnterHook = std::function<void(Inst&, uint16_t frame)>;  // a clip entered `frame`: run that frame's script
-  VectorPlayer(TimelinePack& tl) : tl_(tl) {}
-  ~VectorPlayer() { root_.reset(); }
-  // Instantiates `sprite` at the origin (frame 1 applied, its script queued) and returns it.
-  Inst* Start(uint16_t sprite);
-  // One timeline frame: every clip that is playing advances (parents first, clips created this tick wait), then queued frame
-  // scripts run through the hook (scripts may goto/stop/replace clips; their follow-up enter events are queued and drained too).
-  void Tick();
-  void SetEnterHook(EnterHook h) { hook_ = std::move(h); }
-  void RunQueued();
-  void ClearQueue() { queue_.clear(); }
-  // gotoAndStop semantics: rebuilds the display list as of `frame`, keeping clips whose depth+character still match. No hook call.
-  void GotoFrame(Inst& i, uint16_t frame);
-  void Enter(Inst& i, uint16_t frame) { queue_.push_back({i.uid, frame}); }  // schedule i's frame script (after a script-driven goto)
-  bool LabelFrame(const Inst& i, const std::string& label, uint16_t* frame) const;
-  Inst* Find(uint64_t uid) const { auto it = live_.find(uid); return it == live_.end() ? nullptr : it->second; }
-  // "this.a.b" / "a.b" / "parent.x" relative to `from`; nullptr if any step is missing.
-  Inst* Resolve(Inst& from, const std::string& path) const;
-  Inst* root() { return root_.get(); }
-  // Overlay clips sit above the root (fail screen, map, panels) like children added to the Main sprite. Cleared by Start().
-  Inst* PushOverlay(uint16_t sprite);
-  void ClearOverlays() { overlays_.clear(); }
-  const std::vector<std::unique_ptr<Inst>>& overlays() const { return overlays_; }
-  bool IsOverlay(const Inst* i) const { while (i && i->parent) i = i->parent; for (auto& o : overlays_) if (o.get() == i) return true; return false; }
-  TimelinePack& tl() { return tl_; }
-  uint32_t tick() const { return tick_; }
-  void Unreg(uint64_t uid) { live_.erase(uid); }
-
- private:
-  void Apply(Inst& i, const Cmd& c);
-  void Step(Inst& i);
-  void Build(Inst& i, uint16_t frame);
-  std::unique_ptr<Inst> Make(uint16_t ch, const Place* p, Inst* parent);
-  TimelinePack& tl_;
-  std::unique_ptr<Inst> root_;
-  std::vector<std::unique_ptr<Inst>> overlays_;
-  uint32_t tick_ = 0;
-  uint64_t nextUid_ = 1;
-  std::unordered_map<uint64_t, Inst*> live_;
-  std::deque<std::pair<uint64_t, uint16_t>> queue_;
-  EnterHook hook_;
-};
-
-// Union of the shapes under `i` in canvas pixels (zoom as in RenderInst); false if empty.
-bool InstBounds(const Inst& i, ShapePack& shapes, float zoom, float out[4]);
-
-// ---------------------------------------------------------------- software rasteriser (desktop verification)
+// ---------------------------------------------------------------- canvas (desktop verification)
 struct Canvas { int w = 0, h = 0; std::vector<float> px; /* premultiplied RGBA */ Canvas(int W = 0, int H = 0) : w(W), h(H), px(size_t(W) * H * 4, 0.f) {} };
-void RenderInst(const Inst& root, ShapePack& shapes, const TimelinePack& tl, Canvas& c, float zoom);
 std::vector<uint8_t> CanvasToRgba8(const Canvas& c);
 
 }  // namespace hs
