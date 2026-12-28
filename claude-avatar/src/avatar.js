@@ -252,7 +252,7 @@ export async function createAvatar({ canvas, alpha = true, antialias = true, pix
     if (skirtRef.pos) {
       const S = skirtRef, P = S.pos.array; _m.copy(root.matrixWorld); if (!S.last) { S.last = new Float32Array(S.n * 3); }
       for (let i = 0; i < S.n; i++) {
-        const rx = S.rest[i * 3], ry = S.rest[i * 3 + 1], rz = S.rest[i * 3 + 2]; const wg = 1 - sstep(0.86, 1.05, ry); _p.set(rx, ry, rz).applyMatrix4(_m); const o = i * 3;
+        const rx = S.rest[i * 3], ry = S.rest[i * 3 + 1], rz = S.rest[i * 3 + 2]; const wg = 1 - sstep(0.89, 1.05, ry); _p.set(rx, ry, rz).applyMatrix4(_m); const o = i * 3;
         if (!S.init) { S.last[o] = _p.x; S.last[o + 1] = _p.y; S.last[o + 2] = _p.z; }
         S.off[o] -= _p.x - S.last[o]; S.off[o + 1] -= _p.y - S.last[o + 1]; S.off[o + 2] -= _p.z - S.last[o + 2]; S.last[o] = _p.x; S.last[o + 1] = _p.y; S.last[o + 2] = _p.z;
         for (let a = 0; a < 3; a++) { const f = -(60 - 40 * wg) * S.off[o + a] - 6.5 * S.vel[o + a]; S.vel[o + a] += f * dt; S.off[o + a] += S.vel[o + a] * dt; }
