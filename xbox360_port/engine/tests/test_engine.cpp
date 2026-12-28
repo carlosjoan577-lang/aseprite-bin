@@ -138,6 +138,43 @@ static void TestSubtitles(const std::string& baked) {  // every language loads t
   }
 }
 
+static void TestMenu(const std::string& baked) {  // the language menu: before the game, and over it with R3
+  HostFs fs; PlayerConfig cfg; cfg.root = baked; cfg.saveDir = "/tmp/hstest_menu"; int errors = 0; cfg.log = [&](const std::string& s) { ++errors; std::printf("player: %s\n", s.c_str()); };
+  for (auto& f : fs.List(cfg.saveDir)) fs.Remove(fs.Join(cfg.saveDir, f));
+  const auto text = [&](const char* f) { std::vector<uint8_t> b; fs.ReadAll(fs.Join(cfg.saveDir, f), &b); return std::string(b.begin(), b.end()); };
+  {
+    std::vector<uint8_t> r; for (const std::string u : {"u_5", "1_1"}) { r.push_back(0); r.push_back(uint8_t(u.size())); r.insert(r.end(), u.begin(), u.end()); }
+    std::vector<uint8_t> d{1, uint8_t(r.size()), 0, uint8_t(~r.size()), 0xFF}; d.insert(d.end(), r.begin(), r.end()); fs.WriteAtomic(fs.Join(cfg.saveDir, "main.sav"), d);
+    Rec au; Frontend fe(fs, &au, cfg); std::string err; CHECK(fe.Boot(&err)); Player& p = fe.player(); if (p.languages().empty()) return;
+    const size_t n = p.languages().size(); PadState pad; std::vector<DrawCmd> list; auto tap = [&](uint16_t b) { pad.buttons = b; fe.Update(pad, 1.0 / 60); pad.buttons = 0; fe.Update(pad, 1.0 / 60); };
+    fe.OpenMenu(true); CHECK(fe.menuOpen()); CHECK(au.paused); CHECK(fe.menuRow() == 0); CHECK(!p.languageChosen());
+    for (int i = 0; i < 60; ++i) fe.Update(pad, 1.0 / 60); CHECK(p.tick() == 0); tap(pad::B); tap(pad::R3); CHECK(fe.menuOpen());  // nothing to go back to yet
+    auto letters = [](const std::string& t) { size_t k = 0; for (const char c : t) k += c != ' ' && (uint8_t(c) & 0xC0) != 0x80; return k; };  // each must be drawn, in whatever language the row is
+    std::set<size_t> rows; for (size_t i = 0; i < n; ++i) {
+      while (fe.menuRow() != i) { const size_t was = fe.menuRow(); if ((i ^ was) & 1) tap(pad::Right); else tap(pad::Down); if (fe.menuRow() == was) break; }
+      rows.insert(fe.menuRow()); fe.Draw(1, &list); const Player::Language& l = p.languages()[i]; size_t want = letters(l.title + l.off + l.choose + l.ok + l.hint + l.sample) + 2, got = 0; for (auto& q : p.languages()) want += letters(q.name);
+      for (auto& d : list) got += d.pack && d.pack != &p.FindLib("Henry")->shapes; CHECK(!l.sample.empty()); CHECK(got == want + 1 + 2 * (n + 2) + 5);  // shade, cards, strip and icons
+    }
+    CHECK(rows.size() == n); while (fe.menuRow() != n) tap(pad::Down); tap(pad::Down); CHECK(fe.menuRow() == 0); tap(pad::Up); CHECK(fe.menuRow() == n); tap(pad::Up); CHECK(fe.menuRow() == n - 2); while (fe.menuRow() != 0) tap(pad::Up);
+    pad.ly = -32768; for (int i = 0; i < 40; ++i) fe.Update(pad, 1.0 / 60); pad.ly = 0; fe.Update(pad, 1.0 / 60); CHECK(fe.menuRow() == 8); while (fe.menuRow() != 0) tap(pad::Up);  // held stick: one at once, then repeats
+    tap(pad::Right); tap(pad::A); CHECK(!fe.menuOpen()); CHECK(!au.paused); CHECK(p.language() == 1); CHECK(text("language.txt") == "pt-br"); CHECK(text("settings.txt").find("subs=english\r\n") == 0);
+    std::vector<ClickTarget> t; auto see = [&](const char* w) { p.Targets(&t); for (auto& e : t) if (p.Describe(e.node).find(w) != std::string::npos) return true; return false; };
+    for (int i = 0; i < 400 && !see("Titlescreen"); ++i) fe.Update(pad, 1.0 / 24); tap(pad::A); for (int i = 0; i < 400 && !see("playbutt"); ++i) fe.Update(pad, 1.0 / 24);
+    CHECK(p.SubtitlesOn()); for (const char* b : {"startbtb", "startetp", "startstd", "startita", "startftc", "startctm"}) CHECK(see(b));  // every open episode takes a click
+    CHECK(errors == 0);
+  }
+  { HostFs f2; Frontend fe(f2, nullptr, cfg); std::string err; CHECK(fe.Boot(&err)); fe.OpenMenu(true); CHECK(fe.menuRow() == 1); PadState pad; pad.buttons = pad::Start; fe.Update(pad, .02); CHECK(!fe.menuOpen()); fe.Update(pad, .02); pad.buttons = 0; fe.Update(pad, .02); CHECK(!fe.paused()); }  // next time: remembered, and Start does not leak into the game
+  Rec au; Ctm g(baked, "/tmp/hstest_menu2", &au, nullptr); Player& p = g.fe->player(); PadState pad; auto tap = [&](uint16_t b) { pad.buttons = b; g.fe->Update(pad, 1.0 / 60); pad.buttons = 0; g.fe->Update(pad, 1.0 / 60); };
+  auto line = [&] { const Value s = p.vm().Get(g.main, "subsTarget"); return s.IsObj() ? p.vm().ToStr(p.vm().Get(s, "text")) : std::string(); };
+  tap(pad::RB); tap(pad::RB); g.Call("DriveSub", "e5_swap_wantthisjob"); const std::string pt = line(); CHECK(p.language() == 1 && !pt.empty());
+  tap(pad::R3); CHECK(g.fe->menuOpen()); CHECK(au.paused); CHECK(g.fe->menuRow() == 1); const uint32_t at = p.tick(); for (int i = 0; i < 60; ++i) g.fe->Update(pad, 1.0 / 60); CHECK(p.tick() == at);
+  tap(pad::Down); tap(pad::B); CHECK(!g.fe->menuOpen()); CHECK(!au.paused); CHECK(p.language() == 1); CHECK(line() == pt);  // left as it was
+  tap(pad::L3); tap(pad::Down); tap(pad::A); CHECK(p.language() == 3); CHECK(!line().empty() && line() != pt);                  // the line on screen changes with it
+  tap(pad::Start); tap(pad::R3); tap(pad::R3); CHECK(g.fe->paused() && au.paused); tap(pad::Start); CHECK(!au.paused);          // over the pause, which stays
+  tap(pad::R3); for (int i = 0; i < 9 && g.fe->menuRow() != p.languages().size(); ++i) tap(pad::Down); tap(pad::A); CHECK(!p.SubtitlesOn()); CHECK(line().empty()); g.Call("DriveSub", "e5_swap_wantthisjob"); CHECK(line().empty());
+  tap(pad::R3); CHECK(g.fe->menuRow() == p.languages().size()); tap(pad::Down); tap(pad::A); CHECK(p.SubtitlesOn() && p.language() == 0); CHECK(g.errors == 0);
+}
+
 static void TestSync(const std::string& baked) {  // sound and picture must meet again after a stall, a slow start, and a slow drive
   HostFs fs; Mixer mix(fs, 48000); Ctm g(baked, "/tmp/hstests_sync", &mix, nullptr); PadState pad; std::vector<float> l(256), r(256); double owed = 0; bool pump = true;
   auto sound = [&](double s) { owed += s * 48000; while (owed >= 256) { if (pump) while (mix.Pump()) {} mix.Mix(l.data(), r.data(), 256); owed -= 256; } };
@@ -166,6 +203,6 @@ static void TestReadAhead(const std::string& baked) {  // reading ahead changes 
 }
 
 int main(int argc, char** argv) {
-  TestIma(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
+  TestIma(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestMenu(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
   std::printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

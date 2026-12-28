@@ -1,0 +1,5 @@
+# Lines written for this port, used only where the translation mod has no line or left the English one. <game> <key>=<text>
+ctm k1_blade_rhmhehedit=嘿 嘿 嘿.
+ctm m2_time_ellieoff=哎哟!
+ctm not-used-f0_intro_genmono1=亨利, 很高兴看到你平安抵达.
+ctm not-used-f0_intro_genmono2=让我介绍一下你的小队.

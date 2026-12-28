@@ -1,0 +1,4 @@
+# Lines written for this port, used only where the translation mod has no line or left the English one. <game> <key>=<text>
+ita a7_flashbang_fireinthe=Бойся!
+ctm not-used-f0_intro_genmono1=Генри, рад видеть, что ты добрался целым и невредимым.
+ctm not-used-f0_intro_genmono2=Позволь представить тебе твой отряд.

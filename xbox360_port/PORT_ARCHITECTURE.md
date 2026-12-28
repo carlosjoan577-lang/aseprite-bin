@@ -182,6 +182,8 @@ cmake -S engine -B build -DV4X=$HOME/vulkan4xenon && cmake --build build -j && c
 | Som e imagem fora de sincronia | depois de uma parada a imagem perdia tempo e o som não | o som espera se o jogo para por mais de 0,15 s; a trilha da cena é o relógio da imagem |
 | Número de dois dígitos quebrado na folha de resultados ("1" numa linha, "0" na outra) | cinco campos usam fontes que o SWF traz sem métricas; a conversão chutava 0,6 em por dígito e 0,8 de altura, e "10" ficava 2 % mais largo que o campo | métricas reais em `bake_code.py`; e uma palavra ou número sem ponto de quebra nunca é partido |
 | Ligar as legendas travaria o jogo | `String.indexOf` ignorava a posição inicial: o leitor de legendas dos jogos não saía do lugar | corrigido; índices de texto UTF-8 em tempo linear |
+| No menu principal só BtB e EtP aceitavam clique | os outros botões mudavam de quadro antes de o script do quadro 1 ligar o clique | `DoGoto` roda também os scripts pendentes do resto da árvore (achado e corrigido na versão que compila o `.xex`) |
+| Parada na câmera de segurança do EtP | cada quadro da estática criava uma textura de 3,6 MB que nunca saía | `VkDrawer::Reclaim`: imagens até 12 MB, tamanhos de camada sem uso por 120 quadros saem, falha de alocação é desfeita (idem) |
 | Travada ao coletar bios | dois saves gravados na thread do jogo, mais a leitura da arte do aviso | saves em segundo plano, uma gravação só |
 
 Medido no PC com um disco simulado de 12 ms por leitura e 20 MB/s e 100 ms por gravação, 18 cenas de cada um dos três últimos
@@ -194,4 +196,12 @@ capítulos (quadros acima de 62 ms, antes → depois): no meio da cena 171 → 6
 se o idioma usa letras que `common/` não tem, `font.hac` + `glyphs.hvg` só com essas letras. Os jogos continuam pedindo `ctm_english.txt`;
 `Player::MapFile` entrega o arquivo do idioma atual. LB/RB chamam `SetLanguage`, que refaz `LoadSubs` do jogo aberto e grava
 `language.txt` junto dos saves. Sem `baked/lang` tudo funciona como antes. Chinês quebra linha entre caracteres; a quarta linha empurra
-o bloco para cima. As traduções são de fãs e não ficam neste repositório: `tools/bake_lang.py` as converte e recusa as incompletas.
+o bloco para cima.
+
+O menu de idioma (`Frontend::OpenMenu`) aparece antes do primeiro quadro do jogo (`main_xenon.cpp`; no PC, `hspad --menu`) e com R3 ou L3
+durante ele, com imagem e som parados. As palavras vêm de `lang/menu.txt` (`código|título|sem legendas|escolher|confirmar|voltar|dica|exemplo`)
+e `lang/menu/` tem as letras de todos os idiomas ao mesmo tempo. "Sem legendas" é a opção original do jogo (`MainScene.subs = "none"`).
+Ao trocar, a fala que está na tela muda junto. `tools/lang_extra/<código>.txt` tem as falas escritas para este port, usadas só onde a
+tradução não tem a linha ou a deixou em inglês; com elas, os dez idiomas têm as 1492 falas.
+
+As traduções são de fãs e não ficam neste repositório: `tools/bake_lang.py` as converte e recusa as incompletas.

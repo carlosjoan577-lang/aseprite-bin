@@ -1,0 +1,6 @@
+# Lines written for this port, used only where the translation mod has no line or left the English one. <game> <key>=<text>
+ctm e5_swap_oof=唔.
+ctm m2_time_ellieoff=哎喲!
+ctm n3_wombocombo_happyfeet=快樂的腳步!
+ctm not-used-f0_intro_genmono1=亨利, 很高興看到你平安抵達.
+ctm not-used-f0_intro_genmono2=讓我介紹一下你的小隊.

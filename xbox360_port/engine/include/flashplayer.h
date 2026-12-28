@@ -130,12 +130,16 @@ class Player {
   Node* stage() { return stage_; }
   uint32_t tick() const { return tick_; }
   // Subtitle languages: <root>/lang/languages.txt lists them, lang/<code>/ holds the texts (tools/bake_lang.py).
-  struct Language { std::string code, name; };
+  struct Language { std::string code, name; std::string title, off, choose, ok, back, hint, sample; };  // the rest from lang/menu.txt: the language menu's words
   const std::vector<Language>& languages() const { return langs_; }
   size_t language() const { return lang_; }
-  bool SubtitlesOn();
+  bool languageChosen() const { return chosen_; }  // false until the player first picks one, or none
+  bool SubtitlesOn();                        // before the launcher exists, what its settings.txt says
+  void SetSubtitles(bool on);                // the launcher's own option, on a running game too
   void SetLanguage(size_t i);                // also turns subtitles on, tells the running games, and remembers it
-  void DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, std::vector<DrawCmd>* out);  // centred on x
+  struct LabelStyle { uint8_t align = 2; bool bold = false; float rgb[3] = {1, 1, 1}, wrap = 0; };  // align about x: 0 starts there, 1 ends there, 2 centred; wrap: line width, 0 = one line
+  void DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, std::vector<DrawCmd>* out) { DrawLabel(text, x, y, size, scale, alpha, LabelStyle(), out); }
+  void DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, const LabelStyle& st, std::vector<DrawCmd>* out);
   std::string Describe(const Node* n) const;  // "Class@frame/name" path, for logs and tests
   Lib* FindLib(const std::string& name);
 
@@ -178,6 +182,10 @@ class Player {
   void Collect();
   void LoadLanguages();
   void UseLanguage(size_t i);
+  void LoadGameSubs(bool on);
+  bool chosen_ = false;
+  std::unique_ptr<Lib> LoadFont(const std::string& dir);  // null: no such font
+  av::Value Launcher();                      // MainScene.instance, or not an object before the title screen
   std::string MapFile(const std::string& path) const;  // <root>/btb_english.txt -> <root>/lang/<code>/btb.txt
   Voice* Lead();
   void Prefetch(Node* n, std::unordered_set<uint32_t>* seen);
@@ -191,6 +199,7 @@ class Player {
   std::vector<std::unique_ptr<Lib>> libs_;
   std::unique_ptr<Lib> common_;
   std::vector<Language> langs_; size_t lang_ = 0;
+  std::unique_ptr<Lib> menuFont_;            // what the menu shows of every language at once
   std::vector<std::unique_ptr<Lib>> langFonts_;  // per language, null until used or when common_ has every glyph; kept, the GPU cache knows them by address
   Node* stage_ = nullptr;
   Node *hover_ = nullptr, *down_ = nullptr, *rdown_ = nullptr;

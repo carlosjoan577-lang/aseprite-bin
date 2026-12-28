@@ -151,7 +151,7 @@ VkDrawer::Shared* VkDrawer::SharedFor(uint32_t w, uint32_t h, int ms) {
   Shared& s = shared_[uint64_t(w) << 32 | h << 1 | uint32_t(ms)]; if (s.depth.i) return &s;
   const VkSampleCountFlagBits n = ms ? VkSampleCountFlagBits(cfg_.samples) : VK_SAMPLE_COUNT_1_BIT;
   if (!MakeImg(w, h, kDepth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, n, false, &s.depth)) return nullptr;
-  if (n != VK_SAMPLE_COUNT_1_BIT && !MakeImg(w, h, cfg_.format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, n, false, &s.color)) return nullptr;
+  if (n != VK_SAMPLE_COUNT_1_BIT && !MakeImg(w, h, cfg_.format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, n, false, &s.color)) { FreeImg(&s.depth); return nullptr; }
   return &s;
 }
 int VkDrawer::AddTarget(VkImage image) {
@@ -161,12 +161,35 @@ int VkDrawer::AddTarget(VkImage image) {
   targets_.push_back(t); return int(targets_.size()) - 1;
 }
 VkDrawer::Layer* VkDrawer::GetLayer(uint32_t w, uint32_t h) {
-  w = SizeClass(w); h = SizeClass(h); auto& f = free_[uint64_t(w) << 32 | h]; if (!f.empty()) { Layer* l = f.back(); f.pop_back(); return l; }
-  auto l = std::make_unique<Layer>(); Shared* s = SharedFor(w, h, 1); if (!s) return nullptr;
-  if (!MakeImg(w, h, cfg_.format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT, true, &l->img)) return nullptr;
+  w = SizeClass(w); h = SizeClass(h); shared_[uint64_t(w) << 32 | h << 1 | 1u].frame = frame_; auto& f = free_[uint64_t(w) << 32 | h]; if (!f.empty()) { Layer* l = f.back(); f.pop_back(); return l; }
+  auto l = std::make_unique<Layer>(); Shared* s = SharedFor(w, h, 1); if (!s) { tight_ = true; return nullptr; }
+  if (!MakeImg(w, h, cfg_.format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT, true, &l->img)) { tight_ = true; return nullptr; }
   const VkImageView v = l->img.v; const bool ok = s->color.v ? MakeFb(rpLayer_, {s->color.v, s->depth.v, v}, w, h, &l->draw) : MakeFb(rpLayer_, {v, s->depth.v}, w, h, &l->draw);
-  if (!ok || !MakeFb(rpFx_, {v}, w, h, &l->fx)) return nullptr;
+  if (!ok || !MakeFb(rpFx_, {v}, w, h, &l->fx)) { if (l->draw) vkDestroyFramebuffer(cfg_.dev, l->draw, nullptr); FreeImg(&l->img); tight_ = true; return nullptr; }
   st_.layerBytes += l->img.bytes; layers_.push_back(std::move(l)); return layers_.back().get();
+}
+void VkDrawer::DropLayer(Layer* l) {
+  st_.layerBytes -= l->img.bytes; vkDestroyFramebuffer(cfg_.dev, l->draw, nullptr); vkDestroyFramebuffer(cfg_.dev, l->fx, nullptr); FreeImg(&l->img);
+  for (auto& p : layers_) if (p.get() == l) { std::swap(p, layers_.back()); layers_.pop_back(); break; }
+}
+// Between frames, the GPU idle: gives back what nothing has drawn with lately, and all that's idle after an allocation failed.
+void VkDrawer::Reclaim() {
+  const bool tight = tight_; tight_ = false;
+  if (tight) {
+    for (auto& e : cache_) if (Layer* l = e.second.l) free_[uint64_t(l->img.w) << 32 | l->img.h].push_back(l); cache_.clear();
+    for (Block& b : blocks_) if (b.buf.b && b.frame + 1 < frame_) { for (uint64_t k : b.keys) mesh_.erase(k); st_.meshBytes -= b.buf.size; FreeBuf(&b.buf); b = Block(); }
+  }
+  while (st_.bitmapBytes > cfg_.bitmapBudget || tight) {  // the one drawn longest ago, never one of the last frame's
+    auto old = bitmaps_.end(); for (auto it = bitmaps_.begin(); it != bitmaps_.end(); ++it) if (it->second.i && it->second.frame + 1 < frame_ && (old == bitmaps_.end() || it->second.frame < old->second.frame)) old = it;
+    if (old == bitmaps_.end()) break; st_.bitmapBytes -= old->second.bytes; FreeImg(&old->second); bitmaps_.erase(old);
+  }
+  for (auto it = shared_.begin(); it != shared_.end();) {  // a layer size unused for five seconds; the screen's own targets have frame 0
+    Shared& s = it->second; if (!s.frame || (!tight && s.frame + 120 >= frame_)) { ++it; continue; }
+    const uint32_t w = uint32_t(it->first >> 32), h = uint32_t(it->first) >> 1; auto f = free_.find(uint64_t(w) << 32 | h);
+    if (f != free_.end()) { for (Layer* l : f->second) DropLayer(l); free_.erase(f); }
+    bool used = false; for (auto& l : layers_) used |= l->img.w == w && l->img.h == h; if (used) { ++it; continue; }
+    FreeImg(&s.color); FreeImg(&s.depth); it = shared_.erase(it);
+  }
 }
 
 void VkDrawer::Barrier(VkImage i, VkImageLayout a, VkImageLayout b) {
@@ -210,7 +233,7 @@ VkDrawer::Mesh* VkDrawer::GetMesh(ShapePack* pk, uint16_t id) {
         old = -1; for (size_t b = 0; b < blocks_.size(); ++b) if (blocks_[b].buf.b && blocks_[b].frame < frame_ && (old < 0 || blocks_[b].frame < blocks_[size_t(old)].frame)) old = int(b);
         if (old < 0) break; Block& o = blocks_[size_t(old)]; drop(o); if (o.buf.size == size) { at = old; break; } st_.meshBytes -= o.buf.size; FreeBuf(&o.buf);
       }
-      if (at < 0) { size_t b = 0; while (b < blocks_.size() && blocks_[b].buf.b) ++b; if (b == blocks_.size()) blocks_.emplace_back(); blocks_[b] = Block(); if (!MakeBuf(size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &blocks_[b].buf)) return nullptr; st_.meshBytes += size; at = int(b); }
+      if (at < 0) { size_t b = 0; while (b < blocks_.size() && blocks_[b].buf.b) ++b; if (b == blocks_.size()) blocks_.emplace_back(); blocks_[b] = Block(); if (!MakeBuf(size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &blocks_[b].buf)) { tight_ = true; return nullptr; } st_.meshBytes += size; at = int(b); }
     }
     Block& b = blocks_[size_t(at)]; m.block = at; m.vb = uint32_t(b.used); m.ib = uint32_t(b.used + vbytes); std::memcpy(b.buf.p + m.vb, v.data(), vbytes); std::memcpy(b.buf.p + m.ib, ix.data(), ibytes);
     b.used += need; b.frame = frame_; b.keys.push_back(key); ++st_.meshUploads;
@@ -226,9 +249,10 @@ int VkDrawer::GetRamp(const Paint& p) {
   const int n = int(ramps_.size()); Upload(ramp_, uint32_t(n), 256, 1, row, !rampInit_); rampInit_ = true; return ramps_[&p] = n;
 }
 VkDrawer::Img* VkDrawer::GetBitmap(ShapePack* pk, uint16_t id) {
-  Img& i = bitmaps_[Key(pk, id)]; if (i.i) return &i; const Image* im = pk->GetImage(id); if (!im || im->w <= 0) return nullptr;
-  if (!MakeImg(uint32_t(im->w), uint32_t(im->h), VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT, true, &i)) return nullptr;
-  Upload(i, 0, i.w, i.h, im->rgba.data(), true); return &i;
+  Img& i = bitmaps_[Key(pk, id)]; if (i.i) { i.frame = frame_; return &i; } const Image* im = pk->GetImage(id); if (!im || im->w <= 0) return nullptr;
+  if (!MakeImg(uint32_t(im->w), uint32_t(im->h), VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT, true, &i)) { tight_ = true; return nullptr; }
+  if (!Upload(i, 0, i.w, i.h, im->rgba.data(), true)) { FreeImg(&i); tight_ = true; return nullptr; }
+  i.frame = frame_; st_.bitmapBytes += i.bytes; return &i;
 }
 void VkDrawer::Prepare(const std::vector<DrawCmd>& c) {  // uploads can't happen inside a render pass
   if (ramps_.size() > kRampRows - 256) ramps_.clear();
@@ -260,7 +284,8 @@ void VkDrawer::DrawShape(const DrawCmd& c, const Ctx& x, Mode mode) {
     if (mode == kWrite) kind = kSolid;
     else if (kind != kSolid) {
       const Paint& p = c.pack->GetPaint(r.paint); Xf g{p.m[0], p.m[1], p.m[2], p.m[3], p.m[4], p.m[5]}, inv; if (!g.Invert(&inv)) continue; float sx, sy, ox = 0, oy = 0;
-      if (kind == kBitmap) { Img* im = GetBitmap(c.pack, p.bitmapId); if (!im) continue; sx = 1 / float(im->w); sy = 1 / float(im->h); BindSet(0, im->s); Set4(q.p, p.repeat ? 1 : 0, 0, 0, 0); }
+      if (kind == kBitmap) { auto bi = bitmaps_.find(Key(c.pack, p.bitmapId)); Img* im = bi == bitmaps_.end() || !bi->second.i ? nullptr : &bi->second; if (!im) continue;  // made in Prepare: no upload fits in a pass
+        sx = 1 / float(im->w); sy = 1 / float(im->h); BindSet(0, im->s); Set4(q.p, p.repeat ? 1 : 0, 0, 0, 0); }
       else { sx = kind == kLinear ? 1 / 32768.f : 1 / 16384.f; sy = sx; ox = kind == kLinear ? .5f : 0; BindSet(0, ramp_.s); Set4(q.p, (float(GetRamp(p)) + .5f) / float(kRampRows), p.spread, p.type == 3 ? p.focal : 0, 0); }
       Set4(q.gx, inv.a * m->s[0] * sx, inv.c * m->s[1] * sx, (inv.a * m->c[0] + inv.c * m->c[1] + inv.tx) * sx + ox, 0); Set4(q.gy, inv.b * m->s[0] * sy, inv.d * m->s[1] * sy, (inv.b * m->c[0] + inv.d * m->c[1] + inv.ty) * sy + oy, 0);
     }
@@ -354,7 +379,7 @@ void VkDrawer::RenderLayer(const std::vector<DrawCmd>& c, size_t b, size_t e, fl
           Begin(rpFx_, d->fx, d->img.w, d->img.h); BindSet(0, l->img.s); curVb_ = quad_.b; curVo_ = 0; vkCmdBindVertexBuffers(cmd_, 0, 1, &curVb_, &curVo_); Bind(fxMatrix_);
           vkCmdPushConstants(cmd_, lay_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof u, &u); vkCmdDraw(cmd_, 6, 1, 0, 0); ++st_.draws; vkCmdEndRenderPass(cmd_); put(l); l = d;
         } else if ((f.type == 0 && v.size() >= 13) || (f.type == 2 && v.size() >= 11)) {
-          const bool sh = f.type == 0; const size_t n = sh ? 8 : 6; const float ang = sh ? v[6] / 57.29578f : 0, dist = sh ? v[7] * z : 0; Layer* bl = Blur(l, r.w, r.h, v[4] * z, v[5] * z, int(v[n + 4]), false); Layer* d = GetLayer(r.w, r.h); if (!d) break;
+          const bool sh = f.type == 0; const size_t n = sh ? 8 : 6; const float ang = sh ? v[6] / 57.29578f : 0, dist = sh ? v[7] * z : 0; Layer* bl = Blur(l, r.w, r.h, v[4] * z, v[5] * z, int(v[n + 4]), false); Layer* d = GetLayer(r.w, r.h); if (!d) { if (bl != l) put(bl); break; }
           Push q{}; Set4(q.mul, v[0] / 255, v[1] / 255, v[2] / 255, v[3] / 255); Set4(q.add, v[n], v[n + 1] != 0 ? 1 : 0, v[n + 2] != 0 ? 1 : 0, 0); Set4(q.p, float(std::lround(std::cos(ang) * dist)) / float(bl->img.w), float(std::lround(std::sin(ang) * dist)) / float(bl->img.h), 0, 0);
           Fx(d, fxGlow_, l->img, &bl->img, r.w, r.h, q); if (bl != l) put(bl); put(l); l = d;
         }
@@ -371,11 +396,12 @@ bool VkDrawer::WaitIdle() {
 }
 bool VkDrawer::Draw(int target, const std::vector<DrawCmd>& c, float z, VkSemaphore wait, VkSemaphore signal) {
   if (!ok_ || target < 0 || !WaitIdle()) return false;
-  ++frame_; const size_t mb = st_.meshBytes, lb = st_.layerBytes; st_ = VkDrawStats(); st_.meshBytes = mb; st_.layerBytes = lb; done_.clear();
+  ++frame_; const size_t mb = st_.meshBytes, lb = st_.layerBytes, bb = st_.bitmapBytes; st_ = VkDrawStats(); st_.meshBytes = mb; st_.layerBytes = lb; st_.bitmapBytes = bb; done_.clear();
   // Layers unused for a second go back to the pool; past the budget, sooner, and spare textures are freed.
   for (auto it = cache_.begin(); it != cache_.end();) { if (it->second.frame + (st_.layerBytes > cfg_.layerBudget ? 1 : 24) < frame_) { if (Layer* l = it->second.l) free_[uint64_t(l->img.w) << 32 | l->img.h].push_back(l); it = cache_.erase(it); } else ++it; }
   if (st_.layerBytes > cfg_.layerBudget) for (auto& f : free_) while (!f.second.empty() && st_.layerBytes > cfg_.layerBudget * 3 / 4) {
-    Layer* l = f.second.back(); f.second.pop_back(); st_.layerBytes -= l->img.bytes; vkDestroyFramebuffer(cfg_.dev, l->draw, nullptr); vkDestroyFramebuffer(cfg_.dev, l->fx, nullptr); FreeImg(&l->img); for (auto& p : layers_) if (p.get() == l) { std::swap(p, layers_.back()); layers_.pop_back(); break; } }
+    DropLayer(f.second.back()); f.second.pop_back(); }
+  Reclaim();
   vkResetCommandBuffer(cmd_, 0); VkCommandBufferBeginInfo bi{}; bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; if (!Ok("begin", vkBeginCommandBuffer(cmd_, &bi))) return false;
   Prepare(c);
   for (size_t i = 0; i < c.size(); ++i) if (c[i].op == DrawCmd::LayerBegin) { const size_t n = LayerEnd(c, i); RenderLayer(c, i, n, z); i = n; }

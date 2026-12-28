@@ -22,11 +22,11 @@ struct VkDrawConfig {
   uint32_t samples = 4;                 // 1, 2 or 4
   uint32_t maxTiledDraws = 1500;        // more draws than this in the main pass: that frame falls back to 1 sample (a tiled pass
                                         // records into 1 MB of packets on the console and draws nothing past it)
-  size_t meshBudget = 72u << 20, layerBudget = 24u << 20;
+  size_t meshBudget = 72u << 20, layerBudget = 24u << 20, bitmapBudget = 12u << 20;
   std::function<void(const char*)> log;
 };
 
-struct VkDrawStats { uint32_t draws = 0, layers = 0, layerHits = 0, meshUploads = 0, passes = 0, samples = 0; size_t meshBytes = 0, layerBytes = 0; };
+struct VkDrawStats { uint32_t draws = 0, layers = 0, layerHits = 0, meshUploads = 0, passes = 0, samples = 0; size_t meshBytes = 0, layerBytes = 0, bitmapBytes = 0; };
 
 class VkDrawer {
  public:
@@ -41,9 +41,9 @@ class VkDrawer {
 
  private:
   struct Buf { VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; uint8_t* p = nullptr; size_t size = 0; };
-  struct Img { VkImage i = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; VkImageView v = VK_NULL_HANDLE; VkDescriptorSet s = VK_NULL_HANDLE; uint32_t w = 0, h = 0; size_t bytes = 0; };
+  struct Img { VkImage i = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; VkImageView v = VK_NULL_HANDLE; VkDescriptorSet s = VK_NULL_HANDLE; uint32_t w = 0, h = 0; size_t bytes = 0; uint64_t frame = 0; };
   struct Layer { Img img; VkFramebuffer draw = VK_NULL_HANDLE, fx = VK_NULL_HANDLE; };       // a layer texture and the framebuffers that write it
-  struct Shared { Img color, depth; };                                                         // multisampled + depth attachments per layer size
+  struct Shared { Img color, depth; uint64_t frame = 0; };                                                         // multisampled + depth attachments per layer size
   struct Run { uint32_t first, count; int32_t base; uint8_t kind; bool wide; uint16_t paint; };
   struct Mesh { ShapePack* pack = nullptr; uint16_t id = 0; int block = -1; uint32_t vb = 0, ib = 0; float c[2], s[2]; std::vector<Run> runs; };
   struct Block { Buf buf; size_t used = 0; uint64_t frame = 0; std::vector<uint64_t> keys; };
@@ -67,6 +67,8 @@ class VkDrawer {
   VkShaderModule Module(const char* name);
   Shared* SharedFor(uint32_t w, uint32_t h, int ms);
   Layer* GetLayer(uint32_t w, uint32_t h);
+  void DropLayer(Layer* l);
+  void Reclaim();
   void Barrier(VkImage i, VkImageLayout a, VkImageLayout b);
   bool Upload(Img& i, uint32_t y, uint32_t w, uint32_t h, const uint8_t* rgba, bool first);
 
@@ -89,7 +91,7 @@ class VkDrawer {
 
   VkDrawConfig cfg_;
   VkDrawStats st_;
-  bool ok_ = false, pending_ = false;
+  bool ok_ = false, pending_ = false, tight_ = false;                                           // tight_: an allocation failed this frame
   uint64_t frame_ = 0;
   VkCommandPool pool_ = VK_NULL_HANDLE;
   VkCommandBuffer cmd_ = VK_NULL_HANDLE;

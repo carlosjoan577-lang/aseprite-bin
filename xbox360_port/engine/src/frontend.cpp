@@ -50,10 +50,34 @@ void Frontend::Back() {
   }
 }
 
-bool Frontend::Update(const PadState& pad, double dt) {
+void Frontend::OpenMenu(bool start) {
+  const size_t n = p_.languages().size(); if (!n || menu_) return;
+  if (last_.buttons & pad::A) p_.MouseUp(); if (last_.buttons & pad::X) p_.MouseUp(true);
+  menu_ = true; start_ = start; label_ = 0; menuMap_ = InputMapper(); row_ = p_.SubtitlesOn() || !p_.languageChosen() ? p_.language() : n; if (audio_) audio_->SetPaused(true);
+}
+
+void Frontend::CloseMenu(uint16_t held) { menu_ = false; eat_ = held; if (audio_) audio_->SetPaused(paused_); }
+
+bool Frontend::UpdateMenu(const PadState& pad, double dt, uint16_t edge) {
+  acc_ = 0; const size_t n = p_.languages().size(), was = row_; const InputFrame f = menuMap_.Update(pad, dt);  // two columns, and "no subtitles" (n) below both
+  if (f.up) row_ = row_ == n ? n - 1 - (n - 1) % 2 : row_ < 2 ? n : row_ - 2;
+  else if (f.down) row_ = row_ == n ? 0 : row_ + 2 < n ? row_ + 2 : row_ / 2 < (n - 1) / 2 ? n - 1 : n;
+  else if ((f.left || f.right) && row_ < n && (row_ ^ 1) < n) row_ ^= 1;
+  if (edge & (pad::A | pad::Start)) {
+    if (row_ == n) { if (p_.SubtitlesOn() || !p_.languageChosen()) p_.SetSubtitles(false); } else if (row_ != p_.language() || !p_.SubtitlesOn() || !p_.languageChosen()) p_.SetLanguage(row_);
+    CloseMenu(pad.buttons); return true;
+  }
+  if (!start_ && (edge & (pad::B | pad::R3 | pad::L3))) { CloseMenu(pad.buttons); return true; }
+  return edge || row_ != was;
+}
+
+bool Frontend::Update(const PadState& in, double dt) {
   if (audio_) audio_->Alive();
+  eat_ &= in.buttons; PadState pad = in; pad.buttons = uint16_t(pad.buttons & ~eat_);
   dt = std::min(dt, IAudio::kStall);  // after a longer stall the sound held its place too
   const uint16_t edge = uint16_t(pad.buttons & ~last_.buttons), up = uint16_t(last_.buttons & ~pad.buttons); last_ = pad;
+  if (menu_) return UpdateMenu(pad, dt, edge);
+  if ((edge & (pad::R3 | pad::L3)) && !p_.languages().empty()) { OpenMenu(false); return true; }
   bool dirty = false;
   if (edge & pad::Start) { paused_ = !paused_; if (audio_) audio_->SetPaused(paused_); dirty = true; }
   if (paused_) { acc_ = 0; return dirty; }
@@ -88,7 +112,34 @@ bool Frontend::Update(const PadState& pad, double dt) {
   return dirty || edge;
 }
 
+void Frontend::DrawMenu(float scale, std::vector<DrawCmd>* out) {  // laid out for 1280x720, clear of the 5 % a TV may hide
+  const std::vector<Player::Language>& ls = p_.languages(); const size_t n = ls.size(); const Player::Language& w = ls[row_ < n ? row_ : p_.language()];  // its words are in the language pointed at
+  struct Rgb { float r, g, b; }; constexpr Rgb kInk{.09f, .12f, .16f}, kCard{.87f, .92f, .93f}, kPick{1, .79f, .18f}, kSky{.40f, .68f, .95f}, kWhite{1, 1, 1};
+  auto put = [&](ShapePack* pk, uint16_t id, float x, float y, float sx, float sy, Rgb c, float a) { DrawCmd d; d.pack = pk; d.id = id; d.m = {sx * scale, 0, 0, sy * scale, x * scale, y * scale}; d.cx[0] = c.r; d.cx[1] = c.g; d.cx[2] = c.b; d.cx[3] = a; out->push_back(d); };
+  auto text = [&](const std::string& s, float x, float y, float size, Rgb c, bool bold, uint8_t align, float wrap = 0) { Player::LabelStyle t; t.align = align; t.bold = bold; t.rgb[0] = c.r; t.rgb[1] = c.g; t.rgb[2] = c.b; t.wrap = wrap; p_.DrawLabel(s, x, y, size, scale, 1, t, out); };
+  Lib* art = p_.FindLib("Henry");
+  if (start_) { out->clear(); if (art) put(&art->shapes, 32315, 0, 0, .05f, .05f, kWhite, 1); }  // the title screen's sky
+  else { p_.BuildDrawList(scale, out); }
+  put(&art_, 3, 0, 0, p_.stageW() / 1000, p_.stageH() / 1000, kWhite, start_ ? .25f : .8f);
+  text(w.title.empty() ? w.name : w.title, 70, 50, 44, kWhite, true, 0);
+  auto card = [&](uint16_t id, float x, float y, bool sel, bool used, const std::string& s) {
+    put(&art_, uint16_t(id + 1), x, y, 1, 1, kInk, 1); put(&art_, id, x, y, 1, 1, sel ? kPick : kCard, 1); text(s, x + 24, y + 12, 28, kInk, sel, 0);
+    if (used) put(&art_, 11, x + (id == 5 ? 350.f : 714.f) - 34, y + 31, 1, 1, kInk, 1);
+  };
+  constexpr size_t kRows = 5; const size_t rows = (n + 1) / 2, at = row_ < n ? row_ / 2 : rows - 1, first = at < kRows ? 0 : at - kRows + 1; const bool chosen = p_.languageChosen(), on = p_.SubtitlesOn();
+  for (size_t i = first * 2; i < n && i / 2 < first + kRows; ++i) card(5, i % 2 ? 434 : 70, 132 + float(i / 2 - first) * 74, i == row_, on && i == p_.language(), ls[i].name);
+  card(7, 70, 502, row_ == n, chosen && !on, w.off.empty() ? "-" : w.off);
+  put(&art_, 10, 824, 132, 1, 1, kInk, 1); put(&art_, 9, 824, 132, 1, 1, kSky, 1);
+  if (art) put(&art->shapes, 32316, 1017 - 95, 152, .033f, .033f, kWhite, 1);  // Henry thinking, from the title screen
+  if (row_ < n && !w.sample.empty()) { put(&art_, 3, 834, 466, .366f, .088f, kWhite, .72f); text(w.sample, 1017, 480, 23, kWhite, false, 2, 350); }
+  float x = 87; auto hint = [&](uint16_t icon, const char* key, Rgb c, const std::string& s) {
+    put(&art_, icon, x, 610, 1, 1, c, 1); if (*key) text(key, x, 595, 23, kWhite, true, 2); text(s, x + 28, 594, 24, kWhite, false, 0); x += 250; };
+  hint(13, "", kWhite, w.choose); hint(12, "A", {.22f, .62f, .20f}, w.ok); if (!start_) hint(12, "B", {.80f, .16f, .14f}, w.back);
+  if (start_ && !w.hint.empty()) { put(&art_, 14, 87, 658, 1, 1, kWhite, 1); put(&art_, 15, 87, 658, 1, 1, kWhite, 1); text("R", 87, 650, 18, kInk, true, 2); text(w.hint, 115, 648, 20, kWhite, false, 0); }
+}
+
 void Frontend::Draw(float scale, std::vector<DrawCmd>* out) {
+  if (menu_) { DrawMenu(scale, out); p_.Preload(*out); return; }
   p_.BuildDrawList(scale, out); p_.Preload(*out); if (!haveArt_) return;
   auto add = [&](uint16_t id, Xf m, float a) { DrawCmd c; c.pack = &art_; c.id = id; c.m = m; c.cx[3] = a; out->push_back(c); };
   if (paused_) { const float w = p_.stageW() * scale, h = p_.stageH() * scale; add(3, {w / 1000, 0, 0, h / 1000, 0, 0}, .55f); add(4, {scale, 0, 0, scale, w / 2, h / 2}, 1); return; }

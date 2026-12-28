@@ -46,6 +46,7 @@ melhor que USB: as formas são lidas durante a cena. Os saves vão para `hdd:/He
 | X | botão direito do mouse |
 | Y | tecla F ("pay respects" em telas de Fail do CtM) |
 | LB / RB | idioma da legenda anterior / próximo (com a legenda desligada, o primeiro toque só liga) |
+| R3 (apertar o analógico direito) ou L3 | menu de idioma das legendas; o mesmo aparece antes do jogo começar. Direcional ou analógico escolhe, A confirma, B volta |
 | Start | pausa |
 
 O objeto sob o cursor acende com a arte "over" do próprio jogo. Não há lista de escolhas.

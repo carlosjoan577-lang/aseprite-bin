@@ -145,43 +145,77 @@ static const char* const kGames[] = {"BtB", "EtP", "StD", "ItA", "FtC", "CtM"};
 void Player::LoadLanguages() {
   std::vector<uint8_t> b; if (!fs_.ReadAll(fs_.Join(fs_.Join(cfg_.root, "lang"), "languages.txt"), &b)) return;  // optional
   std::string line; b.push_back('\n');
-  for (uint8_t c : b) { if (c == '\r') continue; if (c != '\n') { line += char(c); continue; } const size_t e = line.find('='); if (e != std::string::npos && e) langs_.push_back({line.substr(0, e), line.substr(e + 1)}); line.clear(); }
-  langFonts_.resize(langs_.size()); size_t use = 0;
-  if (fs_.ReadAll(fs_.Join(cfg_.saveDir, "language.txt"), &b)) { const std::string code(b.begin(), b.end()); for (size_t i = 0; i < langs_.size(); ++i) if (langs_[i].code == code) use = i; }
+  for (uint8_t c : b) { if (c == '\r') continue; if (c != '\n') { line += char(c); continue; } const size_t e = line.find('='); if (e != std::string::npos && e) { langs_.emplace_back(); langs_.back().code = line.substr(0, e); langs_.back().name = line.substr(e + 1); } line.clear(); }
+  langFonts_.resize(langs_.size()); menuFont_ = LoadFont("menu"); size_t use = 0;
+  if (fs_.ReadAll(fs_.Join(fs_.Join(cfg_.root, "lang"), "menu.txt"), &b)) {  // code|title|no subtitles|choose|confirm|back|how to open the menu|example
+    line.clear(); b.push_back('\n');
+    for (uint8_t c : b) {
+      if (c == '\r') continue; if (c != '\n') { line += char(c); continue; }
+      std::vector<std::string> f(1); for (char q : line) if (q == '|') f.emplace_back(); else f.back() += q;
+      if (f.size() >= 8) for (Language& l : langs_) if (l.code == f[0]) { l.title = f[1]; l.off = f[2]; l.choose = f[3]; l.ok = f[4]; l.back = f[5]; l.hint = f[6]; l.sample = f[7]; }
+      line.clear();
+    }
+  }
+  if (fs_.ReadAll(fs_.Join(cfg_.saveDir, "language.txt"), &b)) { const std::string code(b.begin(), b.end()); for (size_t i = 0; i < langs_.size(); ++i) if (langs_[i].code == code) { use = i; chosen_ = true; } }
   if (!langs_.empty()) UseLanguage(use);
 }
-void Player::UseLanguage(size_t i) {
-  lang_ = i; if (langFonts_[i]) return;
-  auto f = std::make_unique<Lib>(); f->name = "lang"; f->dir = fs_.Join(fs_.Join(cfg_.root, "lang"), langs_[i].code); std::vector<uint8_t> b; std::string err;
-  if (!fs_.Exists(fs_.Join(f->dir, "font.hac"))) return;
-  if (fs_.ReadAll(fs_.Join(f->dir, "font.hac"), &f->code) && fs_.ReadAll(fs_.Join(f->dir, "glyphs.hvg"), &b) && f->glyphs.Open(std::move(b), &err) && ParseCode(*f, &err)) langFonts_[i] = std::move(f);
-  else if (cfg_.log) cfg_.log("font of " + langs_[i].code + " unreadable " + err);
+std::unique_ptr<Lib> Player::LoadFont(const std::string& dir) {
+  auto f = std::make_unique<Lib>(); f->name = "lang"; f->dir = fs_.Join(fs_.Join(cfg_.root, "lang"), dir); std::vector<uint8_t> b; std::string err;
+  if (!fs_.Exists(fs_.Join(f->dir, "font.hac"))) return nullptr;
+  if (fs_.ReadAll(fs_.Join(f->dir, "font.hac"), &f->code) && fs_.ReadAll(fs_.Join(f->dir, "glyphs.hvg"), &b) && f->glyphs.Open(std::move(b), &err) && ParseCode(*f, &err)) return f;
+  if (cfg_.log) cfg_.log("font of " + dir + " unreadable " + err);
+  return nullptr;
 }
+void Player::UseLanguage(size_t i) { lang_ = i; if (!langFonts_[i]) langFonts_[i] = LoadFont(langs_[i].code); }
 std::string Player::MapFile(const std::string& path) const {
   const size_t s = path.find_last_of("/\\:"), n = s == std::string::npos ? 0 : s + 1; if (langs_.empty() || path.size() < n + 8 || path[n + 3] != '_' || path.substr(path.size() - 4) != ".txt" || path.substr(n + 4) == "none.txt") return path;
   std::string g = path.substr(n, 3); for (const char* k : kGames) { std::string l = k; for (char& c : l) if (c < 'a') c = char(c + 32); if (g == l) return fs_.Join(fs_.Join(fs_.Join(cfg_.root, "lang"), langs_[lang_].code), g + ".txt"); }
   return path;
 }
+Value Player::Launcher() {
+  bool ok = false; const Value c = vm_.FindDef("com.innersloth.henry", "MainScene", &ok); if (!ok) { vm_.thrown = false; return Value(); }
+  return vm_.Get(c, "instance");
+}
 bool Player::SubtitlesOn() {
-  bool ok = false; const Value c = vm_.FindDef("com.innersloth.henry", "MainScene", &ok); if (!ok) return false;
-  const Value i = vm_.Get(c, "instance"); return i.IsObj() && vm_.ToStr(vm_.Get(i, "subs")) != "none";
+  const Value m = Launcher(); if (m.IsObj()) return vm_.ToStr(vm_.Get(m, "subs")) != "none";
+  std::vector<uint8_t> b; if (!fs_.ReadAll(fs_.Join(cfg_.saveDir, "settings.txt"), &b)) return false;
+  return std::string(b.begin(), b.end()).find("subs=english") != std::string::npos;
+}
+void Player::SetSubtitles(bool on) {
+  const Value m = Launcher();
+  if (m.IsObj()) { if (on != SubtitlesOn()) { vm_.Set(m, vm_.Intern("subs"), vm_.Str(on ? "english" : "none")); vm_.CallMethod(m, vm_.Intern("SaveSettings"), nullptr, 0); if (vm_.thrown) vm_.Report("SaveSettings"); } }
+  else {  // the title screen has not read them yet: change that line, keep the rest
+    std::vector<uint8_t> b; std::string keep, line; fs_.ReadAll(fs_.Join(cfg_.saveDir, "settings.txt"), &b); b.push_back('\n');
+    for (uint8_t c : b) { if (c == '\r') continue; if (c != '\n') { line += char(c); continue; } if (!line.empty() && line.compare(0, 5, "subs=") != 0) keep += line + "\r\n"; line.clear(); }
+    keep = std::string("subs=") + (on ? "english" : "none") + "\r\n" + keep; fs_.WriteAtomic(fs_.Join(cfg_.saveDir, "settings.txt"), std::vector<uint8_t>(keep.begin(), keep.end()));
+  }
+  chosen_ = true; if (lang_ < langs_.size()) { const std::string& code = langs_[lang_].code; fs_.WriteAtomic(fs_.Join(cfg_.saveDir, "language.txt"), std::vector<uint8_t>(code.begin(), code.end())); }
+  LoadGameSubs(on);
 }
 void Player::SetLanguage(size_t i) {
   if (i >= langs_.size()) return;
-  UseLanguage(i); const std::string& code = langs_[i].code; fs_.WriteAtomic(fs_.Join(cfg_.saveDir, "language.txt"), std::vector<uint8_t>(code.begin(), code.end()));
-  bool ok = false; const Value c = vm_.FindDef("com.innersloth.henry", "MainScene", &ok); const Value m = ok ? vm_.Get(c, "instance") : Value();
-  if (m.IsObj() && !SubtitlesOn()) { vm_.Set(m, vm_.Intern("subs"), vm_.Str("english")); vm_.CallMethod(m, vm_.Intern("SaveSettings"), nullptr, 0); }
+  UseLanguage(i); SetSubtitles(true);
+}
+void Player::LoadGameSubs(bool on) {  // a game reads its subtitles when it opens; the running ones are told here
+  bool ok = false;
   for (const char* g : kGames) {
     const Value gc = vm_.FindDef(std::string("com.innersloth.henry.") + g, std::string(g) + "Main", &ok); if (!ok) { vm_.thrown = false; continue; }
     const Value gi = vm_.Get(gc, "instance"); if (!gi.IsObj()) continue;
-    const Value a = vm_.Str("english"); vm_.CallMethod(gi, vm_.Intern("LoadSubs"), &a, 1); if (vm_.thrown) vm_.Report("LoadSubs");
-    const Value t = vm_.Get(gi, "subsTarget");  // new when subtitles were off so far: the games place it only when a scene starts
+    auto key = [&](const std::string& said) -> std::string {  // of the line on screen, to show it in the new language at once
+      const Value all = vm_.Get(gi, "allSubs"); if (!said.empty() && all.IsObj()) for (auto& e : all.o->dyn.e) if (e.live && !Props::IsObjKey(e.k) && vm_.ToStr(e.v) == said) return vm_.AtomStr(Atom(e.k));
+      return "";
+    };
+    Value t = vm_.Get(gi, "subsTarget"); const std::string now = t.IsObj() ? key(vm_.ToStr(vm_.Get(t, "text"))) : "";
+    const Value a = vm_.Str(on ? "english" : "none"); vm_.CallMethod(gi, vm_.Intern("LoadSubs"), &a, 1); if (vm_.thrown) vm_.Report("LoadSubs");
+    t = vm_.Get(gi, "subsTarget");  // new when subtitles were off so far: the games place it only when a scene starts
+    if (t.IsObj()) { const Value all = vm_.Get(gi, "allSubs"), v = on && !now.empty() && all.IsObj() ? vm_.Get(all, now.c_str()) : Value(); vm_.Set(t, vm_.Intern("text"), v.IsNil() ? vm_.Str("") : v); }
     if (t.IsObj()) { vm_.Set(t, vm_.Intern("x"), Value::Num((stageW_ - 700) / 2.0)); vm_.Set(t, vm_.Intern("y"), Value::Num(stageH_ - 120.0)); }
   }
 }
-void Player::DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, std::vector<DrawCmd>* out) {
-  Node n; n.type = kCharEdit; n.tx = std::make_unique<TextState>(); n.tx->text = text; n.tx->device = true; EditDef& f = n.tx->fmt; f.box[0] = -20000; f.box[2] = 20000; f.box[3] = 4000; f.height = size * 20; f.align = 2; for (uint8_t& v : f.rgba) v = 255;
-  const float cx[8] = {1, 1, 1, alpha, 0, 0, 0, 0}; EmitText(&n, Xf{scale / 20, 0, 0, scale / 20, x * scale, y * scale}, cx, out);
+void Player::DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, const LabelStyle& st, std::vector<DrawCmd>* out) {
+  Node n; n.type = kCharEdit; n.tx = std::make_unique<TextState>(); n.tx->text = text; n.tx->device = true; n.tx->bold = st.bold; EditDef& f = n.tx->fmt; const float w = st.wrap > 0 ? st.wrap * 20 + 80 : 40000;
+  f.box[0] = st.align == 0 ? -40 : st.align == 1 ? 40 - w : -w / 2; f.box[2] = f.box[0] + w; f.box[3] = 8000; f.height = size * 20; f.align = st.align; f.flags = st.wrap > 0 ? 1 : 0; for (uint8_t& v : f.rgba) v = 255;
+  const float cx[8] = {st.rgb[0], st.rgb[1], st.rgb[2], alpha, 0, 0, 0, 0}; EmitText(&n, Xf{scale / 20, 0, 0, scale / 20, x * scale, y * scale}, cx, out);
 }
 
 Node* Player::ShowSprite(const std::string& lib, uint16_t id, float scale) {
@@ -340,7 +374,10 @@ void Player::DoGoto(Node* n, uint16_t frame) {
   if (frame == n->frame) return;
   static int nest = 0; if (nest > 40) { vm_.Throw("Error", "goto recursion"); return; }
   ++nest; std::vector<Node*> fresh; Build(n, frame, &fresh); n->pending = true; ConstructAll(fresh);
-  const bool had = vm_.thrown; const Value ex = vm_.exc; vm_.thrown = false; RunScripts(n, 0); vm_.thrown = had; vm_.exc = ex; --nest;
+  const bool had = vm_.thrown; const Value ex = vm_.exc; vm_.thrown = false; RunScripts(n, 0);
+  Node* top = n; while (top->parent) top = top->parent;  // Flash also runs what is pending elsewhere: the menu sends its new game buttons to "up" one by one,
+  if (top != n) RunScripts(top, 0);                      // and their click handlers are added by the frame 1 script that would be skipped
+  vm_.thrown = had; vm_.exc = ex; --nest;
 }
 
 bool Player::OnStage(const Node* n) const { while (n && !n->isStage) n = n->parent; return n != nullptr; }
@@ -608,7 +645,7 @@ void Player::EmitText(Node* n, const Xf& m, const float cx[8], std::vector<DrawC
   const TextState& t = *n->tx; const EditDef& f = t.fmt; const Font* own = nullptr; if (n->lib && !t.device) { auto it = n->lib->fonts.find(f.font); if (it != n->lib->fonts.end()) own = &it->second; }
   const bool bold = t.bold || (own && own->bold); const Font* fb = nullptr; for (auto& e : common_->fonts) if (!fb || e.second.bold == bold) fb = &e.second;
   if (!fb) return;
-  auto glyph = [&](uint32_t c, const Font** fo) -> const FontGlyph* { if (own) { auto g = own->glyphs.find(c); if (g != own->glyphs.end()) { *fo = own; return &g->second; } } auto g = fb->glyphs.find(c); if (g != fb->glyphs.end()) { *fo = fb; return &g->second; } if (lang_ < langFonts_.size() && langFonts_[lang_]) for (auto& e : langFonts_[lang_]->fonts) { auto q = e.second.glyphs.find(c); if (q != e.second.glyphs.end()) { *fo = &e.second; return &q->second; } } return nullptr; };
+  auto glyph = [&](uint32_t c, const Font** fo) -> const FontGlyph* { if (own) { auto g = own->glyphs.find(c); if (g != own->glyphs.end()) { *fo = own; return &g->second; } } auto g = fb->glyphs.find(c); if (g != fb->glyphs.end()) { *fo = fb; return &g->second; } for (Lib* l : {lang_ < langFonts_.size() ? langFonts_[lang_].get() : nullptr, menuFont_.get()}) if (l) for (auto& e : l->fonts) { auto q = e.second.glyphs.find(c); if (q != e.second.glyphs.end()) { *fo = &e.second; return &q->second; } } return nullptr; };
   const Font* mf = own && !own->glyphs.empty() ? own : fb; const float asc = mf->ascent / mf->em * f.height, lineH = (mf->ascent + mf->descent) / mf->em * f.height + f.leading; const float x0 = f.box[0] + 40 + f.leftM, w = f.box[2] - f.box[0] - 80 - f.leftM - f.rightM;
   struct G { const Font* f; const FontGlyph* g; float x; bool space, cut; };  // cut: a line may end right after it
   // Chinese runs without spaces and breaks between any two characters, but no line starts with closing punctuation. Korean breaks at spaces.
