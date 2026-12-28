@@ -1,13 +1,13 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Claude Avatar — Fase 1</title>
 <style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}canvas{width:100vw;height:100vh;display:block}
 body.bg{background:radial-gradient(ellipse at 50% 65%,#7a2a08 0%,#3a1406 45%,#0c0605 100%)}</style>
-<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script></head>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script></head>
 <body><canvas id="c"></canvas>
 <script type="module">
 import { createAvatar } from './src/avatar.js';
 const q = new URLSearchParams(location.search);
 if (q.get('bg') !== '0') document.body.classList.add('bg');
-const av = createAvatar({ canvas: document.getElementById('c'), pixelRatio: +(q.get('dpr') || 1) });
+const av = await createAvatar({ canvas: document.getElementById('c'), pixelRatio: +(q.get('dpr') || 1) });
 window.avatar = av; av.resize(innerWidth, innerHeight);
 addEventListener('resize', () => av.resize(innerWidth, innerHeight));
 av.setView(q.get('view') || 'front'); av.setExpression(q.get('expr') || 'neutro', true);
