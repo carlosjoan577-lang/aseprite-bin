@@ -163,6 +163,7 @@ for g in Henry HenryFtC HenryCtM HenryCtM2; do
 done
 python3 tools/bake_fallback_font.py LiberationSans-Regular.ttf LiberationSans-Bold.ttf baked/common
 python3 tools/bake_pointer.py baked/common
+python3 tools/bake_lang.py <inglês> baked "es=Español=<pasta>" ...   # legendas; ver o topo do script
 tools/pack_data.sh henry_data.7z
 ```
 
@@ -179,8 +180,18 @@ cmake -S engine -B build -DV4X=$HOME/vulkan4xenon && cmake --build build -j && c
 | Barra dos tripulantes não sai da tela | `CtMMain.StartScene` dá `stop()` em todos os filhos, a barra inclusive; se a cena troca durante a animação, ela congela (o código do original faz o mesmo) | só os quadros da própria barra podem pará-la |
 | Travadas nos capítulos finais | formas lidas do disco na thread do jogo, uma por vez, no quadro em que aparecem; o cache inteiro era descartado ao passar de 8 MB | leitura antecipada em outra thread, lotes por posição no arquivo, cache LRU de 16 MB, avisos sempre na memória |
 | Som e imagem fora de sincronia | depois de uma parada a imagem perdia tempo e o som não | o som espera se o jogo para por mais de 0,15 s; a trilha da cena é o relógio da imagem |
+| Número de dois dígitos quebrado na folha de resultados ("1" numa linha, "0" na outra) | cinco campos usam fontes que o SWF traz sem métricas; a conversão chutava 0,6 em por dígito e 0,8 de altura, e "10" ficava 2 % mais largo que o campo | métricas reais em `bake_code.py`; e uma palavra ou número sem ponto de quebra nunca é partido |
+| Ligar as legendas travaria o jogo | `String.indexOf` ignorava a posição inicial: o leitor de legendas dos jogos não saía do lugar | corrigido; índices de texto UTF-8 em tempo linear |
 | Travada ao coletar bios | dois saves gravados na thread do jogo, mais a leitura da arte do aviso | saves em segundo plano, uma gravação só |
 
 Medido no PC com um disco simulado de 12 ms por leitura e 20 MB/s e 100 ms por gravação, 18 cenas de cada um dos três últimos
 capítulos (quadros acima de 62 ms, antes → depois): no meio da cena 171 → 6 de 12798; ao coletar bio 25 → 0 de 54; na troca de cena
 47 → 37 de 108 (as formas do primeiro quadro ainda são lidas na hora). Não medido no console.
+
+## Idiomas das legendas
+
+`baked/lang/languages.txt` lista os idiomas (`código=Nome`, na ordem do menu); `baked/lang/<código>/` tem `btb etp std ita ftc ctm.txt` e,
+se o idioma usa letras que `common/` não tem, `font.hac` + `glyphs.hvg` só com essas letras. Os jogos continuam pedindo `ctm_english.txt`;
+`Player::MapFile` entrega o arquivo do idioma atual. LB/RB chamam `SetLanguage`, que refaz `LoadSubs` do jogo aberto e grava
+`language.txt` junto dos saves. Sem `baked/lang` tudo funciona como antes. Chinês quebra linha entre caracteres; a quarta linha empurra
+o bloco para cima. As traduções são de fãs e não ficam neste repositório: `tools/bake_lang.py` as converte e recusa as incompletas.

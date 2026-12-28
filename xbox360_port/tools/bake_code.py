@@ -98,6 +98,19 @@ def parse_edit(b, p):
     fl = (1 if f1 & 0x40 else 0) | (2 if f1 & 0x20 else 0) | (4 if f2 & 2 else 0) | (0 if f2 & 0x10 else 8)
     return cid, struct.pack(">H4fHf4BBB4f", cid, *bd, font, h, *col, al, fl, lm, rm, ind, lead) + S(text)
 
+def system_metrics(name, em, codes):
+    """A few fonts were exported without layout data: Flash measures those with the installed font. Arial: Liberation Sans has the same widths.
+    Ebrima Bold (the result sheets' numbers): line height 1.33 em as its fields were auto-sized to (13.25 for 10), digits 234 / 2 / 200 em."""
+    n = len(codes)
+    if name == "Ebrima Bold": return (1.079 * em, 0.251 * em, 0), [em * 0.585] * n
+    if name in ("Arial", "Arial Bold"):
+        try:
+            from fontTools.ttLib import TTFont
+            f = TTFont("/usr/share/fonts/truetype/liberation/LiberationSans-%s.ttf" % ("Bold" if "Bold" in name else "Regular")); cm, hm, u = f.getBestCmap(), f["hmtx"], f["head"].unitsPerEm
+            return (0.905 * em, 0.212 * em, 0), [hm[cm[c]][0] / u * em if c in cm else em * 0.6 for c in codes]
+        except (ImportError, OSError) as e: log.warning("no Liberation Sans, widths of %s are guessed: %s", name, e)
+    return (0.8 * em, 0.2 * em, 0), [em * 0.6] * n
+
 def parse_font(b, p, ln, code):
     fid = struct.unpack_from("<H", b, p)[0]; q = p + 2; fl = b[q]; q += 2; nl = b[q]; name = b[q + 1:q + 1 + nl].rstrip(b"\0").decode("utf-8", "replace"); q += 1 + nl
     n = struct.unpack_from("<H", b, q)[0]; q += 2; em = 20480.0 if code == 75 else 1024.0
@@ -105,7 +118,7 @@ def parse_font(b, p, ln, code):
     fmt, sz = ("I", 4) if fl & 8 else ("H", 2); offs = struct.unpack_from("<%d%s" % (n, fmt), b, q); base = q; q += sz * n
     cto = struct.unpack_from("<" + fmt, b, q)[0]; q = base + cto; paths = [swfextra.glyph_paths(b, base + o) for o in offs]
     codes = struct.unpack_from("<%dH" % n, b, q) if (fl & 4 or code == 75) else tuple(b[q:q + n]); q += n * (2 if (fl & 4 or code == 75) else 1)
-    met = (0.8 * em, 0.2 * em, 0); adv = [em * 0.6] * n
+    met, adv = system_metrics(name, em, codes)
     if fl & 0x80: met = struct.unpack_from("<HHh", b, q); q += 6; adv = struct.unpack_from("<%dh" % n, b, q)
     return fid, name, fl, em, met, list(zip(codes, adv)), paths
 

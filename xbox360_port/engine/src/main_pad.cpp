@@ -1,6 +1,6 @@
 // main_pad.cpp - desktop rehearsal of the console build: the same Frontend, Mixer and GPU back-end, a scripted gamepad at 60 Hz,
 // recorded to a video (ffmpeg). usage: hspad --data <baked> [--save dir] [--out file.mp4] [--shots prefix] <step>...
-//   wait:SECONDS  A B X Y start up down left right (taps)  hold:A,SECONDS  stick:X,Y,SECONDS (-1..1, +y up)  shot:NAME  until:TEXT[,SECONDS]
+//   wait:SECONDS  A B X Y LB RB start up down left right (taps)  hold:A,SECONDS  stick:X,Y,SECONDS (-1..1, +y up)  shot:NAME  until:TEXT[,SECONDS]
 //   game:N (first step only: fresh save that boots into game N, 0 BtB .. 5 CtM)   scene:PREFIX,NAME (starts a scene of the running game)
 #include <algorithm>
 #include <cstdio>
@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
     dirty |= fe.Update(pad, 1.0 / 60); fe.player().Trim(16u << 20); ++n; while (mix.Pump()) {} float l[800], r[800]; mix.Mix(l, r, 800);
     if (pcm) { std::vector<int16_t> s(1600); for (size_t i = 0; i < 800; ++i) { s[i * 2] = int16_t(l[i] * 32767); s[i * 2 + 1] = int16_t(r[i] * 32767); } std::fwrite(s.data(), 2, s.size(), pcm); }
     if (video && n % 2 == 0) { if (!render()) std::exit(2); std::fwrite(px.data(), 1, px.size(), video); } } };
-  auto button = [](const std::string& s) -> int { static const struct { const char* n; uint16_t b; } k[] = {{"A", pad::A}, {"B", pad::B}, {"X", pad::X}, {"Y", pad::Y}, {"start", pad::Start}, {"up", pad::Up}, {"down", pad::Down}, {"left", pad::Left}, {"right", pad::Right}}; for (auto& e : k) if (s == e.n) return e.b; return 0; };
+  auto button = [](const std::string& s) -> int { static const struct { const char* n; uint16_t b; } k[] = {{"A", pad::A}, {"B", pad::B}, {"X", pad::X}, {"Y", pad::Y}, {"start", pad::Start}, {"up", pad::Up}, {"down", pad::Down}, {"left", pad::Left}, {"right", pad::Right}, {"LB", pad::LB}, {"RB", pad::RB}}; for (auto& e : k) if (s == e.n) return e.b; return 0; };
   for (const std::string& s : steps) {
     const size_t c = s.find(':'); const std::string op = s.substr(0, c), arg = c == std::string::npos ? "" : s.substr(c + 1);
     if (op == "wait") step(std::atof(arg.c_str()));

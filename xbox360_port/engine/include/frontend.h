@@ -3,7 +3,7 @@
 //   left stick   moves the pointer                 D-pad  jumps to the next clickable object in that direction
 //   A            mouse button                      B      Skip button if the scene has one, else its back/close button
 //   X            right mouse button                Y      the F key ("pay respects" on a fail screen)
-//   Start        freeze / resume
+//   Start        freeze / resume                   LB RB  previous / next subtitle language
 #pragma once
 #include <memory>
 #include <string>
@@ -39,6 +39,7 @@ class Frontend {
   PadState last_;
   InputMapper map_;
   float x_ = 640, y_ = 360, speed_ = 0;
+  double label_ = 0;            // seconds the language name stays up
   double acc_ = 0, idle_ = 0, held_ = 0, heard_ = 0;
   std::vector<ClickTarget> t_;
 };

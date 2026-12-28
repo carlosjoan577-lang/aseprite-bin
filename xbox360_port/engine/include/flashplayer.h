@@ -129,6 +129,13 @@ class Player {
   av::VM& vm() { return vm_; }
   Node* stage() { return stage_; }
   uint32_t tick() const { return tick_; }
+  // Subtitle languages: <root>/lang/languages.txt lists them, lang/<code>/ holds the texts (tools/bake_lang.py).
+  struct Language { std::string code, name; };
+  const std::vector<Language>& languages() const { return langs_; }
+  size_t language() const { return lang_; }
+  bool SubtitlesOn();
+  void SetLanguage(size_t i);                // also turns subtitles on, tells the running games, and remembers it
+  void DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, std::vector<DrawCmd>* out);  // centred on x
   std::string Describe(const Node* n) const;  // "Class@frame/name" path, for logs and tests
   Lib* FindLib(const std::string& name);
 
@@ -169,6 +176,9 @@ class Player {
   void EmitKids(Node* n, const Xf& m, const float cx[8], std::vector<DrawCmd>* out);
   void EmitText(Node* n, const Xf& m, const float cx[8], std::vector<DrawCmd>* out);
   void Collect();
+  void LoadLanguages();
+  void UseLanguage(size_t i);
+  std::string MapFile(const std::string& path) const;  // <root>/btb_english.txt -> <root>/lang/<code>/btb.txt
   Voice* Lead();
   void Prefetch(Node* n, std::unordered_set<uint32_t>* seen);
   void WantChar(Lib* l, uint16_t ch, uint16_t ratio, std::unordered_set<uint32_t>* seen, int depth, bool pin = false);
@@ -180,6 +190,8 @@ class Player {
   PlayerConfig cfg_;
   std::vector<std::unique_ptr<Lib>> libs_;
   std::unique_ptr<Lib> common_;
+  std::vector<Language> langs_; size_t lang_ = 0;
+  std::vector<std::unique_ptr<Lib>> langFonts_;  // per language, null until used or when common_ has every glyph; kept, the GPU cache knows them by address
   Node* stage_ = nullptr;
   Node *hover_ = nullptr, *down_ = nullptr, *rdown_ = nullptr;
   float mx_ = -1000, my_ = -1000, fps_ = 24, stageW_ = 853, stageH_ = 480;

@@ -69,6 +69,10 @@ bool Frontend::Update(const PadState& pad, double dt) {
   if (edge & pad::X) p_.MouseDown(true); if (up & pad::X) p_.MouseUp(true);
   if (edge & pad::Y) p_.KeyDown('f');
   if (edge & pad::B) Back();
+  if (const size_t n = p_.languages().size(); n && (edge & (pad::LB | pad::RB))) {  // subtitles off: the first press only turns them on
+    p_.SetLanguage(!p_.SubtitlesOn() ? p_.language() : (p_.language() + ((edge & pad::RB) ? 1 : n - 1)) % n); label_ = 2;
+  }
+  if (label_ > 0) { label_ -= dt; dirty = true; }
 
   acc_ += dt; idle_ += dt; double drift = 0, heard = 0;
   if (p_.StreamDrift(&drift, &heard)) {  // the scene's own soundtrack is the clock, as in Flash: run up to twice as fast, or wait, until they meet
@@ -88,6 +92,10 @@ void Frontend::Draw(float scale, std::vector<DrawCmd>* out) {
   p_.BuildDrawList(scale, out); p_.Preload(*out); if (!haveArt_) return;
   auto add = [&](uint16_t id, Xf m, float a) { DrawCmd c; c.pack = &art_; c.id = id; c.m = m; c.cx[3] = a; out->push_back(c); };
   if (paused_) { const float w = p_.stageW() * scale, h = p_.stageH() * scale; add(3, {w / 1000, 0, 0, h / 1000, 0, 0}, .55f); add(4, {scale, 0, 0, scale, w / 2, h / 2}, 1); return; }
+  if (label_ > 0) {
+    const float a = float(std::min(label_ * 3, 1.0)), w = 420, h = 64, x = p_.stageW() / 2, y = 40; add(3, {w * scale / 1000, 0, 0, h * scale / 1000, (x - w / 2) * scale, y * scale}, .7f * a);
+    p_.DrawLabel(p_.languages()[p_.language()].name, x, y + 10, 34, scale, a, out);
+  }
   if (!shown_ || p_.cursorHidden() || idle_ > kHideAfter) return;
   add(p_.Clickable(x_, y_) ? 2 : 1, {scale, 0, 0, scale, x_ * scale, y_ * scale}, 1);
 }

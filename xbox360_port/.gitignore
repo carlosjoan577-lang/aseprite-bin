@@ -5,6 +5,8 @@ baked/*/frames/
 *.swf
 *.7z*
 build/
+# fan translations: not ours to host
+baked/lang/
 baked/*/shapes.hvg
 baked/*/timeline.htl
 tools/__pycache__/

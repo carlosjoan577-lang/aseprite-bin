@@ -248,14 +248,14 @@ void Api::Install(Player& pl) {
   vm.Static(fi, "applicationDirectory", MakeFile(vm, pl.cfg_.root)); vm.Static(fi, "applicationStorageDirectory", MakeFile(vm, pl.cfg_.saveDir));
 #define FO const std::string& path = static_cast<FileObj*>(self.o)->path
   vm.Method_(fi, "resolvePath", FN { FO; return MakeFile(vm, P(vm).fs_.Join(path, St(vm, a, n, 0))); });
-  vm.Getter(fi, "exists", FN { UNUSED; FO; return Value::Bool(P(vm).fs_.Exists(path)); });
+  vm.Getter(fi, "exists", FN { UNUSED; FO; return Value::Bool(P(vm).fs_.Exists(P(vm).MapFile(path))); });
   vm.Getter(fi, "url", FN { UNUSED; FO; return vm.Str(path); }); vm.Getter(fi, "nativePath", FN { UNUSED; FO; return vm.Str(path); });
   vm.Method_(fi, "deleteFile", FN { UNUSED; FO; if (!P(vm).fs_.Remove(path)) vm.Throw("IOError", "#3003 " + path); return Value(); });
   vm.Method_(fi, "moveTo", FN { FO; FileObj* d = n ? As<FileObj>(a[0], K::File) : nullptr; std::vector<uint8_t> b; Player& p = P(vm); if (!d || !p.fs_.ReadAll(path, &b) || !p.fs_.WriteAtomic(d->path, b)) { vm.Throw("IOError", "#3003 " + path); return Value(); } p.fs_.Remove(path); return Value(); });
   Class* fm = vm.DefineNative("flash.filesystem", "FileMode", O, nullptr, nullptr); K_(fm, {{"READ", "read"}, {"WRITE", "write"}, {"APPEND", "append"}, {"UPDATE", "update"}});
   Class* fs = vm.DefineNative("flash.filesystem", "FileStream", di, [](VM& v, Class*) -> Obj* { StreamObj* s = v.New<StreamObj>(); s->kind = K::Stream; return s; }, nullptr);
 #define FS StreamObj* s = static_cast<StreamObj*>(self.o)
-  vm.Method_(fs, "open", FN { FS; FileObj* f = n ? As<FileObj>(a[0], K::File) : nullptr; if (!f) { vm.Throw("ArgumentError", "#2007 file"); return Value(); } s->path = f->path; s->write = St(vm, a, n, 1) != "read"; s->b.clear(); s->pos = 0; s->open = true; if (!s->write && !P(vm).fs_.ReadAll(s->path, &s->b)) vm.Throw("IOError", "#3003 " + s->path); return Value(); });
+  vm.Method_(fs, "open", FN { FS; FileObj* f = n ? As<FileObj>(a[0], K::File) : nullptr; if (!f) { vm.Throw("ArgumentError", "#2007 file"); return Value(); } s->path = f->path; s->write = St(vm, a, n, 1) != "read"; s->b.clear(); s->pos = 0; s->open = true; if (!s->write && !P(vm).fs_.ReadAll(P(vm).MapFile(s->path), &s->b)) vm.Throw("IOError", "#3003 " + s->path); return Value(); });
   vm.Getter(fs, "bytesAvailable", FN { UNUSED; FS; return Value::Num(double(s->b.size() - s->pos)); });
   vm.Method_(fs, "readBytes", FN { FS; Bytes* b = n ? As<Bytes>(a[0], K::Bytes) : nullptr; if (!b) return Value(); size_t off = size_t(std::max(0, In(vm, a, n, 1, 0))), l = size_t(std::max(0, In(vm, a, n, 2, 0))); if (!l) l = s->b.size() - s->pos; if (s->pos + l > s->b.size()) { vm.Throw("EOFError", "#2030"); return Value(); } if (b->b.size() < off + l) b->b.resize(off + l); if (l) std::memcpy(&b->b[off], &s->b[s->pos], l); s->pos += l; return Value(); });
   vm.Method_(fs, "readUTFBytes", FN { FS; size_t l = size_t(std::max(0, In(vm, a, n, 0, 0))); if (s->pos + l > s->b.size()) { vm.Throw("EOFError", "#2030"); return Value(); } std::string r(s->b.begin() + std::ptrdiff_t(s->pos), s->b.begin() + std::ptrdiff_t(s->pos + l)); s->pos += l; return vm.Str(r); });

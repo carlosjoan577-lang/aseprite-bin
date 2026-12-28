@@ -21,6 +21,7 @@ def bake(path, bold, glyphs):
         xs = [x for p in parts for x in p[2][0::2]]; ys = [y for p in parts for y in p[2][1::2]]
         glyphs.append((gid, [min(xs), min(ys), max(xs), max(ys)] if xs else [0] * 4, parts, None)); body += struct.pack(">HHf", cp, gid, float(gs[cm[cp]].width)); n += 1
     h = f["hhea"]; return struct.pack(">HBB", 1 + bold, bold, 0) + S("Arial") + struct.pack(">4fH", em, h.ascent, -h.descent, h.lineGap, n) + body
-glyphs = []; regular, bold, out = sys.argv[1:4]; fonts = bake(regular, 0, glyphs) + bake(bold, 1, glyphs); os.makedirs(out, exist_ok=True)
-open(os.path.join(out, "code.hac"), "wb").write(b"HAC1" + struct.pack(">4I", 0, 0, 0, 2) + fonts + struct.pack(">3I", 0, 0, 0))
-bake_shapes.write_pack(os.path.join(out, "glyphs.hvg"), glyphs, []); print(len(glyphs), "glyphs")
+if __name__ == "__main__":
+    glyphs = []; regular, bold, out = sys.argv[1:4]; fonts = bake(regular, 0, glyphs) + bake(bold, 1, glyphs); os.makedirs(out, exist_ok=True)
+    open(os.path.join(out, "code.hac"), "wb").write(b"HAC1" + struct.pack(">4I", 0, 0, 0, 2) + fonts + struct.pack(">3I", 0, 0, 0))
+    bake_shapes.write_pack(os.path.join(out, "glyphs.hvg"), glyphs, []); print(len(glyphs), "glyphs")

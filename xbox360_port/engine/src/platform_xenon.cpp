@@ -89,7 +89,7 @@ bool XenonPollPad(PadState* out) {
   *out = PadState();
   for (uint32_t user = 0; user < 4; ++user) {
     INPUT_STATE st; std::memset(&st, 0, sizeof st); if (XamInputGetState(user, 0, &st) != 0) continue;
-    const struct { uint16_t from, to; } map[] = {{INPUT_GAMEPAD_DPAD_UP, pad::Up}, {INPUT_GAMEPAD_DPAD_DOWN, pad::Down}, {INPUT_GAMEPAD_DPAD_LEFT, pad::Left}, {INPUT_GAMEPAD_DPAD_RIGHT, pad::Right}, {INPUT_GAMEPAD_START, pad::Start}, {INPUT_GAMEPAD_BACK, pad::Back}, {INPUT_GAMEPAD_A, pad::A}, {INPUT_GAMEPAD_B, pad::B}, {INPUT_GAMEPAD_X, pad::X}, {INPUT_GAMEPAD_Y, pad::Y}};
+    const struct { uint16_t from, to; } map[] = {{INPUT_GAMEPAD_DPAD_UP, pad::Up}, {INPUT_GAMEPAD_DPAD_DOWN, pad::Down}, {INPUT_GAMEPAD_DPAD_LEFT, pad::Left}, {INPUT_GAMEPAD_DPAD_RIGHT, pad::Right}, {INPUT_GAMEPAD_START, pad::Start}, {INPUT_GAMEPAD_BACK, pad::Back}, {INPUT_GAMEPAD_LEFT_SHOULDER, pad::LB}, {INPUT_GAMEPAD_RIGHT_SHOULDER, pad::RB}, {INPUT_GAMEPAD_A, pad::A}, {INPUT_GAMEPAD_B, pad::B}, {INPUT_GAMEPAD_X, pad::X}, {INPUT_GAMEPAD_Y, pad::Y}};
     for (auto& m : map) if (st.gamepad.buttons & m.from) out->buttons = uint16_t(out->buttons | m.to);
     out->lx = st.gamepad.thumb_lx; out->ly = st.gamepad.thumb_ly; return true;
   }

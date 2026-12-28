@@ -24,7 +24,7 @@ struct Cell {
   virtual ~Cell() = default;
   virtual void Trace(VM&) {}
 };
-struct Str final : Cell { std::string s; };
+struct Str final : Cell { std::string s; int len = -1, cp = 0; size_t at = 0; };  // never changes once made; length in code points when known, and the last looked-up index with its byte
 
 enum class T : uint8_t { Undef, Null, Bool, Int, Num, Str, Obj };
 struct Value {

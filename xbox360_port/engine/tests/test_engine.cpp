@@ -115,6 +115,29 @@ static void TestCrewmateBar(const std::string& baked) {  // it stayed on screen 
   CHECK(g.errors == 0);
 }
 
+static void TestSubtitles(const std::string& baked) {  // every language loads through the games' own parser, and numbers stay on one line
+  {
+    VM vm; InstallCore(vm); auto call = [&](const Value& s, const char* fn, std::vector<Value> a) { return vm.CallMethod(s, vm.Intern(fn), a.data(), int(a.size())); };
+    const Value s = vm.Str("a=\xC3\xA9\xE4\xB8\xAD\nb=c\n"); const auto at = [&](const char* w, int from) { return vm.ToInt(call(s, "indexOf", {vm.Str(w), Value::Int(from)})); };
+    CHECK(at("=", 0) == 1); CHECK(at("=", 2) == 6); CHECK(at("=", 7) == -1); CHECK(at("\n", 0) == 4); CHECK(at("a", 99) == -1); CHECK(at("=", -3) == 1);
+    CHECK(vm.ToStr(call(s, "slice", {Value::Int(2), Value::Int(4)})) == "\xC3\xA9\xE4\xB8\xAD"); CHECK(vm.ToStr(call(s, "slice", {Value::Int(5), Value::Int(6)})) == "b"); CHECK(vm.ToInt(call(s, "charCodeAt", {Value::Int(3)})) == 0x4E2D);
+  }
+  Ctm g(baked, "/tmp/hstest_subs", nullptr, nullptr); Player& p = g.fe->player(); if (p.languages().empty()) { std::puts("no baked/lang: languages skipped"); return; }
+  CHECK(p.languages().size() == 10); std::vector<DrawCmd> list; PadState pad; auto press = [&](uint16_t b) { pad.buttons = b; g.fe->Update(pad, 1.0 / 60); pad.buttons = 0; g.fe->Update(pad, 1.0 / 60); };
+  std::unordered_set<std::string> seen;
+  for (size_t i = 0; i < p.languages().size(); ++i) {
+    CHECK(p.language() == i); press(pad::RB); if (!i) { CHECK(p.SubtitlesOn()); CHECK(p.language() == 0); press(pad::RB); }  // the first press only turns them on
+    const Value subs = p.vm().Get(g.main, "allSubs"); seen.insert(p.vm().ToStr(p.vm().Get(subs, "f1_wolo_outfighting")) + p.vm().ToStr(p.vm().Get(subs, "l3_midnight_foolishfall")));
+  }
+  CHECK(p.language() == 0); CHECK(seen.size() == 10); press(pad::LB); CHECK(p.language() == 9);
+  std::vector<uint8_t> b; CHECK(g.fs.ReadAll("/tmp/hstest_subs/language.txt", &b) && std::string(b.begin(), b.end()) == "zh-hant"); CHECK(g.errors == 0);
+  g.fe->Draw(1, &list); CHECK(!list.empty());
+  for (const auto& [lib, id] : {std::pair<const char*, uint16_t>{"Henry", 6012}, {"Henry", 17324}, {"Henry", 27374}, {"Henry", 30009}, {"HenryFtC", 7981}, {"HenryFtC", 16940}}) {  // result sheets: "60" is a hair wider than its field
+    p.ShowSprite(lib, id, 1); p.BuildDrawList(1, &list); std::map<int, int> rows; for (auto& d : list) if (d.op == DrawCmd::Shape && d.pack == &p.FindLib(lib)->glyphs) ++rows[int(d.m.ty)];
+    CHECK(!rows.empty()); for (auto& r : rows) CHECK(r.second % 2 == 0);
+  }
+}
+
 static void TestSync(const std::string& baked) {  // sound and picture must meet again after a stall, a slow start, and a slow drive
   HostFs fs; Mixer mix(fs, 48000); Ctm g(baked, "/tmp/hstests_sync", &mix, nullptr); PadState pad; std::vector<float> l(256), r(256); double owed = 0; bool pump = true;
   auto sound = [&](double s) { owed += s * 48000; while (owed >= 256) { if (pump) while (mix.Pump()) {} mix.Mix(l.data(), r.data(), 256); owed -= 256; } };
@@ -143,6 +166,6 @@ static void TestReadAhead(const std::string& baked) {  // reading ahead changes 
 }
 
 int main(int argc, char** argv) {
-  TestIma(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
+  TestIma(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
   std::printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

@@ -130,6 +130,7 @@ Player::~Player() { if (audio_) audio_->StopAll(); }
 bool Player::Boot(std::string* err) {
   common_ = std::make_unique<Lib>(); common_->name = "common"; common_->dir = fs_.Join(cfg_.root, "common");
   if (!fs_.ReadAll(fs_.Join(common_->dir, "code.hac"), &common_->code) || !common_->glyphs.OpenFile(fs_, fs_.Join(common_->dir, "glyphs.hvg"), err) || !ParseCode(*common_, err)) { if (err && err->empty()) *err = "common font pack missing"; return false; }
+  LoadLanguages();
   Lib* l = LoadLib("Henry", err); if (!l) return false;
   fps_ = l->tl.fps(); stageW_ = l->tl.stage[0]; stageH_ = l->tl.stage[1];
   stage_ = static_cast<Node*>(vm_.Alloc(cStage_)); stage_->isStage = true; stage_->built = true; stage_->name = "stage";
@@ -137,6 +138,50 @@ bool Player::Boot(std::string* err) {
   if (!found || !c.IsObj()) { vm_.Report("boot"); if (err) *err = "document class " + l->symbols[0] + " missing"; return false; }
   Node* root = static_cast<Node*>(vm_.Alloc(static_cast<Class*>(c.o))); Bind(root, l, 0xFFFF); root->name = "root1"; Attach(stage_, root, -1);
   ConstructNode(root); return true;
+}
+
+// ---------------------------------------------------------------- subtitle languages
+static const char* const kGames[] = {"BtB", "EtP", "StD", "ItA", "FtC", "CtM"};
+void Player::LoadLanguages() {
+  std::vector<uint8_t> b; if (!fs_.ReadAll(fs_.Join(fs_.Join(cfg_.root, "lang"), "languages.txt"), &b)) return;  // optional
+  std::string line; b.push_back('\n');
+  for (uint8_t c : b) { if (c == '\r') continue; if (c != '\n') { line += char(c); continue; } const size_t e = line.find('='); if (e != std::string::npos && e) langs_.push_back({line.substr(0, e), line.substr(e + 1)}); line.clear(); }
+  langFonts_.resize(langs_.size()); size_t use = 0;
+  if (fs_.ReadAll(fs_.Join(cfg_.saveDir, "language.txt"), &b)) { const std::string code(b.begin(), b.end()); for (size_t i = 0; i < langs_.size(); ++i) if (langs_[i].code == code) use = i; }
+  if (!langs_.empty()) UseLanguage(use);
+}
+void Player::UseLanguage(size_t i) {
+  lang_ = i; if (langFonts_[i]) return;
+  auto f = std::make_unique<Lib>(); f->name = "lang"; f->dir = fs_.Join(fs_.Join(cfg_.root, "lang"), langs_[i].code); std::vector<uint8_t> b; std::string err;
+  if (!fs_.Exists(fs_.Join(f->dir, "font.hac"))) return;
+  if (fs_.ReadAll(fs_.Join(f->dir, "font.hac"), &f->code) && fs_.ReadAll(fs_.Join(f->dir, "glyphs.hvg"), &b) && f->glyphs.Open(std::move(b), &err) && ParseCode(*f, &err)) langFonts_[i] = std::move(f);
+  else if (cfg_.log) cfg_.log("font of " + langs_[i].code + " unreadable " + err);
+}
+std::string Player::MapFile(const std::string& path) const {
+  const size_t s = path.find_last_of("/\\:"), n = s == std::string::npos ? 0 : s + 1; if (langs_.empty() || path.size() < n + 8 || path[n + 3] != '_' || path.substr(path.size() - 4) != ".txt" || path.substr(n + 4) == "none.txt") return path;
+  std::string g = path.substr(n, 3); for (const char* k : kGames) { std::string l = k; for (char& c : l) if (c < 'a') c = char(c + 32); if (g == l) return fs_.Join(fs_.Join(fs_.Join(cfg_.root, "lang"), langs_[lang_].code), g + ".txt"); }
+  return path;
+}
+bool Player::SubtitlesOn() {
+  bool ok = false; const Value c = vm_.FindDef("com.innersloth.henry", "MainScene", &ok); if (!ok) return false;
+  const Value i = vm_.Get(c, "instance"); return i.IsObj() && vm_.ToStr(vm_.Get(i, "subs")) != "none";
+}
+void Player::SetLanguage(size_t i) {
+  if (i >= langs_.size()) return;
+  UseLanguage(i); const std::string& code = langs_[i].code; fs_.WriteAtomic(fs_.Join(cfg_.saveDir, "language.txt"), std::vector<uint8_t>(code.begin(), code.end()));
+  bool ok = false; const Value c = vm_.FindDef("com.innersloth.henry", "MainScene", &ok); const Value m = ok ? vm_.Get(c, "instance") : Value();
+  if (m.IsObj() && !SubtitlesOn()) { vm_.Set(m, vm_.Intern("subs"), vm_.Str("english")); vm_.CallMethod(m, vm_.Intern("SaveSettings"), nullptr, 0); }
+  for (const char* g : kGames) {
+    const Value gc = vm_.FindDef(std::string("com.innersloth.henry.") + g, std::string(g) + "Main", &ok); if (!ok) { vm_.thrown = false; continue; }
+    const Value gi = vm_.Get(gc, "instance"); if (!gi.IsObj()) continue;
+    const Value a = vm_.Str("english"); vm_.CallMethod(gi, vm_.Intern("LoadSubs"), &a, 1); if (vm_.thrown) vm_.Report("LoadSubs");
+    const Value t = vm_.Get(gi, "subsTarget");  // new when subtitles were off so far: the games place it only when a scene starts
+    if (t.IsObj()) { vm_.Set(t, vm_.Intern("x"), Value::Num((stageW_ - 700) / 2.0)); vm_.Set(t, vm_.Intern("y"), Value::Num(stageH_ - 120.0)); }
+  }
+}
+void Player::DrawLabel(const std::string& text, float x, float y, float size, float scale, float alpha, std::vector<DrawCmd>* out) {
+  Node n; n.type = kCharEdit; n.tx = std::make_unique<TextState>(); n.tx->text = text; n.tx->device = true; EditDef& f = n.tx->fmt; f.box[0] = -20000; f.box[2] = 20000; f.box[3] = 4000; f.height = size * 20; f.align = 2; for (uint8_t& v : f.rgba) v = 255;
+  const float cx[8] = {1, 1, 1, alpha, 0, 0, 0, 0}; EmitText(&n, Xf{scale / 20, 0, 0, scale / 20, x * scale, y * scale}, cx, out);
 }
 
 Node* Player::ShowSprite(const std::string& lib, uint16_t id, float scale) {
@@ -563,22 +608,34 @@ void Player::EmitText(Node* n, const Xf& m, const float cx[8], std::vector<DrawC
   const TextState& t = *n->tx; const EditDef& f = t.fmt; const Font* own = nullptr; if (n->lib && !t.device) { auto it = n->lib->fonts.find(f.font); if (it != n->lib->fonts.end()) own = &it->second; }
   const bool bold = t.bold || (own && own->bold); const Font* fb = nullptr; for (auto& e : common_->fonts) if (!fb || e.second.bold == bold) fb = &e.second;
   if (!fb) return;
-  auto glyph = [&](uint32_t c, const Font** fo) -> const FontGlyph* { if (own) { auto g = own->glyphs.find(c); if (g != own->glyphs.end()) { *fo = own; return &g->second; } } auto g = fb->glyphs.find(c); if (g == fb->glyphs.end()) return nullptr; *fo = fb; return &g->second; };
+  auto glyph = [&](uint32_t c, const Font** fo) -> const FontGlyph* { if (own) { auto g = own->glyphs.find(c); if (g != own->glyphs.end()) { *fo = own; return &g->second; } } auto g = fb->glyphs.find(c); if (g != fb->glyphs.end()) { *fo = fb; return &g->second; } if (lang_ < langFonts_.size() && langFonts_[lang_]) for (auto& e : langFonts_[lang_]->fonts) { auto q = e.second.glyphs.find(c); if (q != e.second.glyphs.end()) { *fo = &e.second; return &q->second; } } return nullptr; };
   const Font* mf = own && !own->glyphs.empty() ? own : fb; const float asc = mf->ascent / mf->em * f.height, lineH = (mf->ascent + mf->descent) / mf->em * f.height + f.leading; const float x0 = f.box[0] + 40 + f.leftM, w = f.box[2] - f.box[0] - 80 - f.leftM - f.rightM;
-  struct G { const Font* f; const FontGlyph* g; float x; bool space; }; std::vector<std::vector<G>> lines(1); std::vector<float> widths(1, 0.f); float x = 0;
+  struct G { const Font* f; const FontGlyph* g; float x; bool space, cut; };  // cut: a line may end right after it
+  // Chinese runs without spaces and breaks between any two characters, but no line starts with closing punctuation. Korean breaks at spaces.
+  auto han = [](uint32_t c) { return (c >= 0x2E80 && c < 0xA000) || (c >= 0xF900 && c < 0xFB00) || (c >= 0xFF00 && c < 0xFFF0); };
+  auto closes = [](uint32_t c) { for (uint32_t k : {0x3001u, 0x3002u, 0x300Bu, 0x300Du, 0x300Fu, 0x3011u, 0xFF01u, 0xFF09u, 0xFF0Cu, 0xFF0Eu, 0xFF1Au, 0xFF1Bu, 0xFF1Fu, 0x2026u, uint32_t('!'), uint32_t('?'), uint32_t('.'), uint32_t(','), uint32_t(')'), uint32_t(']')}) if (c == k) return true; return false; };
+  uint32_t prev = 0; std::vector<std::vector<G>> lines(1); std::vector<float> widths(1, 0.f); float x = 0;
   for (size_t i = 0; i < t.text.size();) {
     uint32_t c = NextCp(t.text, &i); if (c == '\n' || c == '\r') { if (c == '\r' && i < t.text.size() && t.text[i] == '\n') ++i; lines.emplace_back(); widths.push_back(0); x = 0; continue; }
     const Font* gf = nullptr; const FontGlyph* g = glyph(c, &gf); if (!g) continue;
     const float adv = g->advance / gf->em * f.height + f.spacing * 20;
-    if ((f.flags & 1) && x + adv > w + 1 && !lines.back().empty()) {  // wrap at the last space
-      auto& L = lines.back(); size_t b = L.size(); while (b > 0 && !L[b - 1].space) --b; std::vector<G> tail; if (b > 0 && c != ' ') { tail.assign(L.begin() + std::ptrdiff_t(b), L.end()); L.resize(b); } float base = tail.empty() ? x : tail[0].x; for (auto& q : tail) q.x -= base;
-      while (!L.empty() && L.back().space) { x = std::min(x, L.back().x); widths.back() = L.back().x; L.pop_back(); }
-      lines.push_back(tail); widths.push_back(0); x = tail.empty() ? 0 : tail.back().x + tail.back().g->advance / tail.back().f->em * f.height + f.spacing * 20; if (c == ' ') continue;
+    if (!lines.back().empty() && (han(c) || han(prev)) && !closes(c)) lines.back().back().cut = true;
+    prev = c;
+    if ((f.flags & 1) && x + adv > w + 1 && c != ' ' && !lines.back().empty()) {  // back to the last place a line may end; a word or number wider than the field stays whole
+      auto& L = lines.back(); size_t b = L.size(); while (b > 0 && !L[b - 1].space && !L[b - 1].cut) --b;
+      if (!b && t.device) b = L.size();  // subtitles: a scream longer than the line may be cut anywhere
+      if (b > 0) {
+        std::vector<G> tail(L.begin() + std::ptrdiff_t(b), L.end()); L.resize(b); const float base = tail.empty() ? x : tail[0].x; for (auto& q : tail) q.x -= base;
+        while (!L.empty() && L.back().space) L.pop_back();
+        widths.back() = L.empty() ? 0 : L.back().x + L.back().g->advance / L.back().f->em * f.height + f.spacing * 20;
+        x -= base; lines.push_back(std::move(tail)); widths.push_back(x);
+      }
     }
-    lines.back().push_back({gf, g, x, c == ' '}); x += adv; widths.back() = x;
+    lines.back().push_back({gf, g, x, c == ' ', false}); x += adv; widths.back() = x;
   }
+  const float lift = t.device && f.box[3] > 0 ? std::max(0.0f, float(lines.size()) * lineH + 40 - (f.box[3] - f.box[1])) : 0;  // a fourth subtitle line would fall off the screen: move all of them up
   for (size_t l = 0; l < lines.size(); ++l) {
-    const float off = f.align == 1 ? w - widths[l] : f.align == 2 ? (w - widths[l]) / 2 : 0, y = f.box[1] + 40 + asc + float(l) * lineH;
+    const float off = f.align == 1 ? w - widths[l] : f.align == 2 ? (w - widths[l]) / 2 : 0, y = f.box[1] + 40 + asc + float(l) * lineH - lift;
     for (auto& g : lines[l]) { DrawCmd c; c.pack = g.f->pack; c.id = g.g->shape; const float s = f.height / g.f->em; c.m = m * Xf{s, 0, 0, s, x0 + off + g.x, y}; for (int k = 0; k < 4; ++k) { c.cx[k] = f.rgba[k] / 255.f * cx[k]; c.cx[4 + k] = cx[4 + k]; } if (!g.space) out->push_back(c); }
   }
 }

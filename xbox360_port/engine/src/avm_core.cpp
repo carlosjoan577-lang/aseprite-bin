@@ -17,14 +17,25 @@ Obj* AllocDict(VM& vm, Class*) { Obj* o = vm.New<Obj>(); o->kind = K::Dict; retu
 
 // Strings are UTF-8 internally; indices are code points (the games only use the BMP).
 std::vector<size_t> Cuts(const std::string& s) { std::vector<size_t> c; for (size_t i = 0; i < s.size(); ++i) if ((uint8_t(s[i]) & 0xC0) != 0x80) c.push_back(i); c.push_back(s.size()); return c; }
-std::string Sub(const std::string& s, int a, int b) { auto c = Cuts(s); int n = int(c.size()) - 1; a = std::clamp(a, 0, n); b = std::clamp(b, 0, n); return b > a ? s.substr(c[size_t(a)], c[size_t(b)] - c[size_t(a)]) : std::string(); }
-int Code(const std::string& s, int i) {
-  auto c = Cuts(s); if (i < 0 || i + 1 >= int(c.size())) return -1;
-  size_t p = c[size_t(i)], l = c[size_t(i) + 1] - p; uint8_t b = uint8_t(s[p]);
+bool Lead(char c) { return (uint8_t(c) & 0xC0) != 0x80; }
+int Len(Str* s) { if (s->len < 0) { s->len = 0; for (char c : s->s) s->len += Lead(c); } return s->len; }
+// Index <-> byte, walking from the last place asked for: the subtitle loaders cut a 90 KB text from start to end, line by line.
+size_t ByteAt(Str* s, int i) {
+  if (i <= 0) return 0;
+  if (i >= Len(s)) return s->s.size();
+  if (i < s->cp / 2) { s->cp = 0; s->at = 0; }
+  while (s->cp < i) { do ++s->at; while (!Lead(s->s[s->at])); ++s->cp; }
+  while (s->cp > i) { do --s->at; while (!Lead(s->s[s->at])); --s->cp; }
+  return s->at;
+}
+int IndexAt(Str* s, size_t byte) { if (byte < s->at / 2) { s->cp = 0; s->at = 0; } while (s->at < byte) { ++s->at; if (s->at == s->s.size() || Lead(s->s[s->at])) ++s->cp; } while (s->at > byte) { --s->at; if (Lead(s->s[s->at])) --s->cp; } return s->cp; }
+std::string Sub(Str* s, int a, int b) { const size_t p = ByteAt(s, a), q = ByteAt(s, b); return q > p ? s->s.substr(p, q - p) : std::string(); }
+int Code(Str* t, int i) {
+  if (i < 0 || i >= Len(t)) return -1;
+  const std::string& s = t->s; const size_t p = ByteAt(t, i), l = ByteAt(t, i + 1) - p; const uint8_t b = uint8_t(s[p]);
   int v = l == 1 ? b : l == 2 ? b & 31 : l == 3 ? b & 15 : b & 7; for (size_t k = 1; k < l; ++k) v = (v << 6) | (uint8_t(s[p + k]) & 63);
   return v;
 }
-int CpIndex(const std::string& s, size_t byte) { int n = 0; for (size_t i = 0; i < byte; ++i) if ((uint8_t(s[i]) & 0xC0) != 0x80) ++n; return n; }
 uint32_t g_seed = 0x2545F491;
 }  // namespace
 
@@ -60,13 +71,13 @@ void InstallCore(VM& vm) {
   vm.Method_(ar, "join", [](VM& v, Value s, const Value* a, int n) { std::string sep = n ? v.ToStr(a[0]) : ",", r; auto& x = A(s); for (size_t i = 0; i < x.size(); ++i) { if (i) r += sep; if (!x[i].IsNil()) r += v.ToStr(x[i]); } return v.Str(r); });
 
   Class* st = vm.cString = vm.DefineNative("", "String", o, nullptr, nullptr);
-  vm.Getter(st, "length", [](VM&, Value s, const Value*, int) { return Value::Int(CpIndex(s.s->s, s.s->s.size())); });
-  vm.Method_(st, "charCodeAt", [](VM& v, Value s, const Value* a, int n) { int c = Code(s.s->s, I(v, a, n, 0, 0)); return c < 0 ? Value::Num(std::nan("")) : Value::Int(c); });
-  vm.Method_(st, "charAt", [](VM& v, Value s, const Value* a, int n) { int i = I(v, a, n, 0, 0); return v.Str(Sub(s.s->s, i, i + 1)); });
-  vm.Method_(st, "indexOf", [](VM& v, Value s, const Value* a, int n) { size_t p = s.s->s.find(S(v, a, n, 0)); return Value::Int(p == std::string::npos ? -1 : CpIndex(s.s->s, p)); });
-  vm.Method_(st, "substr", [](VM& v, Value s, const Value* a, int n) { int l = CpIndex(s.s->s, s.s->s.size()), b = Clamp(N(v, a, n, 0, 0), l); double c = N(v, a, n, 1, l); return v.Str(Sub(s.s->s, b, int(std::min(double(l), b + c)))); });
-  vm.Method_(st, "substring", [](VM& v, Value s, const Value* a, int n) { int l = CpIndex(s.s->s, s.s->s.size()), b = int(std::clamp(N(v, a, n, 0, 0), 0.0, double(l))), e = int(std::clamp(N(v, a, n, 1, l), 0.0, double(l))); if (b > e) std::swap(b, e); return v.Str(Sub(s.s->s, b, e)); });
-  vm.Method_(st, "slice", [](VM& v, Value s, const Value* a, int n) { int l = CpIndex(s.s->s, s.s->s.size()); return v.Str(Sub(s.s->s, Clamp(N(v, a, n, 0, 0), l), Clamp(N(v, a, n, 1, l), l))); });
+  vm.Getter(st, "length", [](VM&, Value s, const Value*, int) { return Value::Int(Len(s.s)); });
+  vm.Method_(st, "charCodeAt", [](VM& v, Value s, const Value* a, int n) { int c = Code(s.s, I(v, a, n, 0, 0)); return c < 0 ? Value::Num(std::nan("")) : Value::Int(c); });
+  vm.Method_(st, "charAt", [](VM& v, Value s, const Value* a, int n) { int i = I(v, a, n, 0, 0); return v.Str(Sub(s.s, i, i + 1)); });
+  vm.Method_(st, "indexOf", [](VM& v, Value s, const Value* a, int n) { const size_t p = s.s->s.find(S(v, a, n, 0), ByteAt(s.s, int(std::clamp(N(v, a, n, 1, 0), 0.0, double(Len(s.s)))))); return Value::Int(p == std::string::npos ? -1 : IndexAt(s.s, p)); });
+  vm.Method_(st, "substr", [](VM& v, Value s, const Value* a, int n) { int l = Len(s.s), b = Clamp(N(v, a, n, 0, 0), l); double c = N(v, a, n, 1, l); return v.Str(Sub(s.s, b, int(std::min(double(l), b + c)))); });
+  vm.Method_(st, "substring", [](VM& v, Value s, const Value* a, int n) { int l = Len(s.s), b = int(std::clamp(N(v, a, n, 0, 0), 0.0, double(l))), e = int(std::clamp(N(v, a, n, 1, l), 0.0, double(l))); if (b > e) std::swap(b, e); return v.Str(Sub(s.s, b, e)); });
+  vm.Method_(st, "slice", [](VM& v, Value s, const Value* a, int n) { int l = Len(s.s); return v.Str(Sub(s.s, Clamp(N(v, a, n, 0, 0), l), Clamp(N(v, a, n, 1, l), l))); });
   vm.Method_(st, "split", [](VM& v, Value s, const Value* a, int n) {
     Array* r = v.NewArray(); std::string d = S(v, a, n, 0); const std::string& x = s.s->s;
     if (d.empty()) { auto c = Cuts(x); for (size_t i = 0; i + 1 < c.size(); ++i) r->a.push_back(v.Str(x.substr(c[i], c[i + 1] - c[i]))); return Value::O(r); }
