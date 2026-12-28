@@ -2,3 +2,5 @@
 skia*
 build
 aseprite*
+claude-avatar/node_modules
+claude-avatar/reference
