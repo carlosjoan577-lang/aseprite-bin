@@ -257,6 +257,7 @@ export async function createAvatar({ canvas, alpha = true, antialias = true, pix
         S.off[o] -= _p.x - S.last[o]; S.off[o + 1] -= _p.y - S.last[o + 1]; S.off[o + 2] -= _p.z - S.last[o + 2]; S.last[o] = _p.x; S.last[o + 1] = _p.y; S.last[o + 2] = _p.z;
         for (let a = 0; a < 3; a++) { const f = -(60 - 40 * wg) * S.off[o + a] - 6.5 * S.vel[o + a]; S.vel[o + a] += f * dt; S.off[o + a] += S.vel[o + a] * dt; }
         S.off[o + 1] = Math.min(S.off[o + 1], 0.01);
+        { const rl = Math.hypot(rx, rz) || 1, ux = rx / rl, uz = rz / rl, inw = -(S.off[o] * ux + S.off[o + 2] * uz); if (inw > 0.005) { const e = (inw - 0.005) * wg; S.off[o] += e * ux; S.off[o + 2] += e * uz; if (S.vel[o] * ux + S.vel[o + 2] * uz < 0) { S.vel[o] *= 0.3; S.vel[o + 2] *= 0.3; } } }
         const lim = 0.05 * wg, m = Math.hypot(S.off[o], S.off[o + 1], S.off[o + 2]); if (m > lim) { const k2 = lim / m; S.off[o] *= k2; S.off[o + 1] *= k2; S.off[o + 2] *= k2; }
         P[o] = rx + S.off[o] * wg; P[o + 1] = ry + S.off[o + 1] * wg; P[o + 2] = rz + S.off[o + 2] * wg;
       }
