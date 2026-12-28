@@ -1,4 +1,5 @@
 #include "flashplayer.h"
+#include "streaming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -89,6 +90,8 @@ bool Player::ParseCode(Lib& l, std::string* err) {
 }
 
 Lib* Player::FindLib(const std::string& name) { for (auto& l : libs_) if (l->name == name) return l.get(); return nullptr; }
+// Notices that come up over a running scene, with nothing on any timeline to announce them: their art stays in memory.
+static const char* const kPopups[] = {"BioUnlock", "AchievementUnlocked", "CrewmatesMainbar"};
 Lib* Player::LoadLib(const std::string& name, std::string* err) {
   if (Lib* l = FindLib(name)) return l;
   auto l = std::make_unique<Lib>(); l->name = name; l->dir = fs_.Join(cfg_.root, name); std::vector<uint8_t> b;
@@ -96,13 +99,16 @@ Lib* Player::LoadLib(const std::string& name, std::string* err) {
   if (!fs_.ReadAll(P("code.hac"), &l->code)) { if (err) *err = "missing " + P("code.hac"); return nullptr; }
   if (!fs_.ReadAll(P("timeline.htl"), &b)) { if (err) *err = "missing " + P("timeline.htl"); return nullptr; }
   if (!l->tl.Open(std::move(b), err)) return nullptr;
-  if (!l->shapes.OpenFile(fs_, P("shapes.hvg"), err) || !l->glyphs.OpenFile(fs_, P("glyphs.hvg"), err)) return nullptr;
+  if (!l->shapes.OpenFile(fs_, P("shapes.hvg"), err) || !fs_.ReadAll(P("glyphs.hvg"), &b) || !l->glyphs.Open(std::move(b), err)) return nullptr;
+  l->shapes.SetLoader(cfg_.loader);
   if (!ParseCode(*l, err)) return nullptr;
   for (const std::string& f : fs_.List(P("images"))) {
     if (f.size() < 5 || f.substr(f.size() - 4) != ".png") continue;
     std::vector<uint8_t> png; Image img; if (fs_.ReadAll(fs_.Join(P("images"), f), &png) && DecodePng(png, &img)) l->shapes.AddImage(uint16_t(std::atoi(f.c_str())), std::move(img));
   }
-  libs_.push_back(std::move(l)); return libs_.back().get();
+  libs_.push_back(std::move(l)); Lib* r = libs_.back().get();
+  if (cfg_.loader) { std::unordered_set<uint32_t> seen; for (const char* n : kPopups) { auto it = r->byClass.find(n); if (it != r->byClass.end()) WantChar(r, it->second, 0, &seen, 0, true); } }
+  return r;
 }
 
 Player::Player(IFileSystem& fs, IAudio* audio, PlayerConfig cfg) : fs_(fs), audio_(audio), cfg_(std::move(cfg)) {
@@ -298,7 +304,7 @@ bool Player::OnStage(const Node* n) const { while (n && !n->isStage) n = n->pare
 int Player::StartVoice(const std::string& path, double offset, double length, int loops, float vol, Obj* chan, Node* node) {
   size_t i = 0; while (i < voices_.size() && voices_[i].active) ++i;
   if (i == voices_.size()) voices_.emplace_back();
-  Voice& v = voices_[i]; v = Voice{}; v.active = true; v.chan = chan; v.node = node; v.start = time_; v.offset = offset; v.length = length; v.loops = std::max(1, loops); v.volume = vol;
+  Voice& v = voices_[i]; v = Voice{}; v.active = true; v.chan = chan; v.node = node; v.start = time_; v.offset = offset; v.length = length; v.loops = std::max(1, loops); v.volume = vol; v.path = path;
   v.handle = audio_ ? audio_->Play(path, offset, v.loops, vol) : -1; return int(i);
 }
 void Player::StopVoice(int i) { if (i < 0 || size_t(i) >= voices_.size() || !voices_[size_t(i)].active) return; Voice& v = voices_[size_t(i)]; v.active = false; if (audio_ && v.handle >= 0) audio_->Stop(v.handle); if (v.node && v.node->stream == i) v.node->stream = -1; v.chan = nullptr; v.node = nullptr; }
@@ -450,6 +456,7 @@ void Player::Tick() {
   std::vector<Node*> fresh; Advance(stage_, &fresh); ConstructAll(fresh);
   if (Wants("frameConstructed")) { std::vector<Node*> q{stage_}; while (!q.empty()) { Node* n = q.back(); q.pop_back(); q.insert(q.end(), n->kids.begin(), n->kids.end()); if (n->Has(vm_.Intern("frameConstructed"))) Dispatch(n, "frameConstructed", cEvent_, {}, false); } }
   RunScripts(stage_, 0); SyncStreams(); UpdateHover();
+  if (cfg_.loader) { std::unordered_set<uint32_t> seen; cfg_.loader->Take(); Prefetch(stage_, &seen); }
   if (tick_ % 48 == 0 && vm_.liveCells() > liveAfterGc_ + 20000) Collect();
 }
 
@@ -459,6 +466,49 @@ void Player::Collect() {
   std::unordered_set<const SpriteDef*> used; std::vector<Node*> q;  // sprites used by anything alive that scripts can still show
   vm_.EachCell([&](Cell* c) { if (c->isObj && static_cast<Obj*>(c)->kind == K::Node) if (Node* n = static_cast<Node*>(c); n->def) used.insert(n->def); });
   for (auto& l : libs_) l->tl.Trim([&](const SpriteDef* d) { return used.count(d) != 0; });
+}
+// Shapes the running clips are about to show, a second before they do.
+static constexpr int kAhead = 24, kAheadInside = 12;
+void Player::WantChar(Lib* l, uint16_t ch, uint16_t ratio, std::unordered_set<uint32_t>* seen, int depth, bool pin) {  // pin: every frame, kept for good
+  const CharType t = l->tl.TypeOf(ch); auto want = [&](uint16_t id) { if (pin) l->shapes.Pin(id); else l->shapes.Prefetch(id); };
+  if (t == kCharMorph) { if (const uint16_t id = l->shapes.MorphShape(ch, ratio)) want(id); return; }
+  if (t == kCharShape || t == kCharText || t == kCharBitmap) { want(ch); return; }
+  size_t li = 0; while (li < libs_.size() && libs_[li].get() != l) ++li;
+  if (depth > 12 || !seen->insert(ch | uint32_t(li) << 16).second) return;
+  if (t == kCharButton) { auto b = l->buttons.find(ch); if (b != l->buttons.end()) for (auto& r : b->second.recs) WantChar(l, r.ch, 0, seen, depth + 1, pin); return; }
+  const SpriteDef* d = t == kCharSprite ? l->tl.Sprite(ch) : nullptr; if (!d) return;
+  for (const Cmd& c : d->cmds) { if (c.frame > kAheadInside && !(pin && depth == 0)) break; if (c.op == 1 && (c.p.flags & 1)) WantChar(l, c.p.ch, c.p.ratio, seen, depth + 1, pin); }
+}
+void Player::Prefetch(Node* n, std::unordered_set<uint32_t>* seen) {
+  if (n->def && n->lib && n->playing && n->def->frames > 1) {
+    if (n->frame < n->aheadFrom || n->frame > n->ahead) n->ahead = n->frame;
+    n->aheadFrom = n->frame; const int to = std::min<int>(n->frame + kAhead, n->def->frames);
+    if (n->ahead < to) {
+      for (uint32_t k = n->def->frameStart[size_t(n->ahead) + 1]; k < n->def->frameStart[size_t(to) + 1]; ++k) {
+        const Cmd& c = n->def->cmds[k]; if (c.op != 1) continue;
+        if (c.p.flags & 1) WantChar(n->lib, c.p.ch, c.p.ratio, seen, 0);
+        else if (c.p.flags & 16) { Node* m = AtDepth(n, c.p.depth); if (m && m->type == kCharMorph) WantChar(n->lib, m->ch, c.p.ratio, seen, 0); }
+      }
+      n->ahead = uint16_t(to);
+    }
+  }
+  for (Node* k : n->kids) Prefetch(k, seen);
+}
+void Player::Preload(const std::vector<DrawCmd>& list) {
+  std::vector<std::pair<ShapePack*, std::vector<uint16_t>>> by;
+  for (const DrawCmd& c : list) if (c.op == DrawCmd::Shape && c.pack) { size_t i = 0; while (i < by.size() && by[i].first != c.pack) ++i; if (i == by.size()) by.push_back({c.pack, {}}); by[i].second.push_back(c.id); }
+  for (auto& b : by) b.first->Preload(b.second);
+}
+Player::Voice* Player::Lead() {  // the outermost stream: it started first
+  Voice* m = nullptr; for (Voice& v : voices_) if (v.active && v.node && v.handle >= 0 && (!m || v.start < m->start)) m = &v; return m;
+}
+bool Player::StreamDrift(double* sec, double* heard) {
+  const Voice* m = audio_ ? Lead() : nullptr; const double at = m ? audio_->Position(m->handle) : -1; if (at < 0) return false;
+  *sec = m->base + at - (time_ - m->start); if (heard) *heard = m->base + at; return true;
+}
+void Player::RestartStream() {
+  Voice* m = audio_ ? Lead() : nullptr; if (!m) return;
+  audio_->Stop(m->handle); m->base = time_ - m->start; m->handle = audio_->Play(m->path, m->offset + m->base, 1, m->volume);
 }
 void Player::Trim(size_t b) { for (auto& l : libs_) l->shapes.Trim(b); }
 

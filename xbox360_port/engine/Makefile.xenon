@@ -14,7 +14,7 @@ CFLAGS := -mcpu=cell -fno-pic -std=gnu17 -O2 -g $(INCLUDES) -MMD -MP
 LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
 LIBS := -Wl,--start-group $(V4X)/build/libvulkan4xenon.a -lstdc++ $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
 
-SRC := avm avm_core flashplayer flash_api vector raster assets input mixer frontend vkdraw platform_xenon platform_xenon_vk main_xenon
+SRC := avm avm_core flashplayer flash_api vector streaming raster assets input mixer frontend vkdraw platform_xenon platform_xenon_vk main_xenon
 OBJ := $(SRC:%=$(BUILD)/%.o) $(BUILD)/hs_shaders.o
 
 .PHONY: all clean

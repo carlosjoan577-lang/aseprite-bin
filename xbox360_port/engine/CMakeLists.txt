@@ -10,9 +10,11 @@ find_package(Vulkan)
 set(V4X "$ENV{HOME}/vulkan4xenon" CACHE PATH "vulkan4xenon checkout: its header is all the desktop GPU build needs")
 set(HS_DATA "${CMAKE_CURRENT_SOURCE_DIR}/../baked" CACHE PATH "baked data, for the tests")
 
-add_library(hsengine STATIC src/avm.cpp src/avm_core.cpp src/flashplayer.cpp src/flash_api.cpp src/vector.cpp src/raster.cpp src/assets.cpp
+add_library(hsengine STATIC src/avm.cpp src/avm_core.cpp src/flashplayer.cpp src/flash_api.cpp src/vector.cpp src/streaming.cpp src/raster.cpp src/assets.cpp
   src/input.cpp src/mixer.cpp src/frontend.cpp src/platform_host.cpp)
 target_include_directories(hsengine PUBLIC include src third_party)
+find_package(Threads REQUIRED)
+target_link_libraries(hsengine PUBLIC Threads::Threads)
 target_compile_options(hsengine PRIVATE -Wall -Wextra -Wno-misleading-indentation)
 if(Vulkan_FOUND AND EXISTS "${V4X}/include/vulkan4xenon.h")
   target_include_directories(hsengine PRIVATE "${V4X}/include")

@@ -57,8 +57,9 @@ O log é `henry.log`, ao lado do `.xex`. Siga a ordem; a primeira linha que falt
 2. Nenhuma linha `video: … failed (n)`: `n` é o `VkResult` da chamada citada.
 3. `saves in hdd:/HenryStickmin` (ou `game:/save`).
 4. `booted in N ms`: se aparecer `boot failed: missing …`, a pasta `baked/` está no lugar errado ou incompleta.
-5. A cada 10 s: `F frames, busy B%, worst W ms, D draws, S samples, meshes … KB, layers … KB`. O jogo é 24 fps; `busy` perto de
-   100% ou `worst` acima de 40 ms indica CPU ou disco lento.
+5. A cada 10 s: `F frames, busy B%, worst W ms (game G, reading R, drawing D), N draws, S samples, meshes … KB, layers … KB`.
+   O jogo é 24 fps. `worst` é o pior quadro do período, dividido em lógica do jogo, leitura de formas do disco e GPU: o maior dos
+   três diz a causa da travada.
 6. Tela: título, A, menu, PLAY, primeira escolha. Som sem estalo. Start congela som e imagem juntos.
 7. Feche e abra: o progresso continua.
 

@@ -45,7 +45,7 @@ class VkDrawer {
   struct Layer { Img img; VkFramebuffer draw = VK_NULL_HANDLE, fx = VK_NULL_HANDLE; };       // a layer texture and the framebuffers that write it
   struct Shared { Img color, depth; };                                                         // multisampled + depth attachments per layer size
   struct Run { uint32_t first, count; int32_t base; uint8_t kind; bool wide; uint16_t paint; };
-  struct Mesh { int block = -1; uint32_t vb = 0, ib = 0; float c[2], s[2]; std::vector<Run> runs; };
+  struct Mesh { ShapePack* pack = nullptr; uint16_t id = 0; int block = -1; uint32_t vb = 0, ib = 0; float c[2], s[2]; std::vector<Run> runs; };
   struct Block { Buf buf; size_t used = 0; uint64_t frame = 0; std::vector<uint64_t> keys; };
   struct Cached { Layer* l = nullptr; int x = 0, y = 0; uint32_t w = 0, h = 0; uint64_t frame = 0; };
   struct Push { float x[4], y[4], mul[4], add[4], gx[4], gy[4], p[4]; };

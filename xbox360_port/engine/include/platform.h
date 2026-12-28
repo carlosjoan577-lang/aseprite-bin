@@ -41,6 +41,10 @@ class IAudio {
   virtual int Play(const std::string& wavPath, double startSec, int loops, float volume) { (void)startSec; return PlayStream(wavPath, loops > 1, volume); }
   virtual void SetVolume(int handle, float volume) { (void)handle; (void)volume; }
   virtual void SetPaused(bool paused) { (void)paused; }
+  virtual double Position(int handle) { (void)handle; return -1; }  // seconds heard since Play, 0 while it is still loading, -1 if unknown or over
+  // The game says it is running. After the first call, sound holds its place whenever the game has been stuck for kStall seconds.
+  static constexpr double kStall = 0.15;
+  virtual void Alive() {}
   virtual void Stop(int handle) = 0;
   virtual void StopAll() = 0;
 };

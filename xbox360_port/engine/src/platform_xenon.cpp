@@ -12,6 +12,7 @@
 
 #include "mixer.h"
 #include "platform.h"
+#include "streaming.h"
 
 #include "xsdk/audio.h"
 #include "xsdk/kernel.h"
@@ -66,6 +67,21 @@ class XenonFs final : public IFileSystem {
   std::mutex mutex_; Open open_[12]; uint32_t clock_ = 0;
 };
 std::unique_ptr<IFileSystem> CreateXenonFs() { return std::make_unique<XenonFs>(); }
+
+// ---------------------------------------------------------------- reading ahead and saving
+// Two threads of the second core, so a slow save never delays the shapes the next frames need.
+namespace {
+struct XenonIo { ShapeLoader* shapes; SaveBehindFs* saves; std::atomic<bool> quit{false}; std::atomic<int> live{0}; } g_io;
+uint32_t ReadAhead(void*) { while (!g_io.quit) if (!g_io.shapes->Step()) xsdk_thread_sleep(2); --g_io.live; return 0; }
+uint32_t WriteSaves(void*) { while (!g_io.quit) if (!g_io.saves->Step()) xsdk_thread_sleep(20); --g_io.live; return 0; }
+}  // namespace
+bool StartXenonIo(ShapeLoader* shapes, SaveBehindFs* saves) {
+  g_io.shapes = shapes; g_io.saves = saves; HANDLE a = 0, b = 0;
+  ++g_io.live; if (!NT_SUCCESS(xsdk_thread_create_on(&a, 128 * 1024, &ReadAhead, nullptr, 3))) { --g_io.live; return false; }
+  ++g_io.live; if (!NT_SUCCESS(xsdk_thread_create_on(&b, 128 * 1024, &WriteSaves, nullptr, 2))) { --g_io.live; return false; }
+  return true;
+}
+void StopXenonIo() { g_io.quit = true; while (g_io.live > 0) xsdk_thread_sleep(2); if (g_io.saves) g_io.saves->Flush(); }
 
 // ---------------------------------------------------------------- pad
 // First connected controller; button bits and stick range are XInput's, as hs::pad has them.

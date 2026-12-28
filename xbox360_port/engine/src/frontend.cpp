@@ -6,7 +6,9 @@
 
 namespace hs {
 namespace {
-constexpr int kMaxCatchUp = 3;      // ticks run in one update before time is dropped
+constexpr int kMaxCatchUp = 4;      // ticks run in one update; the rest waits for the next one
+constexpr double kMaxOwed = 0.5;    // seconds of ticks owed before time is dropped
+constexpr double kMaxHold = 1.0;    // seconds the picture waits for a sound that does not come
 constexpr double kHideAfter = 4.0;  // seconds without pointer use before it fades out of the picture
 
 bool Contains(const std::string& s, const char* sub) {  // case-insensitive, sub in lower case
@@ -49,6 +51,8 @@ void Frontend::Back() {
 }
 
 bool Frontend::Update(const PadState& pad, double dt) {
+  if (audio_) audio_->Alive();
+  dt = std::min(dt, IAudio::kStall);  // after a longer stall the sound held its place too
   const uint16_t edge = uint16_t(pad.buttons & ~last_.buttons), up = uint16_t(last_.buttons & ~pad.buttons); last_ = pad;
   bool dirty = false;
   if (edge & pad::Start) { paused_ = !paused_; if (audio_) audio_->SetPaused(paused_); dirty = true; }
@@ -66,14 +70,22 @@ bool Frontend::Update(const PadState& pad, double dt) {
   if (edge & pad::Y) p_.KeyDown('f');
   if (edge & pad::B) Back();
 
-  acc_ += dt; idle_ += dt; const double step = 1.0 / double(p_.frameRate()); int n = 0;
+  acc_ += dt; idle_ += dt; double drift = 0, heard = 0;
+  if (p_.StreamDrift(&drift, &heard)) {  // the scene's own soundtrack is the clock, as in Flash: run up to twice as fast, or wait, until they meet
+    drift -= acc_; const bool late = drift < -0.03;
+    if (!late) held_ = 0; else held_ += dt;
+    if (held_ >= kMaxHold && heard != heard_) { p_.RestartStream(); held_ = 0; }  // it is back, but the picture has gone on without it
+    else if (std::fabs(drift) > 0.03 && held_ < kMaxHold) acc_ += std::clamp(drift, -dt, dt);
+    heard_ = heard;
+  } else held_ = 0;
+  const double step = 1.0 / double(p_.frameRate()); int n = 0;
   while (acc_ >= step - 1e-6 && n < kMaxCatchUp) { p_.Tick(); acc_ -= step; ++n; dirty = true; }
-  if (n == kMaxCatchUp && acc_ > step) acc_ = 0;
+  acc_ = std::min(acc_, kMaxOwed);
   return dirty || edge;
 }
 
 void Frontend::Draw(float scale, std::vector<DrawCmd>* out) {
-  p_.BuildDrawList(scale, out); if (!haveArt_) return;
+  p_.BuildDrawList(scale, out); p_.Preload(*out); if (!haveArt_) return;
   auto add = [&](uint16_t id, Xf m, float a) { DrawCmd c; c.pack = &art_; c.id = id; c.m = m; c.cx[3] = a; out->push_back(c); };
   if (paused_) { const float w = p_.stageW() * scale, h = p_.stageH() * scale; add(3, {w / 1000, 0, 0, h / 1000, 0, 0}, .55f); add(4, {scale, 0, 0, scale, w / 2, h / 2}, 1); return; }
   if (!shown_ || p_.cursorHidden() || idle_ > kHideAfter) return;

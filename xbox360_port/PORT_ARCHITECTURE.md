@@ -20,6 +20,7 @@ audio/*.wav (IMA ADPCM) ──> mixer.cpp ──> platform_xenon.cpp (xsdk_audio
 |---|---|
 | `src/vkdraw.cpp` | vértice de 8 bytes, índices de 16 bits, ~1 draw por forma; máscaras em bits de stencil; filtros (blur, glow, sombra, matriz de cor) em camadas com cache; malhas com LRU de 72 MB, camadas 24 MB; MSAA 4x com queda para 1 amostra acima de 1500 draws |
 | `src/mixer.cpp` | 24 vozes em streaming, uns 2 s à frente cada; leitura numa thread, mistura em outra |
+| `src/streaming.cpp` | tira o disco da thread do jogo: `ShapeLoader` lê as formas 1 s antes de aparecerem, `SaveBehindFs` grava os saves depois |
 | `src/frontend.cpp` | tudo que é do controle, igual no PC e no console |
 | `src/platform_xenon*.cpp`, `src/main_xenon.cpp` | arquivos, controle, som, swapchain, laço principal |
 | `src/main_pad.cpp` (`hspad`) | ensaio do console no PC: controle roteirizado a 60 Hz, GPU e som gravados em mp4 |
@@ -170,3 +171,16 @@ tools/pack_data.sh henry_data.7z
 ```bash
 cmake -S engine -B build -DV4X=$HOME/vulkan4xenon && cmake --build build -j && ctest --test-dir build --output-on-failure
 ```
+
+## Correções após os testes em console
+
+| Relato | Causa | Correção |
+|---|---|---|
+| Barra dos tripulantes não sai da tela | `CtMMain.StartScene` dá `stop()` em todos os filhos, a barra inclusive; se a cena troca durante a animação, ela congela (o código do original faz o mesmo) | só os quadros da própria barra podem pará-la |
+| Travadas nos capítulos finais | formas lidas do disco na thread do jogo, uma por vez, no quadro em que aparecem; o cache inteiro era descartado ao passar de 8 MB | leitura antecipada em outra thread, lotes por posição no arquivo, cache LRU de 16 MB, avisos sempre na memória |
+| Som e imagem fora de sincronia | depois de uma parada a imagem perdia tempo e o som não | o som espera se o jogo para por mais de 0,15 s; a trilha da cena é o relógio da imagem |
+| Travada ao coletar bios | dois saves gravados na thread do jogo, mais a leitura da arte do aviso | saves em segundo plano, uma gravação só |
+
+Medido no PC com um disco simulado de 12 ms por leitura e 20 MB/s e 100 ms por gravação, 18 cenas de cada um dos três últimos
+capítulos (quadros acima de 62 ms, antes → depois): no meio da cena 171 → 6 de 12798; ao coletar bio 25 → 0 de 54; na troca de cena
+47 → 37 de 108 (as formas do primeiro quadro ainda são lidas na hora). Não medido no console.

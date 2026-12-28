@@ -22,6 +22,8 @@ class Mixer final : public IAudio {
   void Stop(int handle) override;
   void StopAll() override;
   void SetPaused(bool p) override { paused_.store(p); }
+  double Position(int handle) override;
+  void Alive() override { beat_.store(0); }
 
   bool Pump();                                // loader thread: true if it read something
   void Mix(float* left, float* right, int n);  // audio thread: adds nothing outside [-1, 1]
@@ -36,7 +38,7 @@ class Mixer final : public IAudio {
     uint32_t nextRead = 0;                    // next block to read, loops included
     std::vector<Chunk> q;                     // blocks read ahead
     uint32_t chunkPos = 0;                    // byte position inside q.front()
-    std::vector<int16_t> pcm; int have = 0; double pos = 0; uint32_t skip = 0, playBlock = 0;
+    std::vector<int16_t> pcm; int have = 0; double pos = 0; uint32_t skip = 0, playBlock = 0; uint64_t heard = 0;
   };
   bool Header(Voice* v);
   bool NextBlock(Voice& v);
@@ -47,6 +49,8 @@ class Mixer final : public IAudio {
   const int rate_;
   std::atomic_flag lock_ = ATOMIC_FLAG_INIT;
   std::atomic<bool> paused_{false};
+  std::atomic<int> beat_{-1};                 // samples mixed since Alive(), -1 before the first call
+  bool held_ = false;                         // audio thread only
   int next_ = 1;
   Voice v_[kVoices];
 };

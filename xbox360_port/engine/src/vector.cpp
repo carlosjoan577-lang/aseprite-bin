@@ -1,5 +1,7 @@
 #include "vector.h"
 
+#include "streaming.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -97,18 +99,53 @@ uint16_t ShapePack::MorphShape(uint16_t ch, uint16_t ratio) const {
 
 const Shape* ShapePack::Get(uint16_t id) {
   auto c = cache_.find(id);
-  if (c != cache_.end()) return c->second.get();
+  if (c == cache_.end() && loader_) { loader_->Finish(this, id); c = cache_.find(id); }
+  if (c != cache_.end()) { c->second.used = clock_; return c->second.shape.get(); }
   auto it = index_.find(id);
   if (it == index_.end()) return nullptr;
-  if (fs_) {
-    std::vector<uint8_t> blob;
-    if (!fs_->ReadRange(path_, it->second.off, it->second.size, &blob)) return nullptr;
-    return Decode(blob.data(), blob.size(), id, it->second);
-  }
-  return Decode(b_.data() + it->second.off, b_.size() - it->second.off, id, it->second);
+  if (!fs_) return Keep(id, Decode(b_.data() + it->second.off, b_.size() - it->second.off, it->second));
+  std::vector<uint8_t> blob;
+  if (!fs_->ReadRange(path_, it->second.off, it->second.size, &blob)) return nullptr;
+  return Keep(id, Decode(blob.data(), blob.size(), it->second));
 }
 
-const Shape* ShapePack::Decode(const uint8_t* d, size_t n, uint16_t id, const Ent& e) {
+const Shape* ShapePack::Keep(uint16_t id, std::unique_ptr<Shape> s) {
+  if (!s) return nullptr;
+  Entry& e = cache_[id]; if (e.shape) return e.shape.get();
+  for (const auto& p : s->parts) e.bytes += p.v.size() * 4 + p.idx.size() * 4;
+  cacheBytes_ += e.bytes; e.used = clock_; e.shape = std::move(s); return e.shape.get();
+}
+void ShapePack::Adopt(Loaded s) { Keep(s.id, std::move(s.shape)); }
+void ShapePack::Prefetch(uint16_t id) { if (loader_ && fs_ && !Cached(id) && !resident_.count(id) && index_.count(id)) loader_->Want(this, id); }
+
+std::vector<uint16_t> ShapePack::NextBatch(uint16_t first, std::vector<uint16_t> ids) const {
+  constexpr uint32_t kGap = 48u << 10, kMost = 512u << 10;  // reading over a small gap costs less than another seek
+  auto off = [&](uint16_t i) { auto it = index_.find(i); return it == index_.end() ? 0u : it->second.off; };
+  auto end = [&](uint16_t i) { auto it = index_.find(i); return it == index_.end() ? 0u : it->second.off + it->second.size; };
+  std::sort(ids.begin(), ids.end(), [&](uint16_t a, uint16_t b) { return off(a) != off(b) ? off(a) < off(b) : a < b; });
+  size_t lo = size_t(std::find(ids.begin(), ids.end(), first) - ids.begin()); if (lo == ids.size()) return {first};
+  size_t hi = lo; uint32_t from = off(first), to = end(first);
+  while (hi + 1 < ids.size() && off(ids[hi + 1]) <= to + kGap && std::max(to, end(ids[hi + 1])) - from <= kMost) { ++hi; to = std::max(to, end(ids[hi])); }
+  while (lo > 0 && end(ids[lo - 1]) + kGap >= from && to - off(ids[lo - 1]) <= kMost) { --lo; from = off(ids[lo]); }
+  return std::vector<uint16_t>(ids.begin() + std::ptrdiff_t(lo), ids.begin() + std::ptrdiff_t(hi) + 1);
+}
+void ShapePack::ReadBatch(const std::vector<uint16_t>& ids, std::vector<Loaded>* out) const {
+  uint32_t from = 0xFFFFFFFFu, to = 0;
+  for (uint16_t i : ids) { auto it = index_.find(i); if (it == index_.end()) return; from = std::min(from, it->second.off); to = std::max(to, it->second.off + it->second.size); }
+  std::vector<uint8_t> b; if (ids.empty() || !fs_ || !fs_->ReadRange(path_, from, to - from, &b)) return;
+  for (uint16_t i : ids) { const Ent& e = index_.find(i)->second; Loaded l; l.id = i; l.shape = Decode(b.data() + (e.off - from), e.size, e); if (l.shape) out->push_back(std::move(l)); }
+}
+void ShapePack::Preload(const std::vector<uint16_t>& ids) {
+  std::vector<uint16_t> miss; std::unordered_set<uint16_t> seen;
+  for (uint16_t i : ids) if (fs_ && !Cached(i) && !resident_.count(i) && index_.count(i) && seen.insert(i).second) { if (loader_) loader_->Finish(this, i); if (!Cached(i)) miss.push_back(i); }
+  miss.erase(std::remove_if(miss.begin(), miss.end(), [&](uint16_t i) { return Cached(i); }), miss.end());
+  while (!miss.empty()) {
+    const std::vector<uint16_t> b = NextBatch(miss[0], miss); std::vector<Loaded> got; ReadBatch(b, &got); for (auto& s : got) Adopt(std::move(s));
+    const std::unordered_set<uint16_t> done(b.begin(), b.end()); miss.erase(std::remove_if(miss.begin(), miss.end(), [&](uint16_t i) { return done.count(i) != 0; }), miss.end());
+  }
+}
+
+std::unique_ptr<Shape> ShapePack::Decode(const uint8_t* d, size_t n, const Ent& e) {
   auto s = std::make_unique<Shape>();
   std::memcpy(s->bounds, e.bounds, sizeof s->bounds);
   Rd r(d, n);
@@ -128,11 +165,15 @@ const Shape* ShapePack::Decode(const uint8_t* d, size_t n, uint16_t id, const En
     s->parts.push_back(std::move(p));
   }
   if (r.bad) return nullptr;
-  for (const auto& p : s->parts) cacheBytes_ += p.v.size() * 4 + p.idx.size() * 4;
-  return (cache_[id] = std::move(s)).get();
+  return s;
 }
 
-void ShapePack::Trim(size_t maxBytes) { if (cacheBytes_ > maxBytes) { cache_.clear(); cacheBytes_ = 0; } }
+void ShapePack::Trim(size_t maxBytes) {
+  ++clock_; if (cacheBytes_ <= maxBytes) return;
+  std::vector<std::pair<uint32_t, uint16_t>> v; v.reserve(cache_.size()); for (auto& c : cache_) if (!pinned_.count(c.first)) v.push_back({clock_ - c.second.used, c.first});
+  std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.first > b.first; });
+  for (auto& e : v) { if (cacheBytes_ <= maxBytes / 4 * 3) break; auto it = cache_.find(e.second); cacheBytes_ -= it->second.bytes; cache_.erase(it); }
+}
 
 // ---------------------------------------------------------------- TimelinePack
 namespace {

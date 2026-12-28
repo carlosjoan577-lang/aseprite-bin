@@ -163,7 +163,9 @@ void Api::Install(Player& pl) {
   vm.Getter(mc, "currentLabels", FN { UNUSED; Node* t = static_cast<Node*>(self.o); if (t->labels.IsNil()) { Array* r = vm.NewArray(); if (t->def) for (auto& l : t->def->labels) { Obj* o = vm.NewObject(); Put(vm, Value::O(o), "name", vm.Str(l.first)); Put(vm, Value::O(o), "frame", Value::Int(l.second)); r->a.push_back(Value::O(o)); } t->labels = Value::O(r); } return t->labels; });
   vm.Getter(mc, "currentLabel", FN { UNUSED; Node* t = static_cast<Node*>(self.o); const std::string* s = nullptr; if (t->def) for (auto& l : t->def->labels) if (l.second <= t->frame) s = &l.first; return s ? vm.Str(*s) : Value::Null(); });
   vm.Method_(mc, "play", FN { UNUSED; Node* t = ND(self); t->playing = t->def && t->def->frames > 1; return Value(); });
-  vm.Method_(mc, "stop", FN { UNUSED; ND(self)->playing = false; return Value(); });
+  // CtMMain.StartScene stops every child, the crewmate bar too: a scene change while the bar slid in or out left it on screen for
+  // good (in the original as well). Only the bar's own frames may stop it, so it always finishes and leaves.
+  vm.Method_(mc, "stop", FN { UNUSED; Node* t = ND(self); if (t->inScript || !t->cls || t->cls->name != "CrewmatesMainbar") t->playing = false; return Value(); });
   vm.Method_(mc, "gotoAndPlay", FN { uint16_t f = 1; if (FrameArg(vm, ND(self), a, n, &f)) P(vm).Goto(ND(self), f, true); return Value(); });
   vm.Method_(mc, "gotoAndStop", FN { uint16_t f = 1; if (FrameArg(vm, ND(self), a, n, &f)) P(vm).Goto(ND(self), f, false); return Value(); });
   vm.Method_(mc, "nextFrame", FN { UNUSED; P(vm).Goto(ND(self), uint16_t(ND(self)->frame + 1), false); return Value(); });

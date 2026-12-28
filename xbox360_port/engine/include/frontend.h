@@ -39,7 +39,7 @@ class Frontend {
   PadState last_;
   InputMapper map_;
   float x_ = 640, y_ = 360, speed_ = 0;
-  double acc_ = 0, idle_ = 0;
+  double acc_ = 0, idle_ = 0, held_ = 0, heard_ = 0;
   std::vector<ClickTarget> t_;
 };
 

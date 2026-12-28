@@ -1,17 +1,25 @@
 // test_engine.cpp - usage: hstests [<baked dir>]   Without the data only the parts that need none run.
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <set>
+#include <thread>
 
 #include "frontend.h"
 #include "mixer.h"
 #include "platform_host.h"
+#include "streaming.h"
 #ifdef HS_VK
 #include "vkoffscreen.h"
 #endif
 using namespace hs;
+using av::Value;
+using av::VM;
 static int fails = 0, checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
@@ -67,7 +75,74 @@ static void TestGame(const std::string& baked) {
   CHECK(fs.Exists(cfg.saveDir + "/main.sav")); fe.reset(); fe = std::make_unique<Frontend>(fs, &au, cfg); CHECK(fe->Boot(&err)); run(5); tap(pad::A); run(2); CHECK(find("playbutt")); CHECK(errors == 0);  // the save loads again
 }
 
+// ---------------------------------------------------------------- reported from consoles
+static void TestSaves() {
+  struct Log : HostFs { std::vector<std::string> did; std::map<std::string, std::vector<uint8_t>> f; bool fail = false;
+    bool ReadAll(const std::string& p, std::vector<uint8_t>* o) override { auto i = f.find(p); if (i == f.end()) return false; *o = i->second; return true; }
+    bool WriteAtomic(const std::string& p, const std::vector<uint8_t>& d) override { did.push_back("w " + p); if (fail) return false; f[p] = d; return true; }
+    bool Exists(const std::string& p) override { return f.count(p) != 0; }
+    bool Remove(const std::string& p) override { did.push_back("r " + p); return f.erase(p) != 0; } } disk;
+  int errors = 0; SaveBehindFs fs(disk, [&](const std::string&) { ++errors; }); std::vector<uint8_t> b; const std::vector<uint8_t> one{1}, two{2};
+  CHECK(fs.WriteAtomic("a.temp", one) && fs.ReadAll("a.temp", &b) && b == one && fs.WriteAtomic("a.sav", b) && fs.Remove("a.temp"));  // what File.moveTo does
+  CHECK(disk.did.empty()); CHECK(!fs.Exists("a.temp")); CHECK(fs.Exists("a.sav")); fs.WriteAtomic("a.sav", two); CHECK(fs.ReadAll("a.sav", &b) && b == two);
+  fs.Flush(); CHECK(disk.did.size() == 1 && disk.did[0] == "w a.sav"); CHECK(disk.f["a.sav"] == two);  // one write in all
+  CHECK(fs.Remove("a.sav")); CHECK(!fs.ReadAll("a.sav", &b)); CHECK(!fs.Remove("a.sav")); fs.Flush(); CHECK(disk.f.empty());
+  disk.fail = true; fs.WriteAtomic("b", one); fs.Flush(); CHECK(errors == 1);
+}
+
+struct Ctm {  // a player standing in Completing the Mission's hub, with every game open
+  HostFs fs; PlayerConfig cfg; std::unique_ptr<Frontend> fe; int errors = 0; Value main;
+  Ctm(const std::string& baked, const char* save, IAudio* au, ShapeLoader* ld) {
+    cfg.root = baked; cfg.saveDir = save; cfg.loader = ld; cfg.log = [this](const std::string& s) { ++errors; std::printf("player: %s\n", s.c_str()); };
+    for (auto& f : fs.List(save)) fs.Remove(fs.Join(save, f));
+    std::vector<uint8_t> r; for (const std::string u : {"u_5", "1_1", "s_5"}) { r.push_back(0); r.push_back(uint8_t(u.size())); r.insert(r.end(), u.begin(), u.end()); }
+    std::vector<uint8_t> d{1, uint8_t(r.size()), 0, uint8_t(~r.size()), 0xFF}; d.insert(d.end(), r.begin(), r.end()); fs.WriteAtomic(fs.Join(save, "main.sav"), d);
+    fe = std::make_unique<Frontend>(fs, au, cfg); std::string err; CHECK(fe->Boot(&err)); std::vector<ClickTarget> t; Player& p = fe->player();
+    for (const char* n : {"Titlescreen", "playbutt"}) for (int k = 0; k < 400; ++k) { p.Tick(); p.Targets(&t); const ClickTarget* f = nullptr; for (auto& e : t) if (p.Describe(e.node).find(n) != std::string::npos) f = &e; if (f) { p.MouseMove(f->x, f->y); p.MouseDown(); p.MouseUp(); break; } }
+    for (int k = 0; k < 60; ++k) p.Tick();
+    bool ok = false; main = p.vm().Get(p.vm().FindDef("com.innersloth.henry.CtM", "CtMMain", &ok), "instance"); CHECK(ok && main.IsObj());
+  }
+  void Call(const char* fn, const char* arg) { VM& vm = fe->player().vm(); Value a = vm.Str(arg); vm.CallMethod(main, vm.Intern(fn), &a, 1); CHECK(!vm.thrown); }
+};
+
+static void TestCrewmateBar(const std::string& baked) {  // it stayed on screen when the scene changed while it was moving
+  Ctm g(baked, "/tmp/hstests_bar", nullptr, nullptr); Player& p = g.fe->player(); const char* mates[] = {"lime", "green", "pink"}; const int at[] = {1, 20, 41};
+  for (int i = 0; i < 3; ++i) {
+    g.Call("StartScene", "CtMHub"); g.Call("UnlockCrewmate", mates[i]); Node* bar = static_cast<Node*>(p.vm().Get(g.main, "crewmateBar").o); bool seen = false;
+    for (int k = 0; k < 60; ++k) { if (k == at[i]) g.Call("StartScene", "CtMHub"); p.Tick(); seen = seen || !bar->kids.empty(); }
+    CHECK(seen); CHECK(bar->parent != nullptr); CHECK(bar->kids.empty()); CHECK(!bar->playing);
+  }
+  CHECK(g.errors == 0);
+}
+
+static void TestSync(const std::string& baked) {  // sound and picture must meet again after a stall, a slow start, and a slow drive
+  HostFs fs; Mixer mix(fs, 48000); Ctm g(baked, "/tmp/hstests_sync", &mix, nullptr); PadState pad; std::vector<float> l(256), r(256); double owed = 0; bool pump = true;
+  auto sound = [&](double s) { owed += s * 48000; while (owed >= 256) { if (pump) while (mix.Pump()) {} mix.Mix(l.data(), r.data(), 256); owed -= 256; } };
+  auto run = [&](double s) { for (int i = int(s * 60); i > 0; --i) { g.fe->Update(pad, 1.0 / 60); sound(1.0 / 60); } };
+  auto drift = [&] { double d = 9; if (!g.fe->player().StreamDrift(&d)) return 9.0; return std::fabs(d); };
+  pump = false; g.Call("StartScene", "CtM_A0Intro"); run(.4); CHECK(drift() < .1); pump = true; run(1); CHECK(drift() < .1);  // the picture waited for the late sound
+  sound(1.5); g.fe->Update(pad, 1.5); run(.5); CHECK(drift() < .1);                                                            // the game was stuck: the sound waited
+  for (int i = 0; i < 6; ++i) { sound(.12); g.fe->Update(pad, .12); } run(.5); CHECK(drift() < .1);                              // slow frames: the picture caught up
+  pump = false; run(4); pump = true; run(2); CHECK(drift() < .1); CHECK(g.errors == 0);                                         // the drive stopped delivering for a while
+}
+
+static void TestReadAhead(const std::string& baked) {  // reading ahead changes when shapes are read, never what is drawn
+  ShapeLoader ld; std::atomic<bool> quit{false}; std::thread w([&] { while (!quit) if (!ld.Step()) std::this_thread::sleep_for(std::chrono::microseconds(200)); });
+  {
+    Ctm a(baked, "/tmp/hstests_a", nullptr, nullptr), b(baked, "/tmp/hstests_b", nullptr, &ld); std::vector<DrawCmd> la, lb; bool same = true; size_t shapes = 0;
+    for (const char* s : {"CtM_A0Intro", "CtMUnderBattle", "CtMCannon"}) {
+      a.Call("StartScene", s); b.Call("StartScene", s);
+      for (int k = 0; k < 120; ++k) {
+        a.fe->Update(PadState(), 1 / 24.0); b.fe->Update(PadState(), 1 / 24.0); a.fe->Draw(1, &la); b.fe->Draw(1, &lb); same = same && la.size() == lb.size();
+        for (size_t i = 0; same && i < la.size(); ++i) { if (la[i].op != DrawCmd::Shape) continue; const Shape *x = la[i].pack->Get(la[i].id), *y = lb[i].pack->Get(lb[i].id); ++shapes; same = la[i].id == lb[i].id && x && y && x->parts.size() == y->parts.size(); for (size_t q = 0; same && q < x->parts.size(); ++q) same = x->parts[q].v == y->parts[q].v && x->parts[q].idx == y->parts[q].idx; }
+        a.fe->player().Trim(1u << 20); b.fe->player().Trim(1u << 20);
+      }
+    }
+    CHECK(same); CHECK(shapes > 1000); CHECK(a.errors + b.errors == 0); quit = true; w.join();
+  }
+}
+
 int main(int argc, char** argv) {
-  TestIma(); TestMixer(); if (argc > 1) TestGame(argv[1]); else std::printf("no data folder given: game tests skipped\n");
+  TestIma(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
   std::printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

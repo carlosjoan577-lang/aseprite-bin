@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "avm.h"
@@ -73,6 +74,7 @@ struct Node final : Disp {
   bool visible = true, playing = true, scripted = false, built = false, pending = false, inScript = false, mouseEnabled = true, mouseChildren = true, isStage = false, enabled = true;
   uint16_t queued = 0;
   uint32_t born = 0;
+  uint16_t aheadFrom = 0, ahead = 0;  // frames already looked at by Prefetch
   std::string name;
   std::vector<Filter> filters;
   av::Value filterArr, labels, content, loaderInfo;
@@ -88,6 +90,7 @@ struct PlayerConfig {
   std::string root;     // directory holding Henry/, HenryFtC/, HenryCtM/, HenryCtM2/, common/
   std::string saveDir;
   std::function<void(const std::string&)> log, trace;
+  class ShapeLoader* loader = nullptr;  // reads shapes ahead on another thread; null: read when needed
 };
 
 class Player {
@@ -116,6 +119,10 @@ class Player {
 
   void BuildDrawList(float scale, std::vector<DrawCmd>* out);
   void Trim(size_t bytesPerLib);
+  void Preload(const std::vector<DrawCmd>& list);  // everything the list shows, in few reads
+  // How far the sound of the running scene is ahead of its timeline (negative: behind), and how much of it was heard.
+  bool StreamDrift(double* sec, double* heard = nullptr);
+  void RestartStream();                      // plays that sound again from where the timeline is now
   bool Bounds(const Node* n, const Xf& m, float out[4], bool hitArea = false);  // hitArea: buttons count with their hit state
   Xf StageXf(const Node* n) const;
 
@@ -127,7 +134,7 @@ class Player {
 
  private:
   friend struct Api;
-  struct Voice { int handle = -1; av::Obj* chan = nullptr; Node* node = nullptr; double start = 0, offset = 0, length = 0; int loops = 1; float volume = 1; bool active = false; };
+  struct Voice { int handle = -1; av::Obj* chan = nullptr; Node* node = nullptr; double start = 0, offset = 0, length = 0; int loops = 1; float volume = 1; bool active = false; std::string path; double base = 0; };
   Lib* LoadLib(const std::string& name, std::string* err);
   bool ParseCode(Lib& l, std::string* err);
   void Install();                            // flash.* classes
@@ -162,6 +169,9 @@ class Player {
   void EmitKids(Node* n, const Xf& m, const float cx[8], std::vector<DrawCmd>* out);
   void EmitText(Node* n, const Xf& m, const float cx[8], std::vector<DrawCmd>* out);
   void Collect();
+  Voice* Lead();
+  void Prefetch(Node* n, std::unordered_set<uint32_t>* seen);
+  void WantChar(Lib* l, uint16_t ch, uint16_t ratio, std::unordered_set<uint32_t>* seen, int depth, bool pin = false);
   double now() const { return time_; }
 
   av::VM vm_;

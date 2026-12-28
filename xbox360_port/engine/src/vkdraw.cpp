@@ -184,7 +184,7 @@ bool VkDrawer::Upload(Img& i, uint32_t y, uint32_t w, uint32_t h, const uint8_t*
 // ---------------------------------------------------------------- resources of a frame
 VkDrawer::Mesh* VkDrawer::GetMesh(ShapePack* pk, uint16_t id) {
   const uint64_t key = Key(pk, id); auto it = mesh_.find(key); if (it != mesh_.end()) { if (it->second.block >= 0) blocks_[size_t(it->second.block)].frame = frame_; return &it->second; }
-  Mesh m; const Shape* s = pk->Get(id); size_t nv = 0; float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+  Mesh m; m.pack = pk; m.id = id; const Shape* s = pk->Get(id); size_t nv = 0; float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
   if (s) for (const ShapePart& p : s->parts) { nv += p.v.size() / 2; for (size_t i = 0; i + 1 < p.v.size(); i += 2) for (size_t k = 0; k < 2; ++k) { lo[k] = std::min(lo[k], p.v[i + k]); hi[k] = std::max(hi[k], p.v[i + k]); } }
   if (nv) {
     for (int k = 0; k < 2; ++k) { m.c[k] = (lo[k] + hi[k]) / 2; m.s[k] = std::max((hi[k] - lo[k]) / 2, 1.f); }
@@ -203,7 +203,7 @@ VkDrawer::Mesh* VkDrawer::GetMesh(ShapePack* pk, uint16_t id) {
     const size_t vbytes = v.size() * sizeof(Vtx), ibytes = ix.size() * 2, need = (vbytes + ibytes + 63) & ~size_t(63); int at = -1;
     for (size_t b = blocks_.size(); b-- > 0 && at < 0;) if (blocks_[b].buf.b && blocks_[b].frame == frame_ && blocks_[b].used + need <= blocks_[b].buf.size) at = int(b);
     for (size_t b = 0; b < blocks_.size() && at < 0; ++b) if (blocks_[b].buf.b && blocks_[b].used + need <= blocks_[b].buf.size) at = int(b);
-    auto drop = [&](Block& b) { for (uint64_t k : b.keys) mesh_.erase(k); b.keys.clear(); b.used = 0; };
+    auto drop = [&](Block& b) { for (uint64_t k : b.keys) { auto m = mesh_.find(k); if (m != mesh_.end()) { m->second.pack->SetResident(m->second.id, false); mesh_.erase(m); } } b.keys.clear(); b.used = 0; };
     if (at < 0) {
       const size_t size = std::max(need, kBlock); int old = -1;
       while (st_.meshBytes + size > cfg_.meshBudget) {  // recycle what was drawn longest ago, never anything this frame uses
@@ -215,6 +215,7 @@ VkDrawer::Mesh* VkDrawer::GetMesh(ShapePack* pk, uint16_t id) {
     Block& b = blocks_[size_t(at)]; m.block = at; m.vb = uint32_t(b.used); m.ib = uint32_t(b.used + vbytes); std::memcpy(b.buf.p + m.vb, v.data(), vbytes); std::memcpy(b.buf.p + m.ib, ix.data(), ibytes);
     b.used += need; b.frame = frame_; b.keys.push_back(key); ++st_.meshUploads;
   }
+  if (m.block >= 0) pk->SetResident(id, true);
   return &(mesh_[key] = std::move(m));
 }
 int VkDrawer::GetRamp(const Paint& p) {

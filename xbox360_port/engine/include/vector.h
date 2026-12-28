@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "platform.h"
@@ -41,7 +42,18 @@ class ShapePack {
   bool Open(std::vector<uint8_t> bytes, std::string* err);                      // whole pack in memory
   bool OpenFile(class IFileSystem& fs, const std::string& path, std::string* err);  // index in memory, shape blobs streamed on demand
   const Shape* Get(uint16_t id);  // decoded lazily, cached; pointers stay valid until the next Trim()
-  void Trim(size_t maxBytes = 48u << 20);  // call between frames: drops the decoded-shape cache when it exceeds maxBytes
+  void Trim(size_t maxBytes = 48u << 20);  // call between frames: above maxBytes, forgets the shapes used longest ago
+  // Reading ahead. NextBatch and ReadBatch only look at the index, so the loader thread may call them at any time.
+  struct Loaded { uint16_t id = 0; std::unique_ptr<Shape> shape; };
+  void SetLoader(class ShapeLoader* l) { loader_ = l; }
+  void Prefetch(uint16_t id);                     // have it ready soon; nothing without a loader
+  void Pin(uint16_t id) { if (loader_) { pinned_.insert(id); Prefetch(id); } }  // and never forget it
+  void Preload(const std::vector<uint16_t>& ids);  // have them ready now, in as few reads as possible
+  std::vector<uint16_t> NextBatch(uint16_t first, std::vector<uint16_t> ids) const;  // the part of ids one read with `first` covers
+  void ReadBatch(const std::vector<uint16_t>& ids, std::vector<Loaded>* out) const;
+  void Adopt(Loaded s);
+  bool Cached(uint16_t id) const { return cache_.count(id) != 0; }
+  void SetResident(uint16_t id, bool on) { if (on) resident_.insert(id); else resident_.erase(id); }  // the GPU holds its mesh: no need to read it again
   bool BoundsOf(uint16_t id, float out[4]) const { auto it = index_.find(id); if (it == index_.end()) return false; for (int i = 0; i < 4; ++i) out[i] = it->second.bounds[i]; return true; }  // no decode
   const Paint& GetPaint(uint16_t i) const { return paints_[i]; }
   size_t ShapeCount() const { return index_.size(); }
@@ -52,14 +64,18 @@ class ShapePack {
   std::vector<uint8_t> b_;
   struct Ent { float bounds[4]; uint32_t off; uint32_t size; };
   bool ParseHeader(const uint8_t* d, size_t n, uint32_t* morphOff, std::string* err);
-  const Shape* Decode(const uint8_t* d, size_t n, uint16_t id, const Ent& e);
+  static std::unique_ptr<Shape> Decode(const uint8_t* d, size_t n, const Ent& e);
+  const Shape* Keep(uint16_t id, std::unique_ptr<Shape> s);
   class IFileSystem* fs_ = nullptr; std::string path_;
   std::unordered_map<uint16_t, Ent> index_;
   std::vector<Paint> paints_;
   std::unordered_map<uint16_t, Image> images_;  // straight-alpha RGBA bitmaps used by bitmap fills
   std::unordered_map<uint16_t, std::vector<std::pair<uint16_t, uint16_t>>> morphs_;
-  std::unordered_map<uint16_t, std::unique_ptr<Shape>> cache_;
-  size_t cacheBytes_ = 0;
+  struct Entry { std::unique_ptr<Shape> shape; size_t bytes = 0; uint32_t used = 0; };
+  std::unordered_map<uint16_t, Entry> cache_;
+  std::unordered_set<uint16_t> resident_, pinned_;
+  class ShapeLoader* loader_ = nullptr;
+  size_t cacheBytes_ = 0; uint32_t clock_ = 0;
 };
 
 // ---------------------------------------------------------------- timelines (HTL1)

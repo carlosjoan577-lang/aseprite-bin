@@ -34,6 +34,7 @@ int Mixer::Play(const std::string& path, double start, int loops, float volume) 
 void Mixer::SetVolume(int h, float vol) { Lock(); for (Voice& v : v_) if (v.used && v.id == h) v.volume = vol; Unlock(); }
 void Mixer::Stop(int h) { Voice dead; Lock(); for (Voice& v : v_) if (v.used && v.id == h) { std::swap(v, dead); break; } Unlock(); }
 void Mixer::StopAll() { Voice dead[kVoices]; Lock(); for (int i = 0; i < kVoices; ++i) if (v_[i].used) std::swap(v_[i], dead[i]); Unlock(); }
+double Mixer::Position(int h) { double p = -1; Lock(); for (Voice& v : v_) if (v.used && v.id == h) p = double(v.heard) / rate_; Unlock(); return p; }
 int Mixer::Active() { int n = 0; Lock(); for (Voice& v : v_) n += v.used; Unlock(); return n; }
 
 bool Mixer::Header(Voice* v) {  // RIFF walk over the first bytes; our baker writes fmt, fact, data in the first block of the file
@@ -92,6 +93,8 @@ bool Mixer::NextBlock(Voice& v) {
 
 void Mixer::Mix(float* l, float* r, int n) {
   std::fill(l, l + n, 0.f); std::fill(r, r + n, 0.f); if (paused_.load()) return;
+  int b = beat_.load(); while (b >= 0 && !beat_.compare_exchange_weak(b, std::min(b, 1 << 28) + n)) {}
+  const bool hold = b > int(kStall * rate_), was = held_; held_ = hold; if (hold && was) return;  // the game is stuck: wait for it, or the picture falls behind
   Lock();
   for (Voice& v : v_) {
     if (!v.used || !v.opened) continue;
@@ -100,10 +103,11 @@ void Mixer::Mix(float* l, float* r, int n) {
       while (v.pos >= double(v.have - 1)) if (!NextBlock(v)) { if (v.eof) v.used = false; break; }
       if (!v.used || v.pos >= double(v.have - 1)) break;  // finished, or the loader is late: resume where we are
       const size_t k = size_t(v.pos); const float f = float(v.pos - double(k)); const int16_t* a = &v.pcm[k * ch]; const size_t c1 = ch - 1;
-      l[i] += (float(a[0]) + float(a[ch] - a[0]) * f) * g; r[i] += (float(a[c1]) + float(a[ch + c1] - a[c1]) * f) * g; v.pos += step;
+      l[i] += (float(a[0]) + float(a[ch] - a[0]) * f) * g; r[i] += (float(a[c1]) + float(a[ch + c1] - a[c1]) * f) * g; v.pos += step; ++v.heard;
     }
   }
   Unlock();
+  if (hold != was) for (int i = 0; i < n; ++i) { const float k = float(hold ? n - i : i) / float(n); l[i] *= k; r[i] *= k; }  // no click at either end
   for (int i = 0; i < n; ++i) { l[i] = std::clamp(l[i], -1.f, 1.f); r[i] = std::clamp(r[i], -1.f, 1.f); }
 }
 }  // namespace hs
