@@ -50,6 +50,17 @@ function topTexture() {
     const tw = ctx.measureText('Claude').width; ctx.scale(92 / tw, 1); ctx.fillStyle = '#fff'; ctx.fillText('Claude', 0, 0); ctx.restore();
   });
 }
+function legTexture() { // u: 0..1 em volta da perna (frente = .25, costas = .75); v = 1 - altura (m)
+  return canvasTex(1024, 2048, (ctx, w, h) => {
+    const y = (hm) => (1 - hm) * h, TOP = 0.585;
+    ctx.fillStyle = PALETTE.skin; ctx.fillRect(0, 0, w, h);
+    const sk = ctx.createLinearGradient(0, y(1.0), 0, y(TOP)); sk.addColorStop(0, '#FFD9CB'); sk.addColorStop(1, PALETTE.skin); ctx.fillStyle = sk; ctx.fillRect(0, 0, w, y(TOP));
+    ctx.fillStyle = PALETTE.black; ctx.fillRect(0, y(TOP), w, h - y(TOP));
+    ctx.fillStyle = PALETTE.orange; ctx.fillRect(0, y(TOP - 0.012), w, y(TOP - 0.040) - y(TOP - 0.012)); ctx.fillRect(0, y(TOP - 0.056), w, y(TOP - 0.074) - y(TOP - 0.056));
+    for (const u of [0, 0.25, 0.5, 1]) asterisk(ctx, u * w, y(0.47), 86, PALETTE.orange, 8, 20, 0.62);
+    for (const u of [0.25, 0.5, 1]) asterisk(ctx, u * w, y(0.30), 52, PALETTE.orange, 8, 12, 0.62);
+  });
+}
 function skirtTexture() { // v: 0 bainha .. 1 cós, faixa y .79..1.06
   return canvasTex(2048, 256, (ctx, w, h) => {
     ctx.fillStyle = PALETTE.black; ctx.fillRect(0, 0, w, h);
@@ -130,7 +141,7 @@ function drawFace(ctx, P, W = 1024, H = 1024) {
     // sobrancelha
     const bY = side < 0 ? P.browY : (P.browYR ?? P.browY), bA = side < 0 ? P.browAng : (P.browAngR ?? P.browAng);
     const by = cy - 172 + bY, inner = cx - side * 56, outer = cx + side * 80, dy = Math.sin(bA) * 62;
-    ctx.strokeStyle = '#3A1608'; ctx.lineCap = 'round'; ctx.lineWidth = 20 + Math.max(0, bA) * 8;
+    ctx.strokeStyle = '#3A1608'; ctx.lineCap = 'round'; ctx.lineWidth = 28 + Math.max(0, bA) * 8;
     ctx.beginPath(); ctx.moveTo(inner, by + dy); ctx.quadraticCurveTo(lerp(inner, outer, 0.5), by - P.browCurve * 28, outer, by - dy * 0.7 + 8); ctx.stroke();
     // lágrima
     if (P.tear > 0.1) {
@@ -139,6 +150,8 @@ function drawFace(ctx, P, W = 1024, H = 1024) {
       ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(tx - 6, ty + 120, 6, 0, 7); ctx.fill();
     }
   }
+  // sardas
+  ctx.fillStyle = 'rgba(190,95,70,0.55)'; for (const [fx, fy] of [[330,560],[360,585],[392,556],[420,590],[694,560],[664,585],[632,556],[604,590],[350,612],[674,612]]) { ctx.beginPath(); ctx.arc(fx, fy, 5, 0, 7); ctx.fill(); }
   // nariz
   ctx.strokeStyle = 'rgba(190,100,80,0.8)'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(508, 600); ctx.quadraticCurveTo(512, 612, 520, 606); ctx.stroke();
   // boca
@@ -187,7 +200,7 @@ export async function createAvatar({ canvas, alpha = true, antialias = true, pix
   const drop = []; model.traverse((o) => { if (o.isLight || o.isCamera) drop.push(o); }); drop.forEach((o) => o.parent.remove(o));
 
   // materiais
-  const topTex = topTexture(), skirtTex = skirtTexture();
+  const topTex = topTexture(), skirtTex = skirtTexture(), legTex = legTexture(); legTex.wrapS = THREE.RepeatWrapping;
   const faceCanvas = document.createElement('canvas'); faceCanvas.width = faceCanvas.height = 1024; const fctx = faceCanvas.getContext('2d');
   const faceTex = new THREE.CanvasTexture(faceCanvas); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 8; faceTex.flipY = false;
   const THIN = new Set(['belt', 'shoe_collar_L', 'shoe_collar_R', 'shoe_rim_L', 'shoe_rim_R', 'top', 'skirt']);
@@ -201,6 +214,7 @@ export async function createAvatar({ canvas, alpha = true, antialias = true, pix
       if (name === 'face') mat = new THREE.MeshBasicMaterial({ map: faceTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
       else if (name === 'top') mat = toon({ map: topTex, side: THREE.DoubleSide });
       else if (name === 'skirt') mat = toon({ map: skirtTex, side: THREE.DoubleSide });
+      else if (name === 'leg_R' || name === 'leg_L') mat = toon({ map: legTex });
       else mat = toon({ color: gm.color.clone(), side: THIN.has(name) ? THREE.DoubleSide : THREE.FrontSide });
       m.material = mat; m.frustumCulled = false;
       if (name !== 'face' && name !== 'hair_cap' && !name.startsWith('shoe_')) withOutline(m, name.startsWith('hair_') ? 0.0014 : name === 'head' ? 0.0016 : name.startsWith('shoe_') || name.startsWith('hand_') ? 0.0011 : 0.0018);
