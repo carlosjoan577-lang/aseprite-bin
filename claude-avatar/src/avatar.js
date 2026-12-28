@@ -81,9 +81,9 @@ const V3 = THREE.Vector3;
 // deformação cabeça: esfera unitária -> formato anime (queixo afinado)
 function headDeform(v) {
   const t = Math.max(0, -v.y);
-  v.x *= 1 - 0.30 * Math.pow(t, 1.25); v.z *= 1 - 0.12 * t; v.y *= 1 + 0.04 * t; return v;
+  v.x *= 1 - 0.2 * Math.pow(t, 1.6); v.z *= 1 - 0.06 * t; v.y *= 1 + 0.02 * t; return v;
 }
-const HEAD = { c: new V3(0, 1.565, 0.005), r: new V3(0.100, 0.112, 0.098) };
+const HEAD = { c: new V3(0, 1.565, 0.005), r: new V3(0.108, 0.104, 0.100) };
 function headSurface(theta, phi, s = 1) { // theta polar (0 topo), phi azimute (0 frente +Z)
   const v = new V3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi)); headDeform(v);
   return new V3(HEAD.c.x + v.x * HEAD.r.x * s, HEAD.c.y + v.y * HEAD.r.y * s, HEAD.c.z + v.z * HEAD.r.z * s);
@@ -160,7 +160,7 @@ function drawFace(ctx, P, W = 1024, H = 1024) {
     const wink = side < 0 ? P.winkL : P.winkR;
     const open = clamp(P.eyeOpen * (1 - Math.max(P.blink, wink)), 0, 1.1);
     const smile = P.eyeSmile;
-    const rx = 88, ry = 116;
+    const rx = 92, ry = 124;
     if (smile > 0.5 || open < 0.06) { // olho fechado / ^ ^
       ctx.strokeStyle = inkc; ctx.lineWidth = 15; ctx.lineCap = 'round'; ctx.beginPath();
       const up = smile > 0.5 ? -46 : 10; ctx.moveTo(cx - 72, cy + 24); ctx.quadraticCurveTo(cx, cy + 24 + up * 2, cx + 72, cy + 24); ctx.stroke();
@@ -223,53 +223,46 @@ function drawFace(ctx, P, W = 1024, H = 1024) {
 }
 
 /* ------------------------------------------------------------------ cabelo */
-const BACK = [[1.70, 0, 0, 0], [1.665, .062, .057, 0], [1.62, .104, .095, 0], [1.565, .116, .108, 0], [1.50, .124, .114, -.01], [1.44, .155, .128, -.04], [1.36, .245, .13, -.05], [1.25, .275, .13, -.05], [1.10, .29, .135, -.06], [.95, .29, .145, -.07], [.85, .285, .145, -.07]];
+const BACK = [[1.70, 0, 0, 0], [1.665, .068, .062, 0], [1.62, .112, .104, 0], [1.565, .124, .116, 0], [1.50, .14, .124, -.015], [1.44, .175, .135, -.06], [1.36, .215, .14, -.095], [1.25, .255, .14, -.10], [1.10, .285, .145, -.095], [.95, .295, .155, -.085], [.85, .29, .155, -.08]];
 function backShell(y) { for (let i = 0; i < BACK.length - 1; i++) { const a = BACK[i], b = BACK[i + 1]; if (y <= a[0] && y >= b[0]) { const t = (a[0] - y) / (a[0] - b[0]); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t)]; } } return y > 1.7 ? [0, 0, 0] : [BACK.at(-1)[1], BACK.at(-1)[2], BACK.at(-1)[3]]; }
 
 export function buildStrands(rng) {
-  const S = [], K = 26;
-  const add = (cls, phi0, yRoot, L, width, wave, wavePh, freq, colorIdx, layer) => {
-    const pts = [], norms = [], ws = [], edges = [];
-    const side = Math.sign(Math.sin(phi0)) || 1;
+  const S = [], K = 28;
+  const prof = (r0, tt) => r0 * (0.55 + 0.45 * sstep(0, 0.2, tt)) * (1 - 0.92 * Math.pow(tt, 2.6));
+  const add = (o) => {
+    const pts = [], norms = [], rA = [], rB = []; const side = Math.sign(Math.sin(o.phi0)) || 1;
     for (let k = 0; k < K; k++) {
-      const tt = k / (K - 1); let y = yRoot - L * Math.pow(tt, 0.92);
-      const lat = wave * Math.sin(Math.PI * 2 * freq * tt + wavePh) * Math.pow(tt, 0.7);
+      const tt = k / (K - 1); const y = o.yRoot - o.L * Math.pow(tt, 0.92);
+      const lat = o.lat * Math.sin(Math.PI * 2 * o.freq * tt + o.ph) * Math.pow(tt, 0.7);
+      const out = o.rad * Math.sin(Math.PI * 2 * o.freq * tt + o.ph + 1.4) * Math.pow(tt, 0.8) + o.layer + (o.flare || 0) * Math.pow(tt, 3);
       let x, z, nx, nz;
-      if (cls === 'B') {
-        const [rx, rz, zc] = backShell(y); const R = Math.max(rx, 1e-3); const dphi = lat / Math.max(R, 0.08);
-        const ph = phi0 + dphi; x = rx * Math.sin(ph) * (1 + layer); z = rz * Math.cos(ph) * (1 + layer) + zc; nx = Math.sin(ph); nz = Math.cos(ph);
-        const tp = 1 - 0.8 * Math.pow(tt, 1.6); edges.push(new V3((rx * Math.sin(ph + width) - rx * Math.sin(ph - width)) * 0.5 * (1 + layer) * tp, 0, (rz * Math.cos(ph + width) - rz * Math.cos(ph - width)) * 0.5 * (1 + layer) * tp));
-      } else if (cls === 'F') {
-        const [hx, hz] = (() => { const [rx, rz, zc] = backShell(Math.max(y, 1.5)); return [rx * Math.sin(phi0), rz * Math.cos(phi0) + zc]; })();
-        const w = sstep(1.50, 1.36, y); const fx = clamp(0.105 + (1.5 - y) * 0.52, 0.105, 0.245), fz = clamp(0.065 + (1.5 - y) * 0.5, 0.065, 0.16);
-        x = lerp(hx * (1 + layer), side * fx, w) + side * lat * 0.5; z = lerp(hz, fz, w) + lat * 0.35; nx = side * 0.8; nz = 0.6;
-        { const dh = new V3(Math.cos(phi0), 0, -Math.sin(phi0)), dc = new V3(1, 0, 0); const d = dh.lerp(dc, w).normalize().multiplyScalar(width * (1 - 0.8 * Math.pow(tt, 1.6))); edges.push(d); }
-      } else { // N: franja
-        const ph = phi0 + lat / 0.1; const rr = 1.07 + layer; const th = Math.acos(clamp((y - HEAD.c.y) / (HEAD.r.y * rr), -1, 1));
-        const p = headSurface(th, ph, rr); x = p.x; z = p.z; y = p.y; nx = Math.sin(ph); nz = Math.cos(ph);
-        edges.push(new V3(Math.cos(ph), 0, -Math.sin(ph)).multiplyScalar(width * (1 - 0.7 * Math.pow(tt, 1.4))));
+      if (o.cls === 'B') {
+        const [rx, rz, zc] = backShell(y); const ph = o.phi0 + lat / Math.max(rx, 0.1); nx = Math.sin(ph); nz = Math.cos(ph);
+        x = rx * nx + nx * out; z = rz * nz + zc + nz * out;
+      } else if (o.cls === 'F') {
+        const [rx, rz, zc] = backShell(Math.max(y, 1.5)); const hx = rx * Math.sin(o.phi0), hz = rz * Math.cos(o.phi0) + zc;
+        const w = sstep(1.50, 1.36, y); const fx = clamp(0.115 + (1.5 - y) * 0.5, 0.115, 0.245), fz = clamp(0.075 + (1.5 - y) * 0.5, 0.075, 0.17);
+        nx = side * 0.75; nz = 0.65; x = lerp(hx, side * fx, w) + side * lat * 0.5 + nx * out; z = lerp(hz, fz, w) + lat * 0.3 + nz * out;
+      } else {
+        const ph = o.phi0 + lat / 0.1; const rr = 1.09; const th = Math.acos(clamp((y - HEAD.c.y) / (HEAD.r.y * rr), -1, 1));
+        const q = headSurface(th, ph, rr); nx = Math.sin(ph); nz = Math.cos(ph); x = q.x + nx * out; z = q.z + nz * out;
       }
-      pts.push(new V3(x, y, z)); const n = new V3(nx, 0.15, nz).normalize(); norms.push(n); ws.push(width * (1 - 0.82 * Math.pow(tt, 1.5)) * (k === 0 ? 0.85 : 1));
+      pts.push(new V3(x, y, z)); norms.push(new V3(nx, 0.12, nz).normalize()); const r = prof(o.r0, tt); rA.push(r * 1.15); rB.push(r * 0.6);
     }
-    S.push({ cls, pts, norms, ws, colorIdx, edges });
+    S.push({ cls: o.cls, pts, norms, rA, rB, colorIdx: o.colorIdx });
   };
-  // mechas coerentes: espaçadas por azimute, cores em faixas, ondas em fase com a vizinha
-  const nB = 15, span = Math.PI - 1.22;
-  const step = span / (nB - 1);
-  for (const pass of [0, 1]) for (let side of [-1, 1]) for (let i = 0; i < nB; i++) {
-    const f = i / (nB - 1), phi0 = side * (1.22 + span * f + (pass ? step * 0.5 : 0)); if (Math.abs(phi0) > Math.PI) continue;
-    const yRoot = pass ? 1.50 : 1.60 + 0.07 * Math.abs(Math.sin(i * 1.7)); const end = 0.99 + 0.07 * Math.sin(i * 0.9 + (side > 0 ? 1 : 0) + pass) + 0.03 * f;
-    const ci = (i + (i % 5 === 3 ? 1 : 0) + (side > 0 ? 1 : 0)) % 2;
-    add('B', phi0, yRoot, yRoot - end, 0.5 * step * 1.14, 0.05 + 0.01 * Math.sin(i * 0.6), 0.4 * Math.abs(phi0), 1.8, ci, pass ? -0.035 : (i % 2) * 0.022);
+  const nB = 10, span = Math.PI - 1.2, step = span / (nB - 1);
+  const layers = [{ out: 0.0, ph: 0, y0: 1.60 }, { out: 0.024, ph: 1 / 3, y0: 1.54 }, { out: -0.02, ph: 2 / 3, y0: 1.54 }];
+  layers.forEach((ly, li) => { for (const side of [-1, 1]) for (let i = 0; i < nB; i++) {
+    const phi0 = side * (1.2 + step * (i + ly.ph)); if (Math.abs(phi0) > Math.PI - 0.02) continue;
+    const end = 0.97 + 0.07 * Math.sin(i * 1.3 + li * 2 + (side > 0 ? 1.7 : 0)) + 0.025 * i / nB;
+    add({ cls: 'B', phi0, yRoot: ly.y0 + 0.01 * Math.sin(i * 2.1), L: ly.y0 - end, r0: 0.047 + 0.005 * Math.sin(i * 1.9), lat: 0.038 + 0.01 * Math.sin(i), rad: 0.024, ph: phi0 * 0.35 + li * 0.9, freq: 1.55 + 0.1 * Math.sin(i * 0.7), layer: ly.out, flare: 0.02, colorIdx: (i + li + (i % 4 === 2 ? 1 : 0) + (side > 0 ? 1 : 0)) % 2 });
+  } });
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const yRoot = 1.62 - 0.012 * i; add({ cls: 'F', phi0: side * (1.3 + 0.075 * i), yRoot, L: yRoot - (1.04 + 0.07 * Math.sin(i * 1.7 + (side > 0 ? 1 : 0))), r0: 0.036 - 0.003 * i, lat: 0.03, rad: 0.02, ph: i * 0.9 + (side > 0 ? 2 : 0), freq: 1.5, layer: i * 0.004, flare: 0.015, colorIdx: (i + (side > 0 ? 1 : 0)) % 2 });
   }
-  for (let side of [-1, 1]) for (let i = 0; i < 7; i++) {
-    const phi0 = side * (1.28 + i * 0.07), yRoot = 1.585 + 0.02 * (i % 2); const L = yRoot - (1.0 + 0.06 * Math.sin(i * 1.3));
-    add('F', phi0, yRoot, L, 0.03, 0.028, i * 0.7 + (side > 0 ? 2 : 0), 1.7, (i + (side > 0 ? 1 : 0)) % 2, (i % 3) * 0.02);
-  }
-  for (let i = 0; i < 9; i++) {
-    const f = i / 8, phi0 = (f - 0.5) * 1.5; const L = 0.022 + 0.02 * Math.abs(f - 0.5) * 2 + 0.008 * (i % 2);
-    add('N', phi0, 1.668, L, 0.021, (f - 0.5) * 0.05, i * 0.9, 0.8, (i >> 0) % 2, (i % 3) * 0.012);
-  }
+  for (let i = 0; i < 11; i++) { const f = i / 10, c = Math.abs(f - 0.5) * 2; // franja: centro curto, laterais longas
+    add({ cls: 'N', phi0: (f - 0.5) * 1.7, yRoot: 1.672, L: 0.05 + 0.075 * c * c + 0.006 * (i % 2), r0: 0.027, lat: (f - 0.5) * 0.04, rad: 0.006, ph: i * 0.8, freq: 0.8, layer: (i % 3) * 0.004, flare: 0.012 * c, colorIdx: (i + (i % 4 === 1 ? 1 : 0)) % 2 }); }
   return S;
 }
 
@@ -292,12 +285,12 @@ export function createAvatar({ canvas, alpha = true, antialias = true, pixelRati
   const pelvis = new THREE.Group(); root.add(pelvis);
   const torso = new THREE.Group(); torso.position.set(0, 1.07, 0); root.add(torso); // pivô na cintura
   const tOff = new THREE.Group(); tOff.position.set(0, -1.07, 0); torso.add(tOff);
-  const gPelvis = skinStep(loft([{ y: .84, rx: .165, rz: .115 }, { y: .92, rx: .195, rz: .128, cz: -.006 }, { y: .98, rx: .182, rz: .118 }, { y: 1.04, rx: .136, rz: .095 }], 48), PALETTE.skin);
+  const gPelvis = skinStep(loft([{ y: .84, rx: .165, rz: .115 }, { y: .92, rx: .215, rz: .142, cz: -.014 }, { y: .98, rx: .196, rz: .128, cz: -.008 }, { y: 1.04, rx: .136, rz: .095 }], 48), PALETTE.skin);
   pelvis.add(withOutline(new THREE.Mesh(gPelvis, mVC), 0.002));
-  const gTorso = loft([{ y: 1.04, rx: .136, rz: .095 }, { y: 1.10, rx: .126, rz: .088 }, { y: 1.16, rx: .138, rz: .094 }, { y: 1.22, rx: .158, rz: .105 }, { y: 1.28, rx: .168, rz: .11 }, { y: 1.33, rx: .176, rz: .10, cz: -.005 }, { y: 1.37, rx: .18, rz: .085, cz: -.01 }, { y: 1.40, rx: .125, rz: .07, cz: -.01 }, { y: 1.43, rx: .052, rz: .052 }, { y: 1.49, rx: .046, rz: .046 }].map((r) => ({ ...r, color: PALETTE.skin })), 48, { bust: .045 });
+  const gTorso = loft([{ y: 1.04, rx: .136, rz: .095 }, { y: 1.10, rx: .113, rz: .084 }, { y: 1.16, rx: .132, rz: .092 }, { y: 1.22, rx: .158, rz: .105 }, { y: 1.28, rx: .168, rz: .11 }, { y: 1.33, rx: .176, rz: .10, cz: -.005 }, { y: 1.37, rx: .18, rz: .085, cz: -.01 }, { y: 1.40, rx: .125, rz: .07, cz: -.01 }, { y: 1.43, rx: .052, rz: .052 }, { y: 1.49, rx: .046, rz: .046 }].map((r) => ({ ...r, color: PALETTE.skin })), 48, { bust: .055 });
   tOff.add(withOutline(new THREE.Mesh(gTorso, mVC), 0.002));
   const topTex = topTexture();
-  const gTop = loft([{ y: 1.125, rx: .134, rz: .097 }, { y: 1.18, rx: .146, rz: .104 }, { y: 1.24, rx: .169, rz: .117 }, { y: 1.30, rx: .177, rz: .119 }, { y: 1.34, rx: .183, rz: .11, cz: -.005 }, { y: 1.37, rx: .139, rz: .092, cz: -.01 }, { y: 1.405, rx: .08, rz: .074, cz: -.008 }, { y: 1.44, rx: .062, rz: .062 }].map((r, j, a) => ({ ...r, v: (r.y - 1.125) / (1.44 - 1.125) })), 64, { bust: .06 });
+  const gTop = loft([{ y: 1.125, rx: .134, rz: .097 }, { y: 1.18, rx: .146, rz: .104 }, { y: 1.24, rx: .169, rz: .117 }, { y: 1.30, rx: .177, rz: .119 }, { y: 1.34, rx: .183, rz: .11, cz: -.005 }, { y: 1.37, rx: .139, rz: .092, cz: -.01 }, { y: 1.405, rx: .08, rz: .074, cz: -.008 }, { y: 1.44, rx: .062, rz: .062 }].map((r, j, a) => ({ ...r, v: (r.y - 1.125) / (1.44 - 1.125) })), 64, { bust: .07 });
   tOff.add(withOutline(new THREE.Mesh(gTop, toon({ map: topTex, side: THREE.DoubleSide })), 0.0022));
   // cinto
   const belt = new THREE.Mesh(loft([{ y: 1.036, rx: .141, rz: .101 }, { y: 1.084, rx: .141, rz: .101 }].map((r) => ({ ...r, color: PALETTE.black })), 48), toon({ vertexColors: true, side: THREE.DoubleSide })); tOff.add(withOutline(belt, 0.0015));
@@ -305,7 +298,7 @@ export function createAvatar({ canvas, alpha = true, antialias = true, pixelRati
   const buckleI = new THREE.Mesh(new THREE.BoxGeometry(.03, .028, .012), mBlack); buckleI.position.set(0, 1.06, .106); tOff.add(buckleI);
 
   // saia plissada dinâmica
-  const skirtRingsDef = [[.79, .256, .205, 0.05], [.80, .254, .203, .05], [.83, .246, .198, .048], [.88, .232, .188, .042], [.95, .240, .192, .03], [1.01, .205, .158, .012], [1.06, .146, .108, 0]];
+  const skirtRingsDef = [[.79, .272, .212, 0.05], [.80, .270, .21, .05], [.83, .246, .198, .048], [.88, .232, .188, .042], [.95, .255, .2, .03], [1.01, .212, .162, .012], [1.06, .146, .108, 0]];
   const skirtGeo = loft(skirtRingsDef.map(([y, rx, rz, pd]) => ({ y, rx, rz, cz: -.006, pd, v: (y - .79) / (1.06 - .79) })), 96, { pleat: { n: 32 } });
   const skirtRest = Float32Array.from(skirtGeo.attributes.position.array); const SN = skirtGeo.attributes.position.count;
   const skirt = new THREE.Mesh(skirtGeo, toon({ map: skirtTexture(), side: THREE.DoubleSide })); skirt.frustumCulled = false; root.add(withOutline(skirt, 0.0016));
@@ -354,7 +347,7 @@ export function createAvatar({ canvas, alpha = true, antialias = true, pixelRati
   tOff.add(mkArm(-1), mkArm(1));
 
   // cabeça
-  const headG = new THREE.Group(); headG.position.set(0, 1.46, 0); headG.scale.setScalar(1.12); tOff.add(headG); const headOff = new THREE.Group(); headOff.position.set(0, -1.46, 0); headG.add(headOff);
+  const headG = new THREE.Group(); headG.position.set(0, 1.472, 0); headG.scale.setScalar(1.12); tOff.add(headG); const headOff = new THREE.Group(); headOff.position.set(0, -1.46, 0); headG.add(headOff);
   const hg = new THREE.SphereGeometry(1, 56, 40); { const p = hg.attributes.position; const v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); headDeform(v); p.setXYZ(i, v.x, v.y, v.z); } hg.computeVertexNormals(); }
   const head = new THREE.Mesh(hg, toon({ color: PALETTE.skin })); head.position.copy(HEAD.c); head.scale.copy(HEAD.r); headOff.add(withOutline(head, 0.02)); // outline em espaço unitário
   head.userData.outline.material.uniforms.t.value = 0.02;
@@ -378,22 +371,23 @@ export function createAvatar({ canvas, alpha = true, antialias = true, pixelRati
     capG.setIndex(keep); capG.setAttribute('color', new THREE.BufferAttribute(cols, 3)); capG.computeVertexNormals(); }
   const cap = new THREE.Mesh(capG, toon({ vertexColors: true, side: THREE.DoubleSide })); cap.position.copy(HEAD.c); cap.scale.copy(HEAD.r); headOff.add(cap);
 
-  // cabelo — mechas físicas (mundo)
-  const strands = buildStrands(mulberry(7)); const K = strands[0].pts.length;
+  // cabelo — mechas físicas em tubos achatados (mundo)
+  const strands = buildStrands(mulberry(11)); const K = strands[0].pts.length; const SEG = 10;
+  const COS = Array.from({ length: SEG + 1 }, (_, q) => Math.cos(q / SEG * Math.PI * 2)), SIN = Array.from({ length: SEG + 1 }, (_, q) => Math.sin(q / SEG * Math.PI * 2));
   const hairPos = [], hairCol = [], hairIdx = []; let vcount = 0; const cO = col(PALETTE.orange), cOh = col(PALETTE.orangeHi), cOs = col(PALETTE.orangeShade), cB = col(PALETTE.black), cBh = col(PALETTE.blackHi);
   for (const s of strands) {
     s.base = vcount; s.rest = s.pts.map((p) => p.clone()); s.off = s.pts.map(() => new V3()); s.vel = s.pts.map(() => new V3());
-    for (let k = 0; k < K; k++) { const tt = k / (K - 1); const hi = Math.exp(-Math.pow((tt - 0.3) / 0.12, 2)) * 0.55; const base = s.colorIdx ? cB : cO, hc = s.colorIdx ? cBh : cOh;
-      const c = base.clone().lerp(hc, hi).lerp(s.colorIdx ? cB : cOs, tt > .75 ? (tt - .75) * 0.8 : 0); for (let q = 0; q < 2; q++) { hairPos.push(0, 0, 0); hairCol.push(c.r, c.g, c.b); } vcount += 2; }
-    for (let k = 0; k < K - 1; k++) { const a = s.base + k * 2; hairIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    for (let k = 0; k < K; k++) { const tt = k / (K - 1); const hi = Math.exp(-Math.pow((tt - 0.28) / 0.1, 2)) * 0.6; const base = s.colorIdx ? cB : cO, hc = s.colorIdx ? cBh : cOh;
+      const c = base.clone().lerp(hc, hi).lerp(s.colorIdx ? cB : cOs, tt > .7 ? (tt - .7) * 0.9 : 0); for (let q = 0; q <= SEG; q++) { hairPos.push(0, 0, 0); hairCol.push(c.r, c.g, c.b); } vcount += SEG + 1; }
+    for (let k = 0; k < K - 1; k++) for (let q = 0; q < SEG; q++) { const a = s.base + k * (SEG + 1) + q, b = a + 1, c = a + SEG + 1, d = c + 1; hairIdx.push(a, c, b, b, c, d); }
   }
   const hairGeo = new THREE.BufferGeometry(); hairGeo.setAttribute('position', new THREE.Float32BufferAttribute(hairPos, 3)); hairGeo.setAttribute('color', new THREE.Float32BufferAttribute(hairCol, 3)); hairGeo.setIndex(hairIdx);
   hairGeo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(hairPos.length), 3));
-  const hair = new THREE.Mesh(hairGeo, toon({ vertexColors: true, side: THREE.DoubleSide })); hair.frustumCulled = false; root.add(hair);
+  const hair = new THREE.Mesh(hairGeo, toon({ vertexColors: true })); hair.frustumCulled = false; root.add(withOutline(hair, 0.0016));
 
   /* ---------------- estado / animação ---------------- */
   const state = { cur: { ...FACE_DEFAULT, ...EXPRESSIONS.neutro }, tgt: { ...FACE_DEFAULT, ...EXPRESSIONS.neutro }, viseme: null, visW: 0, time: 0, autoBlink: true, blinkT: 3, idle: true, speak: 0 };
-  const qH = new THREE.Quaternion(), qT = new THREE.Quaternion(), _p = new V3(), _s = new V3(); const mTorso = new THREE.Matrix4(), mHead = new THREE.Matrix4(), mPelvis = new THREE.Matrix4();
+  const _T = new V3(), _n = new V3(), _sd = new V3(), _nn = new V3(); const qH = new THREE.Quaternion(), qT = new THREE.Quaternion(), _p = new V3(), _s = new V3(); const mTorso = new THREE.Matrix4(), mHead = new THREE.Matrix4(), mPelvis = new THREE.Matrix4();
   const tmp = new V3(), tmp2 = new V3(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const NUM = ['browY', 'browAng', 'browCurve', 'eyeOpen', 'eyeSmile', 'pupil', 'sparkle', 'wet', 'mouthW', 'mouthOpen', 'mouthCurve', 'mouthTilt', 'teeth', 'tongue', 'grit', 'wobble', 'blush', 'tear', 'sweat', 'vein', 'steam', 'tilt', 'yaw'];
   function setExpression(name, immediate = false) { const ex = EXPRESSIONS[name === 'brava_corada' ? 'irritada' : name]; if (!ex) throw new Error('expressão desconhecida: ' + name); state.tgt = { ...FACE_DEFAULT, ...ex }; state.name = name; if (immediate) state.cur = { ...state.tgt, look: [...state.tgt.look] }; }
@@ -425,8 +419,7 @@ export function createAvatar({ canvas, alpha = true, antialias = true, pixelRati
     mTorso.copy(tOff.matrixWorld).multiply(new THREE.Matrix4()); // tOff.matrixWorld = torso*offset(-1.07)
     mHead.copy(headOff.matrixWorld); mPelvis.copy(pelvis.matrixWorld);
     // o hair rest está em coordenadas "de modelo" (pose neutra): tOff/headOff têm offset embutido
-    mHead.decompose(_p, qH, _s); mTorso.decompose(_p, qT, _s);
-    const wind = state.idle ? Math.sin(state.time * 0.9) * 0.12 : 0;
+        const wind = state.idle ? Math.sin(state.time * 0.9) * 0.12 : 0;
     const posA = hairGeo.attributes.position; const P = posA.array; const NA = hairGeo.attributes.normal; const NN = NA.array;
     for (const s of strands) {
       for (let k = 0; k < K; k++) {
@@ -446,13 +439,18 @@ export function createAvatar({ canvas, alpha = true, antialias = true, pixelRati
         off.clampLength(0, 0.22 * tt + 0.01);
         s.pts[k].copy(tmp).add(off);
       }
-      // ribbon
+      // tubo achatado
       for (let k = 0; k < K; k++) {
-        const a = s.pts[Math.max(0, k - 1)], b = s.pts[Math.min(K - 1, k + 1)]; const T = tmp.copy(b).sub(a).normalize();
-        const n = s.norms[k].clone().transformDirection(k < 2 || s.rest[k].y > 1.5 ? mHead : mTorso); const side = s.edges ? tmp2.copy(s.edges[k]).applyQuaternion(k < 2 || s.rest[k].y > 1.5 ? qH : qT) : tmp2.crossVectors(T, n).normalize().multiplyScalar(s.ws[k] * 0.5);
-        const i = (s.base + k * 2) * 3; const p = s.pts[k];
-        P[i] = p.x - side.x; P[i + 1] = p.y - side.y; P[i + 2] = p.z - side.z; P[i + 3] = p.x + side.x; P[i + 4] = p.y + side.y; P[i + 5] = p.z + side.z;
-        NN[i] = NN[i + 3] = n.x; NN[i + 1] = NN[i + 4] = n.y; NN[i + 2] = NN[i + 5] = n.z;
+        const pa = s.pts[Math.max(0, k - 1)], pb = s.pts[Math.min(K - 1, k + 1)]; _T.copy(pb).sub(pa).normalize();
+        _n.copy(s.norms[k]).transformDirection(k < 2 || s.rest[k].y > 1.5 ? mHead : mTorso);
+        _sd.crossVectors(_T, _n); if (_sd.lengthSq() < 1e-6) _sd.set(1, 0, 0); _sd.normalize(); _nn.crossVectors(_sd, _T).normalize();
+        const p = s.pts[k], ra = s.rA[k], rb = s.rB[k];
+        for (let q = 0; q <= SEG; q++) {
+          const c = COS[q], sn = SIN[q], i = (s.base + k * (SEG + 1) + q) * 3;
+          P[i] = p.x + ra * c * _sd.x + rb * sn * _nn.x; P[i + 1] = p.y + ra * c * _sd.y + rb * sn * _nn.y; P[i + 2] = p.z + ra * c * _sd.z + rb * sn * _nn.z;
+          const nx = c * rb * _sd.x + sn * ra * _nn.x, ny = c * rb * _sd.y + sn * ra * _nn.y, nz = c * rb * _sd.z + sn * ra * _nn.z, m = 1 / Math.hypot(nx, ny, nz);
+          NN[i] = nx * m; NN[i + 1] = ny * m; NN[i + 2] = nz * m;
+        }
       }
     }
     posA.needsUpdate = true; NA.needsUpdate = true;
