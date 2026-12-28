@@ -1,0 +1,3 @@
+{ "name": "claude-avatar", "private": true, "type": "module", "version": "0.1.0",
+  "scripts": { "preview": "node tools/render_previews.mjs" },
+  "dependencies": { "three": "0.170.0" } }
