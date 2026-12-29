@@ -1,6 +1,6 @@
 # Limitações da V001
 
-**Console real: Ele confirmou em 29/12/2026 que a V001 funcionou.** Isso vale para o console d'Ele e para o que esta versão faz. A lista abaixo era a de riscos antes do teste:
+**Console real: NÃO TESTADO.** Correção de 29/12/2026: a confirmação registrada antes estava errada; Ele esclareceu que não tinha testado a V001. O XEX tem o defeito de importação descrito na V009T. Riscos:
 
 - **GPU.** O XEX não leva o microcódigo que os jogos feitos com o SDK entregam a `VdInitializeEngines`, porque ele é da Microsoft. O Xenia não precisa dele; o console pode precisar. Antes de ligar a fila da GPU, o programa escreve direto na tela, para a etapa em que parar ficar visível.
 - **Cabeçalho do XEX.** Os resumos SHA-1 estão certos, mas a assinatura RSA está zerada. Só abre em console destravado.

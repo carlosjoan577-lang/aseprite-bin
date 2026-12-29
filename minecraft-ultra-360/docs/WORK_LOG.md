@@ -53,7 +53,7 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 - O Xenia recusava o XEX até a assinatura "MZ" ficar completa.
 - Um valor velho na pilha mantinha viva uma lista já solta; o teste agora limpa a pilha antes de contar.
 
-**Console:** em 29/12/2026 Ele confirmou que a V001 funcionou no Xbox 360.
+**Console:** NÃO TESTADO. Correção de 29/12/2026: a confirmação anotada aqui estava errada; Ele esclareceu que não tinha testado a V001.
 
 **Próxima tarefa na época:** abrir `ultra360_v001.xex` no console. Com a tela aparecendo, V002 (plataforma e controle completos); se não aparecer, corrigir a V001 pela etapa em que parou.
 
@@ -128,3 +128,9 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Estado:** XENIA_TESTED, REGRESSION_PASSED. Não testada no console.
 
 **Próxima tarefa:** V010 — som, bioma de cerejeira e catálogo do criativo.
+
+## V009T — 29/12/2026
+**Feito:** a V009 foi recusada pelo Xbox 360. Comparado com um XEX do SDK oficial, o montador gravava identificadores errados para xam.xex e xboxkrnl.exe; corrigido, com conferência automática. Registro por etapa do vídeo, gravado linha a linha no primeiro minuto. Corrigido o registro que dava a V001 como testada no console.
+**Testes:** 87/87 no jogo (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas, Xenia 14/14. Console: NÃO TESTADO.
+**XEX:** `versions/V009T/out/ultra360_v009t.xex`, SHA-256 `92598f157f1d99e2a552b01ceb9aa24fd383b9b9032e4fd373468698a7637b28`.
+**Próxima tarefa:** abrir a V009T no console. Se for recusada, a próxima suspeita é assinatura e cifra; se abrir e parar, o registro mostra a etapa.

@@ -9,7 +9,7 @@ XEX testado: `ultra360_v001.xex`, SHA-256 `22486a44e979b38c92f3b39069989ab6513fc
 | XEX gerado só com ferramentas próprias, hash registrado | PASSOU |
 | Abre no Xenia, mostra a interface e responde ao controle | PASSOU (XENIA_TESTED) |
 | Programa Java convertido dá o mesmo resultado do Java real dentro do XEX | PASSOU, 300 de 300 |
-| Abre no Xbox 360 | PASSOU (REAL_XBOX_TESTED): em 29/12/2026 Ele confirmou que funcionou no console. Sem registro nem fotos; cada teste interno não foi relatado à parte |
+| Abre no Xbox 360 | NÃO TESTADO. Correção de 29/12/2026: Ele esclareceu que não tinha testado a V001 |
 
 ## Xenia (`results/xenia/`)
 
