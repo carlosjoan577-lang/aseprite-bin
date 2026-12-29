@@ -1,0 +1,14 @@
+PASSOU abriu e desenhou pela fila da GPU
+PASSOU nenhum teste interno falhou
+PASSOU 300 resultados iguais ao Java real, comparados fora do XEX
+PASSOU botoes A, LS, RB, direcional e gatilho
+PASSOU passou pelas telas do menu, do mundo e da pausa
+PASSOU mundo gerado, iluminado e montado
+PASSOU titulo montado; mundo criado, salvo e fechado
+PASSOU mundo salvo na pasta
+PASSOU quebrou bloco; vibracao ligou e desligou
+PASSOU janela da mochila abriu e fechou
+PASSOU botao A repetiu os testes
+PASSOU 20 ticks por segundo
+PASSOU ajustes gravados na pasta
+PASSOU BACK + START saiu

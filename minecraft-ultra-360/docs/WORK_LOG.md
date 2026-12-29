@@ -112,3 +112,19 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Estado:** XENIA_TESTED, REGRESSION_PASSED. Não testada no console.
 
 **Próxima tarefa:** V009 — criaturas, pele do jogador, explosões e o menu da imagem com a aba de mods.
+
+## 29/12/2026 — V009
+
+**Feito:** criaturas, TNT, flechas, partículas, pele do jogador, terceira pessoa, menu da imagem com aba de mods, três mundos, pausa e conquistas. Depois das marcações d'Ele nas fotos: baú, escada, fornalha e cerejeira.
+
+**Testes:** 87 do jogo em x86-64 e em PowerPC emulado; 120 da runtime, 3 da plataforma e 8 do pacote; 14 verificações no Xenia. Nenhuma falha.
+
+**Problemas encontrados e corrigidos:** o baú usava um desenho do projeto sem fecho; todo bloco girava 225° na vaga, e escadas apareciam de costas; a frente da fornalha apontava para o lado oculto; folhas de cerejeira não desenhavam a face entre folhas. Dois erros eram do roteiro do Xenia (saída apertada durante a carga; câmera invertida), não do jogo.
+
+**Correção de registro:** as texturas de cerejeira existem no atlas `JavaVanilla` (células 532 a 541 e 880 a 895); antes foi anotado que não existiam.
+
+**SHA-256:** `ec27d4d2bc42e43b62187e34b01db1dcd3c08d6d68202fd5dbe1213979ec9f9b`
+
+**Estado:** XENIA_TESTED, REGRESSION_PASSED. Não testada no console.
+
+**Próxima tarefa:** V010 — som, bioma de cerejeira e catálogo do criativo.

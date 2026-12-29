@@ -1,0 +1,127 @@
+//! A tela do jogo como no Java: barra, corações, fome, experiência, janelas e itens. Medidas em pontos do Java, ampliadas 3 vezes.
+use crate::{corpo, gui::{ALT, Gui, LARG, T_BLOCOS, T_GUI, Vert}, inventario::{Janela, Posse, Vaga}, itens::Pilha, jogo::Jogo, mat4::{aplica, gira, vezes}, menu, modelo};
+use alloc::{format, string::ToString, vec::Vec};
+pub const K: f32 = 3.0;
+/// Largura e altura da tela em pontos do Java.
+pub const L: f32 = LARG as f32 / K; pub const A: f32 = ALT as f32 / K;
+/// Largura de cada letra, medida na folha.
+pub struct Letras([u8; 191]);
+fn indice(c: char) -> usize { match c as usize { v @ 32..=126 => v - 32, v @ 160..=255 => v - 65, _ => 31 } }
+impl Letras {
+    pub fn de(v: [u8; 191]) -> Self { Self(v) }
+    pub fn nova(folha: &[u32]) -> Self { Self(core::array::from_fn(|i| { if i == 0 || i == 95 { return 4; } let (x, y) = (i % 16 * 8, 112 + i / 16 * 12); (0..8).rfind(|k| (0..12).any(|j| folha[(y + j) * 512 + x + k] >> 24 > 127)).map_or(4, |k| k as u8 + 2) })) }
+    pub fn largura(&self, s: &str) -> f32 { s.chars().map(|c| f32::from(self.0[indice(c)])).sum::<f32>() - 1.0 }
+}
+pub struct Tela<'a> { pub g: &'a mut Gui, pub l: &'a Letras }
+impl Tela<'_> {
+    /// Pedaço da folha da interface.
+    pub fn peca(&mut self, x: f32, y: f32, [u, v, l, a]: [f32; 4], c: u32) { self.g.imagem(T_GUI, [x * K, y * K, l * K, a * K], [u / 512.0, v / 256.0, (u + l) / 512.0, (v + a) / 256.0], c); }
+    pub fn cheio(&mut self, x: f32, y: f32, l: f32, a: f32, c: u32) { self.g.vidro((x * K) as i32, (y * K) as i32, (l * K) as i32, (a * K) as i32, c); }
+    fn letras(&mut self, x: f32, y: f32, c: u32, s: &str, k: f32) { let mut x = x; for ch in s.chars() { let i = indice(ch); if ch != ' ' { let (u, v) = ((i % 16 * 8) as f32, (112 + i / 16 * 12) as f32); self.g.imagem(T_GUI, [x * K, (y - 3.0 * k) * K, 8.0 * k * K, 12.0 * k * K], [u / 512.0, v / 256.0, (u + 8.0) / 512.0, (v + 12.0) / 256.0], c); } x += f32::from(self.l.0[i]) * k; } }
+    pub fn texto(&mut self, x: f32, y: f32, c: u32, s: &str) { self.letras(x, y, c | 0xFF00_0000, s, 1.0); }
+    pub fn sombra(&mut self, x: f32, y: f32, c: u32, s: &str) { self.maior(x, y, c, s, 1.0); }
+    pub fn maior(&mut self, x: f32, y: f32, c: u32, s: &str, k: f32) { self.letras(x + k, y + k, 0xFF00_0000 | (c & 0x00FC_FCFC) >> 2, s, k); self.letras(x, y, c | 0xFF00_0000, s, k); }
+    pub fn meio(&mut self, x: f32, y: f32, c: u32, s: &str) { let l = self.l.largura(s); self.sombra(libm::floorf(x - l / 2.0), y, c, s); }
+    /// Botão do Java: 0 desligado, 1 normal, 2 escolhido.
+    pub fn botao(&mut self, x: f32, y: f32, l: f32, tipo: usize, s: &str) { let v = 46.0 + 20.0 * tipo as f32; let m = l / 2.0; self.peca(x, y, [0.0, v, m, 20.0], !0); self.peca(x + m, y, [200.0 - m, v, m, 20.0], !0); self.meio(x + m, y + 6.0, [0xA0A0A0, 0xE0E0E0, 0xFFFFA0][tipo], s); }
+    /// Desenho do item numa vaga de 16x16.
+    pub fn item(&mut self, j: &Jogo, x: f32, y: f32, i: Pilha) {
+        if i.vazia() { return; } let r = &j.mundo.reg;
+        if modelo::plano(r, i) { let (t, c) = modelo::figura(r, &j.posse.itens, i); let (a, b) = (modelo::canto(t, [0.0, 0.0]), modelo::canto(t, [16.0, 16.0])); self.g.imagem(T_BLOCOS, [x * K, y * K, 16.0 * K, 16.0 * K], [a[0], a[1], b[0], b[1]], c); return; }
+        cubo(self.g, r, modelo::estado(i), modelo::giro_vaga(r, i), x, y);
+    }
+    /// Quantidade e gasto por cima do item.
+    pub fn conta(&mut self, p: &Posse, x: f32, y: f32, i: Pilha) {
+        if i.vazia() { return; }
+        if i.n > 1 { let s = i.n.to_string(); let l = self.l.largura(&s); self.sombra(x + 17.0 - l - 1.0, y + 9.0, 0xFFFFFF, &s); }
+        let d = p.itens.dura(i); if d > 0 && i.dano > 0 { let k = 1.0 - f32::from(i.dano) / f32::from(d); self.cheio(x + 2.0, y + 13.0, 13.0, 2.0, 0xFF00_0000); let (r, g) = (((1.0 - k) * 2.0).min(1.0), (k * 2.0).min(1.0)); self.cheio(x + 2.0, y + 13.0, libm::roundf(13.0 * k), 1.0, 0xFF00_0000 | ((r * 255.0) as u32) << 16 | ((g * 255.0) as u32) << 8); }
+    }
+    fn vaga(&mut self, x: f32, y: f32, t: f32) { self.cheio(x, y, t, t, 0xFF8B_8B8B); self.cheio(x, y, t - 1.0, 1.0, 0xFF37_3737); self.cheio(x, y, 1.0, t - 1.0, 0xFF37_3737); self.cheio(x + 1.0, y + t - 1.0, t - 1.0, 1.0, !0); self.cheio(x + t - 1.0, y + 1.0, 1.0, t - 1.0, !0); }
+    /// Fundo cinza das janelas, com a borda do Java.
+    pub fn painel(&mut self, x: f32, y: f32, l: f32, a: f32) {
+        self.cheio(x + 2.0, y, l - 5.0, a, 0xFF00_0000); self.cheio(x, y + 2.0, l, a - 5.0, 0xFF00_0000); self.cheio(x + 1.0, y + 1.0, l - 3.0, a - 3.0, 0xFF00_0000); self.cheio(x + 3.0, y + 3.0, l - 4.0, a - 4.0, 0xFF00_0000);
+        self.cheio(x + 1.0, y + 2.0, l - 5.0, a - 6.0, !0); self.cheio(x + 2.0, y + 1.0, l - 6.0, 3.0, !0); self.cheio(x + 4.0, y + 3.0, l - 5.0, a - 5.0, 0xFF55_5555); self.cheio(x + 3.0, y + a - 4.0, l - 6.0, 3.0, 0xFF55_5555); self.cheio(x + 3.0, y + 3.0, l - 6.0, a - 6.0, 0xFFC6_C6C6); self.cheio(x + 3.0, y + 3.0, 1.0, 1.0, !0);
+    }
+}
+/// Cubo visto como na mochila do Java: inclinado 30 graus e virado 225.
+fn cubo(g: &mut Gui, r: &crate::blocos::Registro, s: crate::blocos::Estado, giro: f32, x: f32, y: f32) {
+    let m = vezes(&gira(0, 30f32.to_radians()), &gira(1, giro.to_radians())); let mut v: Vec<Vert> = Vec::new(); modelo::bloco(r, s, &crate::mat4::move_por([-0.5; 3]), 1.0, &mut v);
+    let mut faces: Vec<(f32, [Vert; 4])> = v.chunks_exact(4).filter_map(|q| { let p: [Vert; 4] = core::array::from_fn(|n| { let t = aplica(&m, q[n].p); Vert { p: [t[0], t[1], t[2]], ..q[n] } }); modelo::frente(&p).then(|| (p.iter().map(|p| p.p[2]).sum::<f32>(), p)) }).collect();
+    faces.sort_by(|a, b| a.0.total_cmp(&b.0));
+    g.quads(T_BLOCOS, faces.iter().flat_map(|f| f.1).map(|v| Vert { p: [(x + 8.0 + v.p[0] * 10.0) * K, (y + 8.0 - v.p[1] * 10.0) * K, 0.0], ..v }));
+}
+/// Barra, vida, fome, armadura, fôlego, experiência e o nome do item que acabou de ser escolhido (`nome` de 0 a 1).
+pub fn jogo(t: &mut Tela, j: &Jogo, mao: usize, tick: u32, nome: f32) {
+    let m = libm::floorf(L / 2.0); let v = &j.vida; let ic = 256.0;
+    t.peca(m - 8.0, A / 2.0 - 8.0, [ic, 0.0, 16.0, 16.0], 0xE0FF_FFFF);
+    t.peca(m - 91.0, A - 22.0, [0.0, 0.0, 182.0, 22.0], !0); t.peca(m - 92.0 + mao as f32 * 20.0, A - 23.0, [0.0, 22.0, 24.0, 22.0], !0);
+    for i in 0..9 { t.item(j, m - 88.0 + i as f32 * 20.0, A - 19.0, j.posse.inv[i]); } for i in 0..9 { t.conta(&j.posse, m - 88.0 + i as f32 * 20.0, A - 19.0, j.posse.inv[i]); }
+    if !j.criativo {
+        t.peca(m - 91.0, A - 29.0, [ic, 64.0, 182.0, 5.0], !0); let x = libm::floorf(v.xp * 183.0).min(182.0); if x > 0.0 { t.peca(m - 91.0, A - 29.0, [ic, 69.0, x, 5.0], !0); }
+        if v.nivel > 0 { let s = v.nivel.to_string(); let x = libm::floorf(m - t.l.largura(&s) / 2.0); let y = A - 35.0; for (a, b) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] { t.texto(x + a, y + b, 0, &s); } t.texto(x, y, 0x80FF20, &s); }
+        // o acaso do tremido muda a cada tick, como no Java
+        let treme = |i: u32| (tick.wrapping_mul(312_871) ^ i.wrapping_mul(7_919)).wrapping_mul(0x9E37_79B9) >> 16; let vida = libm::ceilf(v.vida) as i32; let pisca = v.golpe > 0 && v.golpe / 3 % 2 == 1; let y = A - 39.0;
+        for i in 0..10 { let x = m - 91.0 + i as f32 * 8.0; let y = y + if vida <= 4 { (treme(i as u32) % 2) as f32 } else { 0.0 }; t.peca(x, y, [ic + if pisca { 25.0 } else { 16.0 }, 0.0, 9.0, 9.0], !0); if i * 2 + 1 < vida { t.peca(x, y, [ic + 52.0, 0.0, 9.0, 9.0], !0); } else if i * 2 + 1 == vida { t.peca(x, y, [ic + 61.0, 0.0, 9.0, 9.0], !0); } }
+        for i in 0..10 { let x = m + 82.0 - i as f32 * 8.0; let y = y + if v.sat <= 0.0 && tick % (v.fome as u32 * 3 + 1) == 0 { (treme(i as u32 + 40) % 3) as f32 - 1.0 } else { 0.0 }; t.peca(x, y, [ic + 16.0, 27.0, 9.0, 9.0], !0); if i * 2 + 1 < v.fome { t.peca(x, y, [ic + 52.0, 27.0, 9.0, 9.0], !0); } else if i * 2 + 1 == v.fome { t.peca(x, y, [ic + 61.0, 27.0, 9.0, 9.0], !0); } }
+        let a = i32::from(j.posse.pontos()); if a > 0 { for i in 0..10 { t.peca(m - 91.0 + i as f32 * 8.0, y - 10.0, [ic + if i * 2 + 1 < a { 34.0 } else if i * 2 + 1 == a { 25.0 } else { 16.0 }, 9.0, 9.0, 9.0], !0); } }
+        if v.ar < 300 { let n = (v.ar - 2).max(0) * 10 / 300 + 1; for i in 0..n.min(10) { t.peca(m + 82.0 - i as f32 * 8.0, y - 10.0, [ic + 16.0, 18.0, 9.0, 9.0], !0); } }
+    }
+    let i = j.posse.inv[mao]; if nome > 0.0 && !i.vazia() { let s = j.posse.itens.nome(i, &j.mundo.reg); let l = t.l.largura(&s); if nome > 0.3 { t.sombra(libm::floorf(m - l / 2.0), A - 59.0, 0xFFFFFF, &s); } }
+    if v.golpe > 4 { t.cheio(0.0, 0.0, L + 1.0, A, 0x30FF_0000); }
+}
+/// Onde a janela fica na tela.
+pub fn origem(j: Janela) -> (f32, f32) { let (l, a) = j.tamanho(); (libm::floorf((L - l as f32) / 2.0), libm::floorf((A - a as f32) / 2.0)) }
+pub fn janela(t: &mut Tela, j: &Jogo, vaga: usize, pose: &corpo::Pose) {
+    let Some(w) = j.posse.janela else { return }; let (x, y) = origem(w); let (l, a) = w.tamanho(); let v = w.vagas(); let p = &j.posse;
+    t.cheio(0.0, 0.0, L + 1.0, A, 0xC010_1010); t.painel(x, y, l as f32, a as f32);
+    let titulo = 0x404040;
+    match w {
+        Janela::Mochila => { t.texto(x + 97.0, y + 6.0, titulo, "Fabricação"); t.cheio(x + 25.0, y + 7.0, 54.0, 72.0, 0xFF00_0000); t.peca(x + 134.0, y + 28.0, [216.0, 112.0, 17.0, 14.0], !0); }
+        Janela::Bancada => { t.texto(x + 28.0, y + 6.0, titulo, "Fabricação"); t.texto(x + 8.0, y + 72.0, titulo, "Inventário"); t.peca(x + 90.0, y + 35.0, [128.0, 112.0, 22.0, 15.0], !0); }
+        Janela::Fornalha(_) => {
+            t.texto(x + libm::floorf((176.0 - t.l.largura("Fornalha")) / 2.0), y + 6.0, titulo, "Fornalha"); t.texto(x + 8.0, y + 72.0, titulo, "Inventário"); t.peca(x + 79.0, y + 35.0, [128.0, 112.0, 22.0, 15.0], !0); t.peca(x + 56.0, y + 36.0, [196.0, 112.0, 14.0, 14.0], !0);
+            if let Some(c) = p.aberto() { if c.queima > 0 && c.total > 0 { let k = libm::ceilf(f32::from(c.queima) * 13.0 / f32::from(c.total)).min(13.0) + 1.0; t.peca(x + 56.0, y + 36.0 + 14.0 - k, [152.0, 126.0 - k, 14.0, k], !0); } let k = f32::from(c.assa) * 24.0 / 200.0; if k > 0.0 { t.peca(x + 79.0, y + 34.0, [168.0, 112.0, k, 17.0], !0); } }
+        }
+        Janela::Bau(_) => { t.texto(x + 8.0, y + 6.0, titulo, "Baú"); t.texto(x + 8.0, y + 74.0, titulo, "Inventário"); }
+    }
+    for (q, a, b) in &v { let (a, b) = (x + *a as f32, y + *b as f32); if *q == Vaga::Sai && w != Janela::Mochila || matches!((q, w), (Vaga::Cont(2), Janela::Fornalha(_))) { t.vaga(a - 5.0, b - 5.0, 26.0); } else { t.vaga(a - 1.0, b - 1.0, 18.0); } }
+    if w == Janela::Mochila { menu::boneco(t, pose, (x + 52.0) * K, (y + 75.0) * K, 30.0 * K, 0.0, 6.0); }
+    for (q, a, b) in &v { t.item(j, x + *a as f32, y + *b as f32, p.ve(*q)); }
+    let e = v[vaga.min(v.len() - 1)]; let (ex, ey) = (x + e.1 as f32, y + e.2 as f32); t.cheio(ex, ey, 16.0, 16.0, 0x80FF_FFFF);
+    for (q, a, b) in &v { t.conta(p, x + *a as f32, y + *b as f32, p.ve(*q)); }
+    let i = p.ve(e.0);
+    if !p.mao.vazia() { t.item(j, ex + 5.0, ey - 6.0, p.mao); t.conta(p, ex + 5.0, ey - 6.0, p.mao); }
+    else if !i.vazia() { let s = p.itens.nome(i, &j.mundo.reg); dica(t, ex + 12.0, ey - 4.0, &s); }
+    let s = if p.mao.vazia() { "A Pegar    X Metade    Y Mover    B Fechar" } else { "A Colocar    X Colocar um    B Fechar" }; t.meio(L / 2.0, A - 16.0, 0xFFFFFF, s);
+}
+/// Caixa roxa com o nome do item.
+fn dica(t: &mut Tela, x: f32, y: f32, s: &str) {
+    let l = t.l.largura(s); let x = (x + 4.0).min(L - l - 6.0); let c = 0xF010_0010; t.cheio(x - 3.0, y - 4.0, l + 6.0, 16.0, c); t.cheio(x - 4.0, y - 3.0, l + 8.0, 14.0, c);
+    for (a, b, u, w) in [(x - 3.0, y - 3.0, 1.0, 14.0), (x + l + 2.0, y - 3.0, 1.0, 14.0)] { t.cheio(a, b, u, w, 0x505A_00C8); } for (b, k) in [(y - 3.0, 0x5050_00FF), (y + 10.0, 0x5028_007F)] { t.cheio(x - 3.0, b, l + 6.0, 1.0, k); } t.sombra(x, y, 0xFFFFFF, s);
+}
+pub fn morto(t: &mut Tela, j: &Jogo) { t.cheio(0.0, 0.0, L + 1.0, A, 0x9080_0000); let s = "Você morreu!"; let l = t.l.largura(s); t.maior(libm::floorf(L / 2.0 - l), 60.0, 0xFFFFFF, s, 2.0); t.meio(L / 2.0, 100.0, 0xFFFFFF, &format!("Nível: {}", j.vida.nivel)); t.botao(libm::floorf(L / 2.0 - 100.0), 130.0, 200.0, 2, "Renascer (A)"); }
+pub fn carregando(t: &mut Tela, s: &str) { t.cheio(0.0, 0.0, L + 1.0, A, 0xFF20_1810); t.meio(L / 2.0, A / 2.0 - 4.0, 0xFFFFFF, s); }
+pub fn nome_quanto(ms: i64) -> f32 { (1.0 - ms as f32 / 2000.0).clamp(0.0, 1.0) }
+#[cfg(test)]
+mod testes {
+    use super::*; use crate::{blocos::*, itens::p};
+    #[test]
+    fn tudo_cabe_na_tela() {
+        let mut j = Jogo::novo(1); for i in 0..36 { j.posse.inv[i] = p([GRAMA, 270, ESCADA_MADEIRA, CERCA, TOCHA, LAJE][i % 6], 3 * u16::from(i % 6 == 1), if i % 6 == 1 { 1 } else { 64 }); } j.vida.nivel = 12; j.vida.ar = 100; j.vida.golpe = 9;
+        let l = Letras([6; 191]); for w in [None, Some(Janela::Mochila), Some(Janela::Bancada), Some(Janela::Fornalha((0, 0, 0))), Some(Janela::Bau((0, 0, 0)))] {
+            if let Some(w) = w { j.posse.abre(w); } let mut g = Gui::default(); let mut t = Tela { g: &mut g, l: &l }; jogo(&mut t, &j, 8, 77, 1.0); janela(&mut t, &j, 999, &Default::default());
+            assert!(g.v.iter().all(|v| (-1.0..=1284.0).contains(&v.p[0]) && (-1.0..=721.0).contains(&v.p[1]) && v.uv.iter().all(|u| (0.0..=1.0).contains(u)))); assert!(g.v.len() < 12_000 && g.v.len() % 4 == 0, "{}", g.v.len());
+        }
+        // o cubo mostra três faces: a de cima clara, uma lateral média e outra escura
+        let mut g = Gui::default(); cubo(&mut g, &j.mundo.reg, e(PEDRA, 0), 225.0, 0.0, 0.0); assert_eq!(g.v.len(), 12); let mut c: Vec<u32> = g.v.iter().step_by(4).map(|v| v.c & 255).collect(); c.sort_unstable(); assert_eq!(c, [153, 204, 255]);
+    }
+    #[test]
+    fn itens_virados_como_no_java() {
+        let j = Jogo::novo(1); let r = &j.mundo.reg; let faz = |id: u16| { let i = crate::itens::p(id, 0, 1); let mut g = Gui::default(); cubo(&mut g, r, modelo::estado(i), modelo::giro_vaga(r, i), 0.0, 0.0); g.v };
+        let acha = |v: &[Vert], t: u16| -> Vec<f32> { v.chunks_exact(4).filter(|q| { let m = q.iter().fold([0.0; 2], |a, v| [a[0] + v.uv[0] * 128.0, a[1] + v.uv[1] * 128.0]); (m[0] / 16.0) as u16 + (m[1] / 16.0) as u16 * 32 == t }).map(|q| q.iter().map(|v| v.p[0]).sum::<f32>() / 4.0 / K).collect() };
+        // a frente fica na face da direita; o fecho do baú aparece
+        for (id, t) in [(crate::blocos::FORNALHA, crate::tex::FORNALHA_FRENTE), (crate::blocos::BAU, crate::tex::BAU_FRENTE)] { let x = acha(&faz(id), t); assert_eq!(x.len(), 1); assert!(x[0] > 8.0); } assert_eq!(acha(&faz(crate::blocos::BAU), crate::tex::BAU_TRAVA).len(), 3);
+        // escada: o ponto mais alto do desenho fica à esquerda e o degrau desce para a direita
+        let v = faz(crate::blocos::ESCADA_MADEIRA); let alto = |d: bool| v.iter().filter(|v| (v.p[0] > 12.0 * K) == d).map(|v| v.p[1]).fold(f32::MAX, f32::min); assert!(alto(false) + 2.0 < alto(true));
+    }
+}
