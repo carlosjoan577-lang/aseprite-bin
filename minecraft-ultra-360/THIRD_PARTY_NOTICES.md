@@ -9,6 +9,7 @@
 | Bibliotecas `core` e `alloc` do Rust 1.100.1 | MIT ou Apache-2.0 | Ligadas no XEX. |
 | libgcc (GCC 13) | GPL-3.0 com a GCC Runtime Library Exception | Rotinas de apoio do compilador, ligadas no XEX. |
 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary), commit `9f27f985` | BSD-3-Clause | Emulador dos testes. Não incluído. |
+| [libxenon](https://github.com/Free60Project/libxenon) (free60.org) | BSD, conforme o projeto | Consultada para os valores de partida dos registradores da GPU e a ordem da cópia da tela (`versions/V003/platform/xbox360/gpu.c`). Nenhum arquivo incluído. |
 | Minecraft (Mojang/Microsoft) | Proprietário | **Nenhum código ou asset incluído.** O jogo monta os dados a partir da cópia do próprio jogador, como o Horizon faz. |
 | Forge 1.12.2 | LGPL-2.1 (código do Forge) | Só a interface pública foi consultada. Nada copiado. |
 | FNaF Universe, Bookworm | Dos respectivos autores | Usados só como entrada de teste local. Não incluídos nem redistribuídos. |

@@ -1,0 +1,10 @@
+PASSOU abriu e desenhou pela fila da GPU
+PASSOU nenhum teste interno falhou
+PASSOU 300 resultados iguais ao Java real, comparados fora do XEX
+PASSOU botoes A, LS, RB, direcional e gatilho
+PASSOU passou pelas quatro telas
+PASSOU vibracao ligou e desligou
+PASSOU botao A repetiu os testes
+PASSOU 20 ticks por segundo
+PASSOU ajustes gravados na pasta
+PASSOU BACK + START saiu

@@ -30,7 +30,7 @@ XEX SHA-256 `6bdab5383243efdfcf9e4ca845c3f2eea7bdde20e9839caa6b950673dffe7bd4`; 
 
 | Teste | Resultado |
 | --- | --- |
-| Jogo em x86 e em PowerPC emulado | 34 passaram em cada, 0 falharam; 16 são testes do próprio Horizon |
+| Jogo em x86 e em PowerPC emulado | 34 passaram em cada, 0 falharam; 15 são testes do próprio Horizon |
 | Trechos do Horizon iguais ao original | PASSOU |
 | Runtime de mods | 120 verificações, 0 falhas |
 | Xenia: telas, botões, vibração pedida, gravação, 60 quadros/s, 20 ticks/s, saída | PASSOU (`results/xenia/`) |

@@ -66,3 +66,15 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Decisão d'Ele (29/12):** seguir até uma versão de teste completa, com o FNaF, e só então entregar um XEX. As versões intermediárias continuam registradas aqui, com imagens.
 
 **Risco assumido com isso:** o 3D pela GPU (V003) só será visto no console no fim. Como redução, cada etapa grava registro e mostra na tela até onde chegou.
+
+## 29/12/2026 — V003
+
+**Feito:** montador de shaders do Xenos (`tools/xenos_asm.py`), renderizador pela GPU, interface por retângulos com textura e cena de teste.
+
+**Estado:** XENIA_TESTED. Não testada no console.
+
+**Problemas encontrados e corrigidos**
+
+- A GPU gravava o número do quadro com os bytes trocados; o jogo achava que ela tinha parado. O aviso de GPU parada funcionou.
+- O teste de ticks media por quantidade de quadros; com o emulador mais lento, pegava a repetição dos testes. Agora mede por tempo.
+- O teste do relógio reprova (1,5%) quando o computador está ocupado com outros testes; sozinho, passa.
