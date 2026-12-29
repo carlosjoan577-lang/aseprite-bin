@@ -1,0 +1,39 @@
+# Diário de trabalho
+
+## 28–29/12/2026 — Fase 0
+
+**Feito**
+
+- Inventário e hashes das entradas; causa raiz do aviso da versão 1.12.
+- Auditoria do Horizon e teste do que compila para PowerPC.
+- Conversor `jaot` (bytecode Java → C), runtime mínimo e testes contra o Java real.
+- Caminho WebAssembly → PowerPC com um mod de exemplo do Horizon.
+
+**Decisões**
+
+- O ConsoleCraft deixa de ser a base (pedido d'Ele em 29/12). O jogo novo parte do Horizon.
+- Mods são convertidos fora do console. Não haverá JVM nem JIT nele.
+- Mods Forge e mods do Horizon chegam à mesma API interna.
+
+**Comandos e resultados**
+
+| Comando | Resultado |
+| --- | --- |
+| `mod_runtime/tests/rodar.sh` | PASSOU: Java 8, 17 e 21, em x86-64 e PowerPC, 300 resultados iguais em cada |
+| `python3 -m jaot fnaf.c fnaf.jar` | 497 classes, 2267 métodos, 0 sem suporte, 312 funções externas |
+| `powerpc-linux-gnu-gcc -mcpu=970 -Os -m32 -c fnaf.c` | Compilou: 3.647.454 bytes de código |
+| `tests/wasm/rodar.sh hello_wasm.wasm` (sem a correção) | FALHOU: 127.297 bytes diferentes na tabela |
+| O mesmo, com `corrige_be.py` | PASSOU: idêntico ao V8 (6 min 9 s, quase tudo compilação) |
+| `cargo test --target powerpc-unknown-linux-gnu -p horizon-core --lib` | 422 passaram, 0 falharam, 12 ignorados (cópia local com `AtomicU64` trocado) |
+
+O `hello_wasm.wasm` foi compilado do exemplo `docs/modding/examples/wasm-hello` do Horizon como `cdylib` comum, com o estado de grupo declarado no próprio mod. Não é o pacote que a ferramenta oficial deles gera, que compartilha a biblioteca padrão entre mods.
+
+**Limites conhecidos**
+
+- Nada foi executado em Xenon, em XEX deste projeto ou em console.
+- O FNaF convertido compila, mas ainda não liga: faltam as 312 funções do jogo.
+- O runtime de prova não tem coletor de lixo, threads nem texto de número com vírgula.
+
+**Próxima tarefa**
+
+V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
