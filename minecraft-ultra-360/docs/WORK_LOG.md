@@ -78,3 +78,15 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 - A GPU gravava o número do quadro com os bytes trocados; o jogo achava que ela tinha parado. O aviso de GPU parada funcionou.
 - O teste de ticks media por quantidade de quadros; com o emulador mais lento, pegava a repetição dos testes. Agora mede por tempo.
 - O teste do relógio reprova (1,5%) quando o computador está ocupado com outros testes; sozinho, passa.
+
+## 29/12/2026 — V006 (junta V004 e V005)
+
+**Feito:** terreno, biomas, cavernas, luz, malhas, física com colisão, quebrar e colocar, líquidos e mundo salvo.
+
+**Estado:** XENIA_TESTED. Não testada no console.
+
+**Texturas:** Ele pediu as do Minecraft. O launcher do Horizon só baixa para conta que comprou o jogo, então a fonte passou a ser a pasta `JavaVanilla` dos arquivos que Ele mandou (montada do jar 1.21.11, segundo o próprio relatório da pasta). O pacote convertido fica fora do repositório.
+
+**Problema encontrado e corrigido:** o fundo das plantas aparecia pintado porque a opção de recorte não estava ligada.
+
+**Próxima tarefa:** V009 — itens, inventário, fabricação, fornalha, baú, vida e fome, criaturas e o menu da imagem com a aba de mods.

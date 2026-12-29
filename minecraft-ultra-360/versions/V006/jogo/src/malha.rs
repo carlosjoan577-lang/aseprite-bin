@@ -1,0 +1,157 @@
+//! Transforma uma seção em vértices: só as faces que aparecem, com luz suave e sombra nos cantos.
+use crate::{blocos::*, cena::{CANTOS, SOMBRA, UV, VertMundo}, gerador::bioma, mundo::{BlockPos, Mundo}, tex};
+use alloc::{boxed::Box, vec, vec::Vec};
+/// Vizinhança de 18x18x18 copiada antes, para a malha não procurar chunk a cada bloco.
+pub struct Perto { b: Box<[Estado]>, l: Box<[u8]>, cor: [[u32; 3]; 256] }
+const fn k(x: i32, y: i32, z: i32) -> usize { ((y + 1) * 324 + (z + 1) * 18 + x + 1) as usize }
+/// `recorte` é o que tem furos (folhas, plantas, portas); `agua` é desenhado depois, misturado.
+#[derive(Default)]
+pub struct Saida { pub solido: Vec<VertMundo>, pub recorte: Vec<VertMundo>, pub agua: Vec<VertMundo> }
+fn vezes(c: u32, k: f32) -> u32 { let f = |s: u32| ((c >> s & 255) as f32 * k) as u32 & 255; 0xFF00_0000 | f(16) << 16 | f(8) << 8 | f(0) }
+impl Perto {
+    pub fn novo() -> Self { Self { b: vec![0; 5832].into(), l: vec![0; 5832].into(), cor: [[0; 3]; 256] } }
+    /// Falso se a seção está vazia e não há o que desenhar.
+    pub fn copia(&mut self, m: &Mundo, cx: i32, cy: i32, cz: i32) -> bool {
+        let Some(c) = m.chunk(cx, cz) else { return false };
+        if c.s.get(cy as usize).is_none_or(|s| s.cheios == 0) { return false; }
+        for j in -1..=1 { for i in -1..=1 {
+            let c = m.chunk(cx + i, cz + j); let f = |v: i32| match v { -1 => 15..16, 0 => 0..16, _ => 0..1 };
+            for y in -1..17 { for z in f(j) { for x in f(i) {
+                let q = k(x + i * 16, y, z + j * 16); let h = cy * 16 + y;
+                (self.b[q], self.l[q]) = c.map_or((0, 15), |c| (c.bloco(x, h, z), c.luz(x, h, z)));
+            } } }
+        } }
+        // cor do bioma: média de 5x5 colunas
+        for z in 0..16 { for x in 0..16 {
+            let mut s = [[0u32; 3]; 2];
+            for j in -2..=2 { for i in -2..=2 { let (px, pz) = (x + i, z + j); let b = m.chunk(cx + (px >> 4), cz + (pz >> 4)).map_or(1, |c| c.bioma[((pz & 15) * 16 + (px & 15)) as usize]); let t = bioma(b); for (n, c) in [t.1, t.2].into_iter().enumerate() { for v in 0..3 { s[n][v] += c >> (16 - v * 8) & 255; } } } }
+            let c = s.map(|s| 0xFF00_0000 | (s[0] / 25) << 16 | (s[1] / 25) << 8 | s[2] / 25); self.cor[(z * 16 + x) as usize] = [c[0], c[1], 0xFF3F_76E4];
+        } }
+        true
+    }
+    fn tinta(&self, r: &Registro, e: Estado, x: i32, z: i32) -> u32 {
+        let c = &self.cor[(z * 16 + x) as usize];
+        match r.de(e).tinta { Tinta::Nao => !0, Tinta::Grama => c[0], Tinta::Agua => c[2], Tinta::Folha => if id(e) == FOLHAS { match meta(e) & 3 { 1 => 0xFF61_9961, 2 => 0xFF80_A755, _ => c[1] } } else { c[1] } }
+    }
+    pub fn monta(&self, m: &Mundo, origem: BlockPos, s: &mut Saida) {
+        s.solido.clear(); s.recorte.clear(); s.agua.clear(); let r = &m.reg;
+        for y in 0..16 { for z in 0..16 { for x in 0..16 {
+            let e = self.b[k(x, y, z)]; if e == 0 { continue; }
+            let b = r.de(e); let p = [x, y, z];
+            match b.forma {
+                Forma::Ar => {}
+                Forma::Cubo => {
+                    let t = self.tinta(r, e, x, z); 
+                    for (f, d) in DIR.iter().enumerate() {
+                        let o = self.b[k(x + d[0], y + d[1], z + d[2])]; if r.tapa(o) || id(o) == id(e) && b.opaco < 15 { continue; }
+                        let v = if b.transparente { &mut s.agua } else if b.opaco < 15 { &mut s.recorte } else { &mut s.solido };
+                        let grama = b.tinta == Tinta::Grama;
+                        if grama && f > 1 && id(self.b[k(x, y + 1, z)]) == NEVE { self.face(r, v, p, f, tex::GRAMA_NEVE, !0); continue; }
+                        self.face(r, v, p, f, r.textura(e, f), if grama && f != 1 { !0 } else { t });
+                        if grama && f > 1 { self.face(r, &mut s.recorte, p, f, tex::GRAMA_FRANJA, t); }
+                    }
+                }
+                Forma::Cruz | Forma::Plantacao | Forma::Fogo => {
+                    let (t, l, c) = (r.textura(e, 2), self.l[k(x, y, z)], self.tinta(r, e, x, z)); let mut cs = [[0.0f32; 4]; 4]; let n;
+                    if b.forma == Forma::Cruz {
+                        // cada planta sai um pouco do centro, sempre do mesmo jeito no mesmo lugar
+                        let h = ((origem.x + x).wrapping_mul(3_129_871) ^ (origem.z + z).wrapping_mul(116_129_781)) as u32; let h = h.wrapping_mul(h).wrapping_mul(42_317_861).wrapping_add(h.wrapping_mul(11)); let (i, j) = if id(e) == CANA { (0.0, 0.0) } else { (((h >> 16 & 15) as f32 / 15.0 - 0.5) * 4.0, ((h >> 24 & 15) as f32 / 15.0 - 0.5) * 4.0) };
+                        cs[0] = [1.0 + i, 1.0 + j, 15.0 + i, 15.0 + j]; cs[1] = [1.0 + i, 15.0 + j, 15.0 + i, 1.0 + j]; n = 2;
+                    } else { cs = [[4.0, 0.0, 4.0, 16.0], [12.0, 0.0, 12.0, 16.0], [0.0, 4.0, 16.0, 4.0], [0.0, 12.0, 16.0, 12.0]]; n = 4; }
+                    for q in &cs[..n] { for lado in [[0, 1], [1, 0]] {
+                        let ponta = |i: usize| (q[i * 2], q[i * 2 + 1]); let (a, z_) = (ponta(lado[0]), ponta(lado[1]));
+                        self.quad(&mut s.recorte, p, [[a.0, 16.0, a.1], [a.0, 0.0, a.1], [z_.0, 0.0, z_.1], [z_.0, 16.0, z_.1]], [0, 0, 16, 16], t, [l; 4], [c; 4]);
+                    } }
+                }
+                Forma::Liquido => self.liquido(r, if b.transparente { &mut s.agua } else { &mut s.solido }, p, e),
+                Forma::Tocha => {
+                    let l = self.l[k(x, y, z)]; let (i, j, y0) = match meta(e) { 1 => (-1.0, 0.0, 3.0), 2 => (1.0, 0.0, 3.0), 3 => (0.0, -1.0, 3.0), 4 => (0.0, 1.0, 3.0), _ => (0.0, 0.0, 0.0f32) };
+                    let q = |x: f32, y: f32, z: f32| { let t = 7.0 - y * 0.35; [x + i * t, y + y0, z + j * t] };
+                    for (f, c) in CANTOS.iter().enumerate().skip(1) { let v: [[f32; 3]; 4] = core::array::from_fn(|n| q(7.0 + c[n][0] as f32 * 2.0, c[n][1] as f32 * 10.0, 7.0 + c[n][2] as f32 * 2.0)); self.quad(&mut s.recorte, p, v, if f == 1 { [7, 6, 9, 8] } else { [7, 6, 9, 16] }, r.textura(e, f), [l; 4], [vezes(!0, if f == 1 { 1.0 } else { 0.9 }); 4]); }
+                }
+                Forma::EscadaMao => { let (l, f) = (self.l[k(x, y, z)], [0, 0, 2, 3, 4, 5, 0, 0][(meta(e) & 7) as usize]); let c = CANTOS[f]; let v = c.map(|c| core::array::from_fn(|i| if i == [1, 1, 2, 2, 0, 0][f] { if f % 2 == 0 { 15.2 } else { 0.8 } } else { c[i] as f32 * 16.0 })); self.quad(&mut s.recorte, p, v, [0, 0, 16, 16], r.textura(e, f), [l; 4], [vezes(!0, SOMBRA[f]); 4]); }
+                _ => {
+                    let o = if id(e) == PORTA { self.b[k(x, y + if e & 8 != 0 { -1 } else { 1 }, z)] } else { 0 };
+                    let mut c: Vec<([u8; 3], [u8; 3])> = Vec::new(); r.caixas(e, o, &mut |a, b| c.push((a, b)));
+                    if b.forma == Forma::Cerca { for (f, d) in DIR.iter().enumerate().skip(2) { let v = self.b[k(x + d[0], y, z + d[2])]; if r.tapa(v) || r.de(v).forma == Forma::Cerca { for h in [6, 12] { c.push(match f { 2 => ([7, h, 0], [9, h + 3, 6]), 3 => ([7, h, 10], [9, h + 3, 16]), 4 => ([0, h, 7], [6, h + 3, 9]), _ => ([10, h, 7], [16, h + 3, 9]) }); } } } }
+                    for (a, z_) in c { self.caixa(r, if matches!(b.forma, Forma::Porta | Forma::Cama) { &mut s.recorte } else { &mut s.solido }, p, e, a, z_); }
+                }
+            }
+        } } }
+    }
+    fn luz4(&self, r: &Registro, c: [i32; 3], a: [i32; 3], b: [i32; 3]) -> (u8, f32) {
+        let q = |x: [i32; 3]| k(x[0], x[1], x[2]); let mais = |a: [i32; 3], b: [i32; 3]| core::array::from_fn::<i32, 3, _>(|i| a[i] + b[i]);
+        let l0 = self.l[q(c)]; let ve = |p: [i32; 3]| { let i = q(p); if r.tapa(self.b[i]) { (l0, true) } else { (self.l[i], false) } };
+        let (l1, o1) = ve(mais(c, a)); let (l2, o2) = ve(mais(c, b)); let (l3, o3) = if o1 && o2 { (l0, true) } else { ve(mais(mais(c, a), b)) };
+        let soma = |s: u32| ([l0, l1, l2, l3].iter().map(|l| u32::from(l >> s & 15)).sum::<u32>() * 255 / 60) as u8;
+        // luz em 4 bits por canal com fração: devolve só o índice; a cor fina vai no vértice
+        ((soma(0) / 17) | (soma(4) / 17) << 4, 1.0 - 0.2 * f32::from(u8::from(o1) + u8::from(o2) + u8::from(o3)))
+    }
+    fn face(&self, r: &Registro, v: &mut Vec<VertMundo>, p: [i32; 3], f: usize, t: u16, cor: u32) {
+        let d = DIR[f]; let c = [p[0] + d[0], p[1] + d[1], p[2] + d[2]]; let eixo = [1, 1, 2, 2, 0, 0][f]; let mut l = [0u8; 4]; let mut o = [0.0f32; 4];
+        for (n, q) in CANTOS[f].iter().enumerate() {
+            let mut a = [0; 3]; let mut b = [0; 3]; let (i, j) = ((eixo + 1) % 3, (eixo + 2) % 3); a[i] = q[i] * 2 - 1; b[j] = q[j] * 2 - 1;
+            (l[n], o[n]) = self.luz4(r, c, a, b);
+        }
+        let mut w = CANTOS[f].map(|c| c.map(|v| v as f32 * 16.0)); let mut cs = o.map(|o| vezes(cor, o * SOMBRA[f])); let mut uv = UV;
+        // vira a diagonal para a sombra do canto não riscar o quadrado
+        if o[0] + o[2] < o[1] + o[3] { w.rotate_left(1); l.rotate_left(1); cs.rotate_left(1); uv.rotate_left(1); }
+        self.quad_uv(v, p, w, uv.map(|u| u.map(|v| v * 16)), t, l, cs);
+    }
+    fn caixa(&self, r: &Registro, v: &mut Vec<VertMundo>, p: [i32; 3], e: Estado, a: [u8; 3], b: [u8; 3]) {
+        let l0 = self.l[k(p[0], p[1], p[2])];
+        for (f, c) in CANTOS.iter().enumerate() {
+            let eixo = [1, 1, 2, 2, 0, 0][f]; let beira = if f % 2 == 0 { a[eixo] == 0 } else { b[eixo] == 16 }; let q = k(p[0] + DIR[f][0], p[1] + DIR[f][1], p[2] + DIR[f][2]);
+            if beira && r.tapa(self.b[q]) { continue; }
+            let l = if beira { self.l[q].max(l0) } else { l0 }; let w = c.map(|c| core::array::from_fn(|i| f32::from(if c[i] == 0 { a[i] } else { b[i] })));
+            let (a, b) = (a.map(i32::from), b.map(i32::from));
+            let uv = match f { 0 | 1 => [a[0], a[2], b[0], b[2]], 2 => [16 - b[0], 16 - b[1], 16 - a[0], 16 - a[1]], 3 => [a[0], 16 - b[1], b[0], 16 - a[1]], 4 => [a[2], 16 - b[1], b[2], 16 - a[1]], _ => [16 - b[2], 16 - b[1], 16 - a[2], 16 - a[1]] };
+            self.quad(v, p, w, uv, r.textura(e, f), [l; 4], [vezes(!0, SOMBRA[f]); 4]);
+        }
+    }
+    fn liquido(&self, r: &Registro, v: &mut Vec<VertMundo>, p: [i32; 3], e: Estado) {
+        let igual = |a: Estado| (id(a) + 1) / 2 == (id(e) + 1) / 2 && r.de(a).forma == Forma::Liquido; let [x, y, z] = p; let em = |i: i32, j: i32, q: i32| self.b[k(x + i, y + j, z + q)];
+        // altura de cada canto: média dos quatro blocos em volta
+        let canto = |i: i32, j: i32| { let (mut s, mut n) = (0.0f32, 0.0f32); for (a, b) in [(i, j), (i - 1, j), (i, j - 1), (i - 1, j - 1)] { if igual(em(a, 1, b)) { return 16.0; } let q = em(a, 0, b); if igual(q) { let m = meta(q); let h = if m & 8 != 0 { 0.0 } else { f32::from(m & 7) }; let w = if m == 0 { 10.0 } else { 1.0 }; s += (16.0 - (h + 1.0) * 16.0 / 9.0) * w; n += w; } else if !r.tapa(q) { n += 1.0; } } s / n.max(1.0) };
+        let h = [[canto(0, 0), canto(0, 1)], [canto(1, 0), canto(1, 1)]]; let t = r.textura(e, 1); let l = self.l[k(x, y, z)].max(self.l[k(x, y + 1, z)] & 0x0F).max(self.l[k(x, y + 1, z)] & 0xF0); let c = self.tinta(r, e, x, z);
+        for (f, d) in DIR.iter().enumerate() {
+            let q = em(d[0], d[1], d[2]); if igual(q) || f != 1 && r.tapa(q) { continue; }
+            let w = CANTOS[f].map(|c| [c[0] as f32 * 16.0, if c[1] == 0 { 0.0 } else { h[c[0] as usize][c[2] as usize] }, c[2] as f32 * 16.0]);
+            self.quad(v, p, w, [0, 0, 16, 16], t, [l; 4], [vezes(c, SOMBRA[f]); 4]);
+            if f == 1 { let mut w = w; w.reverse(); self.quad(v, p, w, [0, 0, 16, 16], t, [l; 4], [vezes(c, 0.9); 4]); }
+        }
+    }
+    fn quad(&self, v: &mut Vec<VertMundo>, p: [i32; 3], w: [[f32; 3]; 4], uv: [i32; 4], t: u16, l: [u8; 4], c: [u32; 4]) { self.quad_uv(v, p, w, UV.map(|u| [uv[u[0] as usize * 2], uv[u[1] as usize * 2 + 1]]), t, l, c); }
+    #[allow(clippy::too_many_arguments)]
+    fn quad_uv(&self, v: &mut Vec<VertMundo>, p: [i32; 3], w: [[f32; 3]; 4], uv: [[i32; 2]; 4], t: u16, l: [u8; 4], c: [u32; 4]) {
+        let (tx, ty) = (i32::from(t % 32) * 16, i32::from(t / 32) * 16);
+        for n in 0..4 { v.push(VertMundo::novo(core::array::from_fn(|i| p[i] * 256 + (w[n][i] * 16.0) as i32), [(tx + uv[n][0]) * 8, (ty + uv[n][1]) * 8], [(l[n] >> 4) * 17, (l[n] & 15) * 17], c[n])); }
+    }
+}
+#[cfg(test)]
+mod testes {
+    use super::*; use crate::{gerador::Gerador, mundo::Chunk};
+    fn vazio() -> Mundo { let mut m = Mundo::novo(1); for z in -1..=1 { for x in -1..=1 { m.recebe(Box::new(Chunk::novo(x, z))); } } m }
+    fn faz(m: &Mundo, y: i32) -> Saida { let (mut p, mut s) = (Perto::novo(), Saida::default()); if p.copia(m, 0, y, 0) { p.monta(m, BlockPos { x: 0, y: y * 16, z: 0 }, &mut s); } s }
+    #[test]
+    fn so_faces_visiveis() {
+        let mut m = vazio(); let p = |x, y, z| BlockPos { x, y, z };
+        m.poe(p(5, 5, 5), e(PEDRA, 0)); assert_eq!(faz(&m, 0).solido.len(), 24);
+        m.poe(p(6, 5, 5), e(PEDRA, 0)); assert_eq!(faz(&m, 0).solido.len(), 40);
+        for z in 4..7 { for y in 4..7 { for x in 4..7 { m.poe(p(x, y, z), e(PEDRA, 0)); } } } m.poe(p(7, 5, 5), 0); assert_eq!(faz(&m, 0).solido.len(), 54 * 4);
+        m.poe(p(0, 9, 0), e(AGUA, 0)); m.poe(p(1, 9, 0), e(AGUA, 0)); assert_eq!(faz(&m, 0).agua.len(), 12 * 4);
+    }
+    #[test]
+    fn canto_escurece_e_formas_cabem_no_bloco() {
+        let mut m = vazio(); for z in 0..16 { for x in 0..16 { m.poe(BlockPos { x, y: 3, z }, e(PEDRA, 0)); } } let claro = |s: &Saida| s.solido.iter().map(|v| v.c & 255).max().unwrap(); assert_eq!(claro(&faz(&m, 0)), 255);
+        m.poe(BlockPos { x: 5, y: 4, z: 5 }, e(PEDRA, 0)); assert!(faz(&m, 0).solido.iter().any(|v| v.c & 255 == 204));
+        for b in 0..m.reg.blocos.len() as u16 { for v in 0..16 { m.mudancas.clear(); let mut c = Chunk::novo(0, 0); c.poe(8, 8, 8, e(b, v)); m.recebe(Box::new(c)); let s = faz(&m, 0); for w in s.solido.iter().chain(&s.agua).chain(&s.recorte) { let y = (w.yx >> 16) as i16 / 16; assert!((8 * 16 - 1..=9 * 16).contains(&i32::from(y)), "{b} {v} {y}"); } } }
+    }
+    #[test]
+    fn tamanho_real() {
+        let g = Gerador::novo(360); let mut m = Mundo::novo(360); for z in -5..=5 { for x in -5..=5 { m.recebe(g.gera(x, z)); } } for z in -4..=4 { for x in -4..=4 { m.ilumina(x, z); } }
+        let (mut p, mut s, mut n, mut maior, mut a) = (Perto::novo(), Saida::default(), 0, 0, 0);
+        for z in -3..=3 { for x in -3..=3 { for y in 0..16 { if p.copia(&m, x, y, z) { p.monta(&m, BlockPos { x: x * 16, y: y * 16, z: z * 16 }, &mut s); n += s.solido.len() + s.recorte.len(); a += s.agua.len(); maior = maior.max(s.solido.len()); } } } }
+        std::println!("por chunk: {} KiB, água {} KiB; maior seção {} faces", n * 16 / 49 / 1024, a * 16 / 49 / 1024, maior / 4); assert!(maior < 65532 && n > 0);
+    }
+}
