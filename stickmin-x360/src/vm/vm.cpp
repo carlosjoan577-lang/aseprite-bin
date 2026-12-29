@@ -92,6 +92,11 @@ void note(const char* what, uint64_t v) {
 
 [[noreturn]] static void trouble() {
     note("  near", cpu.x[30]);
+    if (report) {
+        std::string s = "  x8 x19 x20 x21 x22 ";
+        for (int i : {8, 19, 20, 21, 22}) { put_hex(s, cpu.x[i]); s += ' '; }
+        report(s.c_str());
+    }
     if (report && last_import < kImportCount && kImports[last_import].name) report((std::string("  after ") + kImports[last_import].name).c_str());
     raise();
 }

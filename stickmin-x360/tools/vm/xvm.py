@@ -94,6 +94,7 @@ def main():
     log.info('prefabs %d: %s',len(tmpl),[e.go[g]['m_Name'] for g in tmpl.values()])
     wd=world.World(e); wd.bring()
     for n in RUNTIME: e.kl(('t',tname[n]))
+    for n in('GradientColorKey','GradientAlphaKey'): e.kl(('arr',n,tname['UnityEngine.'+n]))
     A.packs=UnityPy.load(*[W_+'apk/assets/aa/Android/'+n for n in os.listdir(W_+'apk/assets/aa/Android') if any(x in n for x in('mapgroup','weapongroup','skingroup','skinassets','mappreview','builtinsh','music'))])
     for f in A.packs.files.values(): A.files.update({k:v for k,v in getattr(f,'files',{}).items() if hasattr(v,'objects')})
     for g in list(e.go):
@@ -257,6 +258,7 @@ def main():
             n=key[1][5:-1]; ix=next((t['i'] for t in types if t['n']==n),None); sz,kd=elem(n,ix); e.wr(k+0x10,'<I',sz); e.wr(k+0x14,'<I',kd); e.wq(k+0x18,next((x for y,x in e.klass.items() if y[0]=='arr' and y[1]==n),None) or e.kl(('arr',n,ix)))
             e.wr(k+0x1c,'<I',2 if sz==8 and not(ix is not None and isvalue(ix)) and n not in SZ else 0)
         if key[0]=='arr':
+            if not e.q(k+0x40): e.wq(k+0x40,tclass(key[1],key[2]) or 0)   # element class, for covariant stores
             e.wr(k+0x10,'<I',elem(key[1],key[2])[0]); e.wr(k+0x1c,'<I',int(key[1] not in SZ and key[1] not in HFA and not(isinstance(key[2],int) and isvalue(key[2]))))
         if key[0]=='t' and not isvalue(key[1]):
             t_=key[1]; n=0x20

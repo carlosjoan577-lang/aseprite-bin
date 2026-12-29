@@ -306,8 +306,16 @@ void add_polygon(std::vector<b2PolygonShape>& out, const b2Vec2* p, int n) {
     float area = 0;
     for (int i = 1; i + 1 < n; ++i) area += cross(p[0], p[i], p[i + 1]);
     if (std::fabs(area) < 1e-5f) return;
+    b2Vec2 q[b2_maxPolygonVertices];  // without the points Box2D would weld; it insists on three
+    int k = 0;
+    for (int i = 0; i < n && k < b2_maxPolygonVertices; ++i) {
+        bool fresh = true;
+        for (int j = 0; j < k; ++j) fresh &= b2DistanceSquared(p[i], q[j]) >= 0.25f * b2_linearSlop * b2_linearSlop;
+        if (fresh) q[k++] = p[i];
+    }
+    if (k < 3) return;
     b2PolygonShape s;
-    s.Set(p, n);
+    s.Set(q, k);
     out.push_back(s);
 }
 

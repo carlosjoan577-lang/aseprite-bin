@@ -1,5 +1,6 @@
 // Host driver of the recompiled menu: menu_host menu.xpk code.xpk [+seconds | path | shot:file.ppm | hash:name | verify:seconds | dump | fight | targets]...
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,6 +36,32 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(s, "back")) unity::resume();
         else if (!std::strncmp(s, "stick:", 6)) { int pad = 0; float x = 0, y = 0; std::sscanf(s + 6, "%d,%f,%f", &pad, &x, &y); unity::stick(pad, x, y); }
         else if (!std::strncmp(s, "random", 6)) unity::fixed_random = false;
+        else if (!std::strncmp(s, "poke:", 5)) {  // poke:GameManager,184,5
+            char name[80]; unsigned at = 0; int v = 0;
+            if (std::sscanf(s + 5, "%79[^,],%u,%i", name, &at, &v) != 3 || !unity::poke(name, at, uint32_t(v))) { std::printf("NOT FOUND %s\n", s); bad = 1; }
+        }
+        else if (!std::strncmp(s, "peek:", 5)) {
+            char name[80]; unsigned at = 0; uint32_t v = 0;
+            if (std::sscanf(s + 5, "%79[^,],%u", name, &at) != 2 || !unity::peek(name, at, v)) { std::printf("NOT FOUND %s\n", s); bad = 1; continue; }
+            float f; std::memcpy(&f, &v, 4);
+            std::printf("peek %s %d %g\n", s + 5, int(v), double(f));
+        }
+        else if (!std::strncmp(s, "play:", 5)) {  // play:seconds,seed : restless players on all pads
+            float secs = 0; unsigned seed = 1;
+            std::sscanf(s + 5, "%f,%u", &secs, &seed);
+            auto roll = [&](unsigned n) { seed = seed * 1103515245u + 12345u; return (seed >> 16) % n; };
+            int left[4] = {};
+            for (int n = int(secs * 30); n > 0; --n) {
+                for (int p = 0; p < 4; ++p) if (--left[p] <= 0) {
+                    float a = float(roll(16)) * 0.3926991f;
+                    bool rest = !roll(5);
+                    left[p] = 3 + int(roll(25));
+                    unity::stick(p, rest ? 0 : std::cos(a), rest ? 0 : std::sin(a));
+                }
+                unity::step(1.0f / 30);
+            }
+            for (int p = 0; p < 4; ++p) unity::stick(p, 0, 0);
+        }
         else if (!std::strcmp(s, "fight")) {  // what GO asked for; then back to the menu
             if (!unity::scene()) { std::puts("no fight requested"); bad = 1; continue; }
             unity::Fight f = unity::fight();

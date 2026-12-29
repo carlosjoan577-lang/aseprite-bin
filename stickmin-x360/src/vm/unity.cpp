@@ -447,7 +447,7 @@ const Life life(int c) {
 bool send(uint32_t p, uint32_t code, uint64_t arg = 0) {
     if (!code) return true;
     if (guarded([&] { call(code, {p, arg}); })) return true;
-    if (report) { report(("  in " + std::string(class_name(r32(p)))).c_str()); note("  method", code); }
+    if (report) { Ref r = look(p); int n = r.type == kNodeRef ? r.index : r.type == kCompRef ? comps[r.index].node : -1; report(("  in " + std::string(class_name(r32(p))) + " of " + (n >= 0 ? path(n) : "?")).c_str()); note("  method", code); }
     return false;
 }
 
@@ -511,7 +511,7 @@ void wake(const std::vector<int>& roots) {
             send(p, l.awake);
         }
         if (comps[c].node >= 0 && comps[c].ptr == p && comps[c].flags & kEnabled && menu->visible(comps[c].node)) send(p, l.enable);
-        if (comps[c].ptr == p && !(comps[c].flags & kStarted)) { comps[c].flags |= kStarted; starting.push_back(c); }
+        if (comps[c].ptr == p && comps[c].flags & kEnabled && !(comps[c].flags & kStarted)) { comps[c].flags |= kStarted; starting.push_back(c); }
     }
 }
 void wake(int n) { wake(std::vector<int>{n}); }
@@ -1279,7 +1279,13 @@ H(enable) {
     trace("enabled", k.node, on ? "1" : "0");
     if (k.kind == kMeshRenderer || (k.draw >= 0 && k.kind <= kTextMesh)) if (ui::Draw* d = draw_of(k.ptr)) d->flags = (d->flags & ~1u) | on;
     menu->dirty = true;
-    if (k.kind == kScript && k.flags & kAwoken && menu->visible(k.node)) { const Life l = life(look(c.x[0]).index); send(k.ptr, on ? l.enable : l.disable); }
+    if (k.kind == kScript && k.flags & kAwoken && menu->visible(k.node)) {
+        int i = look(c.x[0]).index;
+        const Life l = life(i);
+        uint32_t p = k.ptr;
+        if (on && !(k.flags & kStarted)) { k.flags |= kStarted; starting.push_back(i); }
+        send(p, on ? l.enable : l.disable);
+    }
 }
 H(is_enabled) { ret(c, comp_of(c.x[0]).flags & kEnabled); }
 
@@ -1649,8 +1655,8 @@ H(app_company) { ret(c, str("Neron's Brother")); }
 H(app_unity) { ret(c, str("2022.3.62f3")); }
 H(app_data) { ret(c, str("game:")); }
 H(safe_area) { ss(c, 0, 0); ss(c, 1, 0); ss(c, 2, 1280); ss(c, 3, 720); }
-H(range_i) { int lo = i32(c, 0), hi = i32(c, 1); ret(c, uint32_t(fixed_random || hi <= lo ? lo : lo + int(roll() % uint32_t(hi - lo)))); }
-H(range_f) { float lo = gs(c, 0), hi = gs(c, 1); retf(c, fixed_random ? lo : lo + (hi - lo) * float(int(roll() >> 8)) / 16777216.0f); }
+H(range_i) { int lo = i32(c, 0), hi = i32(c, 1); ret(c, uint32_t((fixed_random && !menu->live) || hi <= lo ? lo : lo + int(roll() % uint32_t(hi - lo)))); }
+H(range_f) { float lo = gs(c, 0), hi = gs(c, 1); retf(c, fixed_random && !menu->live ? lo : lo + (hi - lo) * float(int(roll() >> 8)) / 16777216.0f); }
 H(load_level) { next_scene = "level"; }
 H(load_level_i) { next_scene = "level" + dec(i32(c, 0)); trace("scene", -1, next_scene); }
 H(load_level_s) { next_scene = str(c.x[0]); trace("scene", -1, next_scene); }
@@ -2042,7 +2048,7 @@ H(rt_box) {
     for (uint32_t i = 0; i < n; ++i) w8(p + 16 + i, r8(c.x[1] + i));
     ret(c, p);
 }
-H(rt_isinst) { if (c.x[0] && !is_a(r32(c.x[0]), uint32_t(c.x[1]))) ret(c, 0); }
+H(rt_isinst) { static uint32_t type = klass("System.Type"); if (c.x[0] && c.x[1] != type && c.x[1] && !is_a(r32(c.x[0]), uint32_t(c.x[1]))) ret(c, 0); }
 H(rt_interface) {  // (object, interface class, slot) -> vtable entry
     uint32_t k = r32(c.x[0]), n = r16(k + 0x12E);
     uint64_t o = r64(k + 0xB0);
@@ -2321,11 +2327,13 @@ void bind_imports() {
         for (const unity::h::WorldEntry& e : unity::h::kWorldEntries) {
             if (!std::strcmp(e.name, n)) { handlers[i] = e.fn; hit = exact = true; }
             else if (!exact && std::strlen(e.name) == stem && !std::memcmp(e.name, n, stem)) { handlers[i] = e.fn; hit = true; }
+            else if (size_t w = std::strlen(e.name); !hit && e.name[w - 1] == '*' && !std::memcmp(e.name, n, std::min(w - 1, stem))) { handlers[i] = e.fn; hit = true; }
         }
         if (hit) continue;
         for (const unity::h::Entry& e : unity::h::kEntries) {
             if (!std::strcmp(e.name, n)) { handlers[i] = e.fn; hit = exact = true; }
             else if (!exact && std::strlen(e.name) == stem && !std::memcmp(e.name, n, stem)) { handlers[i] = e.fn; hit = true; }
+            else if (size_t w = std::strlen(e.name); !hit && e.name[w - 1] == '*' && !std::memcmp(e.name, n, std::min(w - 1, stem))) { handlers[i] = e.fn; hit = true; }
         }
         if (hit) continue;
         // delegates share two entry points
@@ -2632,7 +2640,9 @@ void run_starts() {
     while (!starting.empty()) {
         int c = starting.front();
         starting.erase(starting.begin());
-        if (comps[c].node >= 0 && comps[c].flags & kEnabled) send(comps[c].ptr, life(c).start);
+        if (comps[c].node < 0) continue;
+        if (comps[c].flags & kEnabled && menu->visible(comps[c].node)) send(comps[c].ptr, life(c).start);
+        else comps[c].flags &= ~kStarted;  // when it is on again
     }
 }
 
@@ -2648,6 +2658,14 @@ bool on_picture(int n) {  // roughly: a sprite within the camera, with the size 
 }  // namespace
 
 void stick(int pad, float x, float y) { if (pad >= 0 && pad < 4) { sticks[pad].x = x; sticks[pad].y = y; } }
+static uint32_t field(const char* name, uint32_t offset) {
+    if (*name == '=') { uint32_t s = klass(name + 1); return s ? r32(s + 0xB8) + offset : 0; }  // statics
+    uint32_t k = klass(name);
+    for (const Comp& c : comps) if (k && c.klass == k && c.node >= 0 && !objs[c.node].prefab) return c.ptr + offset;
+    return 0;
+}
+bool poke(const char* name, uint32_t offset, uint32_t value) { uint32_t p = field(name, offset); if (p) w32(p, value); return p; }
+bool peek(const char* name, uint32_t offset, uint32_t& value) { uint32_t p = field(name, offset); if (p) value = r32(p); return p; }
 bool fighting() { return menu && menu->live; }
 
 // ---------- frame
@@ -2681,6 +2699,10 @@ void step(float dt) {
     auto each = [&](uint32_t Life::* what) {
         for (int c : run) {
             if (comps[c].node < 0 || !(comps[c].flags & kEnabled) || !(comps[c].flags & kStarted)) continue;
+            if (menu->live && !starting.empty()) {  // Start comes before the first update, even within one round of updates
+                auto it = std::find(starting.begin(), starting.end(), c);
+                if (it != starting.end()) { starting.erase(it); send(comps[c].ptr, life(c).start); if (comps[c].node < 0) continue; }
+            }
             uint32_t code = life(c).*what;
             if (code && menu->visible(comps[c].node)) send(comps[c].ptr, code);
         }
