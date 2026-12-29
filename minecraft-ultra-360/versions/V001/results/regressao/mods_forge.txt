@@ -1,0 +1,4 @@
+497 classes, 2267 métodos, 0 sem suporte, 311 funções externas
+6124251	  24484	   3156	6151891	 5dded3	./v1/reg/fnaf.o
+30 classes, 142 métodos, 0 sem suporte, 177 funções externas
+ 189687	   1636	    528	 191851	  2ed6b	./v1/reg/bookworm.o

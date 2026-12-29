@@ -118,7 +118,4 @@ PASSOU Java 8 -> ppc ganchos=0: 300 resultados iguais ao Java real
 PASSOU Java 8 -> ppc ganchos=1: 300 resultados iguais ao Java real
 PASSOU Java 8 -> x86 ganchos=0: 300 resultados iguais ao Java real
 PASSOU Java 8 -> x86 ganchos=1: 300 resultados iguais ao Java real
-Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
-Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
-Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
 rc=0

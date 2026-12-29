@@ -1,0 +1,6 @@
+   text	   data	    bss	    dec	    hex	filename
+12939132	  18912	  11836	12969880	 c5e798	ppc
+layout 1ec9ef692f04e811
+calls 139739 bytes fnv 5c022eaa memoria 2048 KiB
+PASSOU wasm V8 = PowerPC
+rc=0

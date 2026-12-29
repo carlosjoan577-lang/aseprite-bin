@@ -37,3 +37,20 @@ O `hello_wasm.wasm` foi compilado do exemplo `docs/modding/examples/wasm-hello` 
 **Próxima tarefa**
 
 V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
+
+## 29/12/2026 — V001
+
+**Feito:** Ultra Mod Runtime separada do jogo, plataforma Xbox 360 mínima (entrada, vídeo, controle, arquivo), montador de XEX próprio e interface de teste. Detalhes em `versions/V001/README.md`.
+
+**Estado:** XENIA_TESTED e REGRESSION_PASSED. REAL_XBOX_TESTED: não.
+
+**Resultados:** `versions/V001/docs/RESULTADOS.md`. XEX `22486a44e979b38c92f3b39069989ab6513fcfae50cded1b95e7b863a8136c2f`.
+
+**Problemas encontrados e corrigidos**
+
+- Ordem dos pontos da tela diferente da usada pela GPU; há teste para isso agora.
+- `fmod` errado com divisores minúsculos, achado comparando com a glibc.
+- O Xenia recusava o XEX até a assinatura "MZ" ficar completa.
+- Um valor velho na pilha mantinha viva uma lista já solta; o teste agora limpa a pilha antes de contar.
+
+**Próxima tarefa:** abrir `ultra360_v001.xex` no console. Com a tela aparecendo, V002 (plataforma e controle completos); se não aparecer, corrigir a V001 pela etapa em que parou.
