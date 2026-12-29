@@ -4,7 +4,7 @@ As "duas bases" são o original e a minha versão derivada dele.
 
 | | Original (ConsoleCraft) | Versão 1.12 com defeito | Horizon |
 | --- | --- | --- | --- |
-| O que é | XEX compilado, sem fonte | O mesmo XEX com 139 desvios e código novo | Código-fonte completo em Rust |
+| O que é | XEX compilado, sem fonte | O mesmo XEX com desvios e código novo | Código-fonte completo em Rust |
 | Identificação | "Minecraft 1.21.4 (Xbox 360)", ferramentas do XDK 21256 | Igual | Minecraft 26.4.1 |
 | Abre? | Sim, no Xenia | Não: mostra o aviso | Não se aplica (PC) |
 | Diferença decisiva | — | Recurso `media` corrompido | — |
