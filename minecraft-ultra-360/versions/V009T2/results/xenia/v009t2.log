@@ -1,0 +1,125 @@
+ULTRA360 Minecraft Ultra 360 V009T2, runtime 0.1
+ULTRA360 video: memoria do fundo
+ULTRA360 video: memoria das telas
+ULTRA360 1/3 tela reservada
+ULTRA360 video: modo da TV 00000500 000002D0 00000000 00000001 00000001 42700000 00000001 0000008A 00000003 000001F4
+ULTRA360 video: VdInitializeEngines, sem microcodigo
+ULTRA360 video: interrupcao
+ULTRA360 video: anel
+ULTRA360 video: ME_INIT
+ULTRA360 video: anel respondeu
+ULTRA360 video: estado inicial da GPU
+ULTRA360 video: memoria interna ajustada, voltas 00000000
+ULTRA360 video: GPU pronta
+ULTRA360 2/3 fila da GPU, codigo 0
+ULTRA360 video: sinal 050002D0 00000000 00000000 00000000 00000500 000002D0 00000500 000002D0 00000001 00000000 00000000 00000000 00000001 00000000 00000000 00000000 014000B4 014000B4 050002D0 42700000
+ULTRA360 video: troca do sistema
+ULTRA360 video: tamanho na TV 050002D0 00000000 050002D0 00070007 000000C8 0000008A
+ULTRA360 video: primeira troca de tela
+ULTRA360 video: estado depois da troca 00000000 00000000 00000075 00000000 00000000 00000000 00000000 00000004 00000004
+ULTRA360 3/3 runtime de mods iniciada
+ULTRA360 PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 1560 ms
+ULTRA360 PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+ULTRA360 PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+ULTRA360 PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+ULTRA360 PASSOU Relógio - 1000293 us do processador em 1 s do sistema
+ULTRA360 PASSOU Registro em arquivo - GAME:\ultra360_v009t2.log
+ULTRA360 FIM rodada 1, falhas 0
+ULTRA360 abertura 1, dados salvos novos
+ULTRA360 mundos salvos: 0
+ULTRA360 gravacao conferida
+ULTRA360 texturas proprias
+ULTRA360 cena pronta
+ULTRA360 controle 1 ligado
+ULTRA360 jogador no controle 1
+ULTRA360 GPU: quadro, comandos, desenhos, ms 00000001 000002EF 00000004 00000012
+ULTRA360 GPU: quadro, comandos, desenhos, ms 00000002 0000026F 00000004 00000001
+ULTRA360 GPU: quadro, comandos, desenhos, ms 00000003 0000043F 0000000E 0000000C
+ULTRA360 titulo pronto em 2492 ms: 465 malhas, 28531 KiB na GPU
+ULTRA360 botao down
+ULTRA360 botao down
+ULTRA360 botao down
+ULTRA360 botao down
+ULTRA360 botao south
+ULTRA360 tela Ajuda e Opções
+ULTRA360 botao down
+ULTRA360 botao south
+ULTRA360 tela Teste do controle
+ULTRA360 vibra 1 0 65535
+ULTRA360 botao rt
+ULTRA360 botao south
+ULTRA360 medida: 164 quadros, 200 ticks, 10022 ms, media 19363 us, pior 28012 us, 1 desenhos, 1868 vertices, memoria 22976 KiB
+ULTRA360 vibra 1 0 0
+ULTRA360 botao east
+ULTRA360 tela Ajuda e Opções
+ULTRA360 botao up
+ULTRA360 botao south
+ULTRA360 tela Controles e câmera
+ULTRA360 botao right
+ULTRA360 botao right
+ULTRA360 botao down
+ULTRA360 salvo
+ULTRA360 botao down
+ULTRA360 botao right
+ULTRA360 botao east
+ULTRA360 tela Ajuda e Opções
+ULTRA360 salvo
+ULTRA360 botao down
+ULTRA360 botao down
+ULTRA360 medida: 336 quadros, 400 ticks, 20040 ms, media 81531 us, pior 112653 us, 133 desenhos, 343536 vertices, memoria 23040 KiB
+ULTRA360 botao south
+ULTRA360 tela Testes do sistema
+ULTRA360 botao south
+ULTRA360 PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 1315 ms
+ULTRA360 PASSOU Memória e marcação - vivos 64 -> 2564 -> 64, pilha 500
+ULTRA360 PASSOU Heap dentro do teto - 1488 de 32768 KiB, 37573 objetos
+ULTRA360 PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+ULTRA360 PASSOU Relógio - 996308 us do processador em 1 s do sistema
+ULTRA360 PASSOU Registro em arquivo - GAME:\ultra360_v009t2.log
+ULTRA360 FIM rodada 2, falhas 0
+ULTRA360 botao east
+ULTRA360 tela Ajuda e Opções
+ULTRA360 botao east
+ULTRA360 tela Título
+ULTRA360 botao up
+ULTRA360 botao up
+ULTRA360 botao up
+ULTRA360 botao up
+ULTRA360 botao south
+ULTRA360 tela Escolha um mundo
+ULTRA360 botao south
+ULTRA360 tela Criar mundo
+ULTRA360 botao south
+ULTRA360 mundo 1 criado, semente 360
+ULTRA360 tela Mundo
+ULTRA360 medida: 439 quadros, 566 ticks, 30040 ms, media 198745 us, pior 927050 us, 8 desenhos, 12052 vertices, memoria 21568 KiB
+ULTRA360 mundo pronto em 5250 ms: 515 malhas, 21510 KiB na GPU
+ULTRA360 botao ls
+ULTRA360 botao rb
+ULTRA360 salvo
+ULTRA360 mundo salvo
+ULTRA360 botao rt
+ULTRA360 medida: 582 quadros, 766 ticks, 40040 ms, media 37762 us, pior 52021 us, 214 desenhos, 296944 vertices, memoria 22656 KiB
+ULTRA360 vibra 1 45874 42597
+ULTRA360 vibra 1 0 0
+ULTRA360 vibra 1 45874 42597
+ULTRA360 vibra 1 0 0
+ULTRA360 vibra 1 45874 42597
+ULTRA360 vibra 1 0 0
+ULTRA360 botao north
+ULTRA360 botao east
+ULTRA360 botao select
+ULTRA360 botao select
+ULTRA360 botao select
+ULTRA360 botao start
+ULTRA360 tela Jogo pausado
+ULTRA360 botao up
+ULTRA360 botao south
+ULTRA360 mundo salvo
+ULTRA360 tela Título
+ULTRA360 medida: 763 quadros, 966 ticks, 52540 ms, media 343506 us, pior 3000661 us, 14 desenhos, 20552 vertices, memoria 24256 KiB
+ULTRA360 titulo pronto em 5169 ms: 465 malhas, 28531 KiB na GPU
+ULTRA360 botao select
+ULTRA360 botao start
+ULTRA360 salvo
+ULTRA360 saida: 812 quadros, 1036 ticks, 56039 ms

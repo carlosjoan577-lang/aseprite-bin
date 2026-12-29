@@ -134,3 +134,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** 87/87 no jogo (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas, Xenia 14/14. Console: NÃO TESTADO.
 **XEX:** `versions/V009T/out/ultra360_v009t.xex`, SHA-256 `92598f157f1d99e2a552b01ceb9aa24fd383b9b9032e4fd373468698a7637b28`.
 **Próxima tarefa:** abrir a V009T no console. Se for recusada, a próxima suspeita é assinatura e cifra; se abrir e parar, o registro mostra a etapa.
+
+## V009T no console e V009T2 — 29/12/2026
+**Console:** a V009T abriu (XEX_BOOT_TESTED no aparelho). Tudo passou menos o vídeo: tela preta, GPU parada, console travado.
+**Feito na V009T2:** partida da GPU, troca de tela, redimensionador e treino da memória interna refeitos na ordem da D3D oficial; microcódigo lido de arquivo pessoal; registro da etapa em que a GPU parar. Tabela em `versions/V009T2/docs/RESULTADO_CONSOLE.md`.
+**Testes:** jogo, UMR, plataforma (com o redimensionador) e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
+**XEX:** `versions/V009T2/out/ultra360_v009t2.xex`, SHA-256 `18831f5738236a659eca8f867efce598e6aefc4bf9e8d3133715686a70f996b4`.
+**Próxima tarefa:** abrir a V009T2 no console e ler o registro.
