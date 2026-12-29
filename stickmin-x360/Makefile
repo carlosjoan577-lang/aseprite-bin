@@ -7,10 +7,19 @@ MENU      ?= menu.xpk
 CODE      ?= code.xpk
 GEN       ?= gen
 
+# Checkouts of https://github.com/xenosworks/xsdk and https://github.com/xenosworks/vulkan4xenon, and the compiler
+# that xSDK's tools/toolchain/build.sh installs.
+XSDK           ?= third_party/xsdk
+V4X            ?= third_party/vulkan4xenon
+XSDK_TOOLCHAIN ?= $(HOME)/xsdk-gcc
+GLSLANG        ?= glslangValidator
+TITLE          := --title-id 0x53445333 --title-name "Supreme Duelist Stickman"
+XPREFIX        := $(XSDK_TOOLCHAIN)/bin/powerpc-xsdk-elf-
+
 FLAGS := -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -I$(BOX2D_DIR)/include -I$(BOX2D_DIR)/src -Isrc -I$(GEN)
 B2SRC  = $(shell find $(BOX2D_DIR)/src -name '*.cpp' ! -path '*/rope/*')
 
-.PHONY: xex host ppc check clean
+.PHONY: xex host ppc check package clean
 xex: $(OUT)/default.xex
 host: $(OUT)/stick-host $(OUT)/menu-host
 ppc: $(OUT)/stick-ppc
@@ -33,14 +42,12 @@ $(OUT)/$(1)/libbox2d.a: $(BOX2D_DIR)/include/box2d/box2d.h
 endef
 
 PPC_PREFIX ?= powerpc-linux-gnu-
-# r13 and r2 belong to the console kernel, and nothing sets up small data areas.
-XEXFLAGS := -mcpu=powerpc -mhard-float -mno-altivec -fno-pic -fno-pie -G0 -msdata=none \
-            -ffixed-r2 -ffixed-r13 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector \
-            -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -U_FORTIFY_SOURCE -DNDEBUG
+XEXFLAGS := -std=gnu++17 -mcpu=cell -fno-pic -I$(XSDK)/include -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include \
+            -I$(OUT)/xex
 
 $(eval $(call objs,host,$(CXX),,ar))
 $(eval $(call objs,ppc,$(PPC_PREFIX)g++,,$(PPC_PREFIX)ar))
-$(eval $(call objs,xex,$(PPC_PREFIX)g++,$(XEXFLAGS),$(PPC_PREFIX)ar))
+$(eval $(call objs,xex,$(XPREFIX)g++,$(XEXFLAGS),$(XPREFIX)ar))
 
 HOSTOBJ := pack.o sim.o draw.o main_host.o detmath.o libbox2d.a
 WRAP    := -Wl,--wrap=sinf,--wrap=cosf,--wrap=sincosf,--wrap=atan2f,--wrap=expf
@@ -52,34 +59,48 @@ $(OUT)/stick-host: $(addprefix $(OUT)/host/,$(HOSTOBJ))
 $(OUT)/stick-ppc: $(addprefix $(OUT)/ppc/,$(HOSTOBJ))
 	$(PPC_PREFIX)g++ -static $(WRAP) $^ -o $@
 
-$(OUT)/xex/kernel.o: src/xex/kernel.S
-	@mkdir -p $(@D)
-	$(PPC_PREFIX)gcc -mcpu=powerpc -c $< -o $@
-$(OUT)/xex/rt.o: src/xex/rt.cpp $(wildcard src/xex/*.h)
-	@mkdir -p $(@D)
-	$(PPC_PREFIX)g++ $(FLAGS) $(XEXFLAGS) -ffreestanding -fno-tree-loop-distribute-patterns -c $< -o $@
-$(OUT)/xex/main_xex.o: $(wildcard src/xex/*.h)
-$(OUT)/xex/selftest.o: src/main_xex.cpp $(wildcard src/*.h src/vm/*.h src/xex/*.h)
-	@mkdir -p $(@D)
-	$(PPC_PREFIX)g++ $(FLAGS) $(XEXFLAGS) -DSTICK_SELFTEST -w -c $< -o $@
+# --- the XEX, on xSDK and Vulkan4Xenon
+XSDK_LIB := $(XSDK)/build/libxsdk.a
+V4X_LIB  := $(V4X)/build/libvulkan4xenon.a
+$(XSDK_LIB) $(XSDK)/build/host/libxsc.so &:
+	$(MAKE) -C $(XSDK) TOOLCHAIN=$(abspath $(XPREFIX)) build/libxsdk.a build/host/libxsc.so
+$(V4X_LIB): $(XSDK_LIB)
+	$(MAKE) -C $(V4X) XSDK=$(abspath $(XSDK)) TOOLCHAIN=$(abspath $(XPREFIX)) build/libvulkan4xenon.a
 
-XEXOBJ := $(addprefix $(OUT)/xex/,kernel.o rt.o xex/string.o pack.o sim.o draw.o detmath.o $(VMOBJ) libbox2d.a)
-$(OUT)/stick.elf: $(OUT)/xex/main_xex.o $(XEXOBJ) src/xex/xex.ld
-$(OUT)/selftest.elf: $(OUT)/xex/selftest.o $(XEXOBJ) src/xex/xex.ld
-$(OUT)/stick.elf $(OUT)/selftest.elf:
-	$(PPC_PREFIX)g++ -static -nostdlib -no-pie -Wl,--gc-sections,--build-id=none,-Map,$@.map $(WRAP) \
-	  -T src/xex/xex.ld $(filter %.o %.a,$^) -lgcc -o $@
-$(OUT)/default.xex: $(OUT)/stick.elf tools/mkxex.py
-	python3 tools/mkxex.py --stack 0x80000 $< -o $@
-$(OUT)/selftest.xex: $(OUT)/selftest.elf tools/mkxex.py
-	python3 tools/mkxex.py --stack 0x80000 $< -o $@
-$(OUT)/xexrun: tools/xexrun.cpp src/xex/kernel.h
+$(OUT)/xex/screen_shaders.h $(OUT)/xex/screen_shaders.c &: $(wildcard src/xbox/shaders/*) $(XSDK)/build/host/libxsc.so
 	@mkdir -p $(@D)
-	$(PPC_PREFIX)g++ -std=c++17 -O2 -Wall -fno-pie -no-pie -static -D_FILE_OFFSET_BITS=64 -Isrc $< -o $@ -pthread
+	python3 $(V4X)/tools/build_shaders.py --xost $(XSDK)/xenos-toolchain --glslang $$(which $(GLSLANG)) \
+	  --output $(OUT)/xex/screen_shaders src/xbox/shaders/screen.vert src/xbox/shaders/screen.frag
+$(OUT)/xex/screen_shaders.o: $(OUT)/xex/screen_shaders.c
+	$(XPREFIX)gcc -std=gnu17 -O2 -mcpu=cell -fno-pic -I$(XSDK)/include -I$(V4X)/include \
+	  -I$(V4X)/third_party/vulkan-headers/include -c $< -o $@
+$(OUT)/xex/xbox/video.o: $(OUT)/xex/screen_shaders.h
+$(OUT)/xex/main_xex.o $(OUT)/xex/xbox/platform.o $(OUT)/xex/xbox/video.o: $(wildcard src/xbox/*.h)
+$(OUT)/xex/selftest.o: src/main_xex.cpp $(wildcard src/*.h src/vm/*.h src/xbox/*.h)
+	@mkdir -p $(@D)
+	$(XPREFIX)g++ $(FLAGS) $(XEXFLAGS) -DSTICK_SELFTEST -w -c $< -o $@
 
-check: host ppc $(OUT)/default.xex $(OUT)/selftest.xex $(OUT)/xexrun
+XEXOBJ := $(addprefix $(OUT)/xex/,xbox/platform.o pack.o sim.o draw.o detmath.o $(VMOBJ) libbox2d.a)
+$(OUT)/default.elf: $(OUT)/xex/main_xex.o $(OUT)/xex/xbox/video.o $(OUT)/xex/screen_shaders.o $(XEXOBJ) $(V4X_LIB) $(XSDK_LIB)
+$(OUT)/selftest.elf: $(OUT)/xex/selftest.o $(XEXOBJ) $(XSDK_LIB)
+$(OUT)/default.elf $(OUT)/selftest.elf:
+	$(XPREFIX)g++ -mcpu=cell -fno-pic -static -nostdlib -T $(XSDK)/src/xsdk.ld -Wl,-Map,$@.map $(WRAP) \
+	  $(filter-out $(XSDK_LIB),$^) -Wl,--start-group -lstdc++ $(XSDK_LIB) -lc -lm -lgcc -Wl,--end-group -o $@
+	$(XPREFIX)objdump -d $@ | python3 $(XSDK)/tools/xenia_scan.py
+$(OUT)/%.xex: $(OUT)/%.elf
+	python3 $(XSDK)/tools/elf2xex.py $(TITLE) $< $@
+
+# What goes to the console, with the notices the binary has to carry.
+package: $(OUT)/default.xex
+	rm -rf $(OUT)/SupremeDuelistX360 && mkdir -p $(OUT)/SupremeDuelistX360
+	cp $(OUT)/default.xex $(PACK) $(MENU) $(CODE) $(OUT)/SupremeDuelistX360/
+	cat $(XSDK)/THIRD_PARTY_NOTICES.md $(V4X)/THIRD_PARTY_NOTICES.md $(XSDK)/LICENSE $(V4X)/LICENSE \
+	  $(BOX2D_DIR)/LICENSE > $(OUT)/SupremeDuelistX360/NOTICES.txt
+	cd $(OUT) && rm -f SupremeDuelistX360.zip && zip -qr SupremeDuelistX360.zip SupremeDuelistX360
+
+check: host ppc $(OUT)/default.xex $(OUT)/selftest.xex
 	seq 0 14 | xargs -P4 -I{} sh tools/check.sh $(OUT) $(PACK) {}
-	sh tools/check_xex.sh $(OUT) $(PACK) $(MENU) $(CODE)
+	sh tools/check_xex.sh $(OUT) $(PACK) $(MENU) $(CODE) $(XSDK)
 
 clean:
 	rm -rf $(OUT)

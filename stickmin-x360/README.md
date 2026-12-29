@@ -1,7 +1,8 @@
 # stickmin-x360
 
 Reconstrução do Supreme Duelist Stickman 4.0.7 (`com.Neurononfire.SupremeDuelist`, versionCode 590) para
-Xbox 360, como título `.xex` nativo do kernel do console. O repositório não contém nenhum asset do jogo: o conversor lê o seu APK.
+Xbox 360, como título `.xex` nativo sobre o [xSDK](https://github.com/xenosworks/xsdk) (toolchain, runtime, arquivos, threads,
+áudio e empacotador) e o [Vulkan4Xenon](https://github.com/xenosworks/vulkan4xenon) (vídeo). O repositório não contém nenhum asset do jogo: o conversor lê o seu APK.
 
 ## Build
 
@@ -11,19 +12,21 @@ python3 -m venv venv && venv/bin/pip install UnityPy TypeTreeGeneratorAPI numpy 
 venv/bin/python tools/xpack.py jogo.apk -o stick.xpk        # arenas e armas; --help lista as opções
 PYTHON=venv/bin/python sh tools/vm/export.sh jogo.apk config.arm64_v8a.apk work   # menu: work/pk
 
-# 2. Compilador (Debian/Ubuntu); o Makefile baixa o Box2D v2.4.1
-sudo apt install g++-powerpc-linux-gnu qemu-user-static
+# 2. xSDK, Vulkan4Xenon e o compilador do xSDK (GCC 15.3 para powerpc-xsdk-elf, em ~/xsdk-gcc)
+git clone https://github.com/xenosworks/xsdk third_party/xsdk
+git clone https://github.com/xenosworks/vulkan4xenon third_party/vulkan4xenon
+sudo apt install glslang-tools
+(cd third_party/xsdk && bash tools/toolchain/build.sh)
 
-# 3. Título do console
+# 3. Título do console; o Makefile compila as duas bibliotecas e baixa o Box2D v2.4.1
 make xex GEN=work/pk/gen            # build/default.xex
 ```
 
 Copie `default.xex`, `stick.xpk`, `menu.xpk` e `code.xpk` para a mesma pasta (USB ou HD) e abra pelo Aurora, Freestyle ou XeXMenu.
-O XEX não é assinado: precisa de console com RGH ou JTAG.
+O XEX não é assinado: precisa de console com RGH ou JTAG. Quem distribuir o binário leva junto os avisos de
+`third_party/xsdk/THIRD_PARTY_NOTICES.md`.
 
-O XEX sai no formato retail (imagem criptografada, sem assinatura): o console precisa de RGH/JTAG ou equivalente. O título grava
-`stickmin.log` na própria pasta e mostra na tela o motivo quando não consegue iniciar. Se nem o log aparece, foi o sistema
-que recusou o XEX antes de executá-lo.
+O título grava `default.log` na própria pasta e mostra na tela o motivo quando não consegue iniciar.
 
 `work/` contém código e assets do jogo: não publique.
 
@@ -38,13 +41,13 @@ defina `STICK_WORK=work` e passe, por exemplo, `"+0.5|Canvas/CloseBtn|+0.5|1Play
 ## Verificação
 
 `make check GEN=work/pk/gen PACK=stick.xpk MENU=work/pk/menu.xpk CODE=work/pk/code.xpk` compara o hash de estado das 15 arenas entre a build nativa, a build PowerPC e o próprio XEX.
-Compara também 4 telas do menu, pixel a pixel, e o redesenho parcial com o completo. Confere os digests do XEX, vai do
-menu à luta e volta, e exibe 100 quadros por cada caminho de vídeo em `tools/xexrun.cpp`, que carrega a
-imagem sob qemu com os imports do kernel simulados.
+Compara também 4 telas do menu, pixel a pixel, e o redesenho parcial com o completo. Depois vai do menu à luta e volta em `tools/xexbench.py`, que lê o próprio `.xex`,
+faz o papel do kernel e segue os pacotes que chegam à GPU. A checagem pede também `apt install g++-powerpc-linux-gnu qemu-user-static`
+e, em `PYTHON`, um Python com `unicorn`, `numpy` e `pillow`.
 
-**Ainda não testado em console nem no Xenia.** O maior risco é o vídeo no hardware: sem o microcódigo da GPU, o quadro
-pronto é entregue direto ao controlador de display (`Video::flip_scanout` em `src/main_xex.cpp`). Em emulador, o título
-usa `VdSwap`. O desempenho do rasterizador na CPU do console também não foi medido.
+A bancada não é o console: aceita o XEX, mas o carregador real, o tempo da GPU e o controlador de display só se provam no hardware.
+
+O quadro continua pintado na CPU. `src/xbox/video.cpp` o envia a uma textura e desenha um retângulo sobre a tela pelo Vulkan4Xenon.
 
 ## Controles
 
@@ -95,4 +98,4 @@ O que **não** veio do jogo está nas constantes marcadas no topo de `src/sim.cp
 - O progresso não é gravado em disco: volta ao zero ao fechar o título.
 - Plataformas móveis, parallax e partículas: a arena é uma imagem estática com colisores fixos.
 - Armas em par (luvas, botas) usam só a peça da mão principal.
-- Vídeo é rasterizado na CPU e copiado para o framebuffer; a GPU Xenos não é usada.
+- A cena é rasterizada na CPU; a GPU só leva o quadro pronto à tela.

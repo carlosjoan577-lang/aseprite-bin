@@ -1,173 +1,28 @@
-// Xbox 360 title front end: runs on the console's own kernel (xboxkrnl/xam imports), loads game:\menu.xpk,
+// Xbox 360 title front end: built on xSDK and Vulkan4Xenon, loads game:\menu.xpk,
 // game:\code.xpk and game:\stick.xpk. The menu is the game's own code (src/vm); GO starts the port's fight (src/sim).
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 
+#include <unistd.h>
+
 #include "draw.h"
 #include "mixer.h"
 #include "vm/unity.h"
-#include "xex/kernel.h"
-#include "xex/rt.h"
-
-extern "C" {
-extern void (*__init_begin[])();
-extern void (*__init_end[])();
-Semaphore audio_ready;
-}
+#include "xbox/platform.h"
+#include "xbox/video.h"
+#include "xsdk/audio.h"
+#include "xsdk/kernel.h"
+#include "xsdk/log.h"
+#include "xsdk/thread.h"
 
 namespace {
 
-constexpr uint32_t kHeap = 96u << 20;
-
-uint64_t ticks() {
-    uint32_t hi, lo, again;
-    do asm volatile("mftbu %0\n\tmftb %1\n\tmftbu %2" : "=r"(hi), "=r"(lo), "=r"(again));
-    while (hi != again);
-    return uint64_t(hi) << 32 | lo;
-}
-
-void sleep_ms(int ms) {
-    int64_t t = int64_t(ms) * -10000;
-    KeDelayExecutionThread(1, 0, &t);
-}
-
-// Reads a file that sits next to the XEX. Any failure ends the title: nothing works without its data.
-uint8_t* load_file(const char* path, size_t& size) {
-    auto check = [&](bool ok, const char* what) {
-        if (!ok) rt::fatal(what, path);
-    };
-    uint16_t length = uint16_t(std::strlen(path));
-    AnsiString name{length, uint16_t(length + 1), path};
-    ObjectAttributes oa{kDosDevices, &name, 0x40};  // case insensitive
-    IoStatus io{};
-    uint32_t h;
-    // GENERIC_READ | SYNCHRONIZE, share read, FILE_OPEN, synchronous non-directory file
-    check(NtCreateFile(&h, 0x80100000, &oa, &io, nullptr, 0, 1, 1, 0x60) >= 0, "file not found");
-    FileNetworkOpenInfo info{};
-    check(NtQueryInformationFile(h, &io, &info, sizeof info, kFileNetworkOpenInfo) >= 0, "cannot stat the file");
-    check(info.size && info.size <= (400u << 20), "impossible file size");
-    size = size_t(info.size);
-    rt::log("loading", path);
-    uint8_t* data = static_cast<uint8_t*>(rt::reserve(size));
-    check(data, "not enough memory for the file");
-    for (uint64_t at = 0; at < size; at += io.information) {
-        io.information = 0;
-        uint32_t want = uint32_t(std::min<uint64_t>(size - at, 1 << 20));
-        check(NtReadFile(h, 0, nullptr, nullptr, &io, data + at, want, &at) >= 0 && io.information, "read error");
-    }
-    NtClose(h);
-    return data;
-}
-
-// --- video ---------------------------------------------------------------------------------------------------------
-
-volatile uint32_t& reg(uint32_t offset) { return *reinterpret_cast<volatile uint32_t*>(0x7FC80000u + offset); }
-
-// Display controller registers, named as in libxenon's xenos.h.
-enum : uint32_t {
-    CP_RB_WPTR = 0x0714,
-    D1GRPH_CONTROL = 0x6104,
-    D1GRPH_PRIMARY_SURFACE_ADDRESS = 0x6110,
-    D1GRPH_PITCH = 0x6120,
-    D1GRPH_X_END = 0x6134,
-    D1GRPH_Y_END = 0x6138,
-    D1GRPH_UPDATE = 0x6144,
-    D1MODE_V_COUNTER = 0x6530,
-};
-
-class Video {
-public:
-    const char* init() {
-        // An emulator has no scanout to redirect: its line counter never moves, and frames go through VdSwap.
-        // On the console the GPU microcode is not loaded, so the finished frame is handed to the display controller.
-        uint32_t line = reg(D1MODE_V_COUNTER);
-        scanout_ = false;
-        for (int i = 0; i < 8 && !scanout_; ++i) {
-            sleep_ms(3);
-            scanout_ = reg(D1MODE_V_COUNTER) != line;
-        }
-        if (scanout_) {
-            uint32_t w = reg(D1GRPH_X_END), h = reg(D1GRPH_Y_END), pitch = reg(D1GRPH_PITCH);
-            if (w >= 320 && w <= 1920 && h >= 240 && h <= 1088 && pitch >= w && pitch <= 2048 && pitch % 32 == 0) {
-                w_ = w; h_ = h; pitch_ = pitch;
-            } else {
-                return "unexpected display mode";
-            }
-        }
-        uint32_t bytes = pitch_ * ((h_ + 31) & ~31u) * 4;
-        for (uint32_t*& f : fb_) {
-            f = static_cast<uint32_t*>(
-                MmAllocatePhysicalMemoryEx(0, bytes, kPageReadWrite | kPageWriteCombine, 0, 0xFFFFFFFF, 0x1000));
-            if (!f) return "no memory for the framebuffer";
-            std::memset(f, 0, bytes);
-        }
-        if (!scanout_) {
-            ring_ = static_cast<uint32_t*>(MmAllocatePhysicalMemoryEx(0, kRingWords * 4, kPageReadWrite | kPageWriteCombine,
-                                                                      0, 0xFFFFFFFF, 0x1000));
-            if (!ring_) return "no memory for the ring buffer";
-            VdInitializeRingBuffer(MmGetPhysicalAddress(ring_), 9);  // log2 of the size in 8-byte units
-        }
-        for (uint32_t x = 0; x < w_; ++x) xt_[x] = ((x >> 5) << 10) + (x & 3) + (((x & 31) >> 2) << 3);
-        return nullptr;
-    }
-
-    const char* mode() const { return scanout_ ? "video: display controller" : "video: VdSwap"; }
-
-    // Surfaces are made of 32x32 tiles; the address swizzle is the one in libxenon's console_pset32.
-    void present(const draw::Target& t) {
-        uint32_t* fb = fb_[back_];
-        for (uint32_t x = 0; x < w_; ++x) xs_[x] = uint16_t(x * t.w / w_);
-        for (uint32_t y = 0; y < h_; ++y) {
-            const uint32_t* src = &t.px[size_t(y * t.h / h_) * t.w];
-            uint32_t yt = (y >> 5) * 32 * pitch_ + ((y & 1) << 2) + (((y & 31) >> 1) << 6), flip = (y & 8) << 2;
-            for (uint32_t x = 0; x < w_; ++x) fb[(yt + xt_[x]) ^ flip] = src[xs_[x]];
-        }
-        asm volatile("sync" ::: "memory");
-        if (scanout_) flip_scanout(fb);
-        else swap(fb);
-        back_ ^= 1;
-    }
-
-private:
-    static constexpr uint32_t kRingWords = 1024, kSwapWords = 64;
-
-    void flip_scanout(const uint32_t* fb) {
-        reg(D1GRPH_UPDATE) = 1;
-        reg(D1GRPH_CONTROL) = 2;  // 32 bpp, 8:8:8:8
-        reg(D1GRPH_PRIMARY_SURFACE_ADDRESS) = MmGetPhysicalAddress(fb);
-        reg(D1GRPH_UPDATE) = 0;
-        asm volatile("eieio; sync" ::: "memory");
-    }
-
-    void swap(const uint32_t* fb) {
-        uint32_t address = uint32_t(uintptr_t(fb)), format = 6 /* 8_8_8_8 */, rgb = 0;
-        uint32_t fetch[6] = {
-            2u | (pitch_ >> 5) << 22 | 1u << 31,          // texture, pitch, tiled
-            format | 2u << 6 | (address & 0xFFFFF000u),   // endian 8in32
-            (w_ - 1) | (h_ - 1) << 13,
-            (1u | 2u << 3 | 3u << 6 | 5u << 9) << 1,      // r,g,b,a = y,z,w,1: words are B<<24 | G<<16 | R<<8
-            0,
-            1u << 9,                                      // 2D
-        };
-        VdSwap(ring_ + wptr_, fetch, nullptr, nullptr, nullptr, &address, &format, &rgb, &w_, &h_);
-        wptr_ = (wptr_ + kSwapWords) % kRingWords;
-        asm volatile("sync" ::: "memory");
-        reg(CP_RB_WPTR) = wptr_;
-    }
-
-    uint32_t w_ = 1280, h_ = 720, pitch_ = 1280, wptr_ = 0;
-    uint32_t *fb_[2] = {}, *ring_ = nullptr;
-    uint32_t xt_[2048];
-    uint16_t xs_[2048];
-    int back_ = 0;
-    bool scanout_ = false;
-};
+using platform::sleep_ms;
 
 // --- audio ---------------------------------------------------------------------------------------------------------
 
-uint32_t audio_driver;
 Mixer* volatile playing;  // the menu and the fight have one each
 // Sounds on their way to the audio thread: one writer, one reader.
 struct { volatile int id, gain; } sounds[16];
@@ -177,34 +32,32 @@ void play(int id, int gain = 256) {
     if (id < 0 || sounds_in - sounds_out >= 16) return;
     sounds[sounds_in % 16].id = id;
     sounds[sounds_in % 16].gain = gain;
-    asm volatile("lwsync" ::: "memory");
+    __atomic_thread_fence(__ATOMIC_RELEASE);
     sounds_in = sounds_in + 1;
 }
 
-// The driver asks for 256 frames at a time: six planar float channels at 48 kHz, front left and right first.
-void audio_main(void*) {
-    static uint8_t pcm[256 * 4];
-    static float out[6 * 256] __attribute__((aligned(128)));
-    for (;;) {
-        KeWaitForSingleObject(&audio_ready, 3, 1, 0, nullptr);
+uint32_t audio_main(void*) {
+    static uint8_t pcm[XSDK_AUDIO_FRAME_SAMPLES * 4];
+    float* out;
+    while (NT_SUCCESS(xsdk_audio_next_frame(1000, &out))) {
         Mixer& mixer = *playing;
         for (; sounds_out != sounds_in; sounds_out = sounds_out + 1) mixer.play(sounds[sounds_out % 16].id, sounds[sounds_out % 16].gain);
-        mixer.mix(pcm, 256);
-        for (int i = 0; i < 256; ++i)
+        mixer.mix(pcm, XSDK_AUDIO_FRAME_SAMPLES);
+        std::fill(out, out + XSDK_AUDIO_FRAME_FLOATS, 0.0f);
+        for (int i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; ++i)
             for (int ch = 0; ch < 2; ++ch) {
                 const uint8_t* b = pcm + i * 4 + ch * 2;
-                out[ch * 256 + i] = float(int16_t(uint16_t(b[0] | b[1] << 8))) * (1.0f / 32768.0f);
+                out[ch * XSDK_AUDIO_FRAME_SAMPLES + i] = float(int16_t(uint16_t(b[0] | b[1] << 8))) * (1.0f / 32768.0f);
             }
-        XAudioSubmitRenderDriverFrame(audio_driver, out);
+        xsdk_audio_queue_frame();
     }
+    return 0;
 }
 
 void audio_start() {
-    KeInitializeSemaphore(&audio_ready, 0, 0x7FFFFFFF);
-    uint32_t handle, id;
-    if (ExCreateThread(&handle, 0x10000, &id, nullptr, audio_main, nullptr, 0x20000000 /* hardware thread 5 */) < 0) return;
-    void* client[2] = {reinterpret_cast<void*>(audio_callback), nullptr};
-    if (XAudioRegisterRenderDriverClient(client, &audio_driver) < 0) rt::log("no audio");
+    HANDLE thread;
+    if (!NT_SUCCESS(xsdk_audio_open(0)) || !NT_SUCCESS(xsdk_thread_create_on(&thread, 0, audio_main, nullptr, 5)))
+        xsdk_log_write("no audio");
 }
 
 float axis(int16_t v) {
@@ -215,14 +68,17 @@ float axis(int16_t v) {
 // --- pads ----------------------------------------------------------------------------------------------------------
 
 struct Pads {
-    Gamepad now[2] = {}, old[2] = {};
+    INPUT_GAMEPAD now[2] = {}, old[2] = {};
     void read() {
         for (int i = 0; i < 2; ++i) {
-            InputState st{};
+            INPUT_STATE st{};
             old[i] = now[i];
-            now[i] = XamInputGetState(uint32_t(i), 0, &st) == 0 ? st.pad : Gamepad{};
+            now[i] = XamInputGetState(uint32_t(i), 0, &st) == ERROR_SUCCESS ? st.gamepad : INPUT_GAMEPAD{};
         }
-        if ((now[0].buttons & kStart) && (now[0].buttons & kBack)) XamLoaderTerminateTitle();
+        if ((now[0].buttons & INPUT_GAMEPAD_START) && (now[0].buttons & INPUT_GAMEPAD_BACK)) {
+            (void)xsdk_audio_close();
+            _exit(0);  // the other threads still use what static destructors would take away
+        }
     }
     bool down(int i, uint16_t b) const { return (now[i].buttons & b) && !(old[i].buttons & b); }
 };
@@ -240,7 +96,7 @@ void paint(void* p) {
 
 void paint(ui::Menu& menu, draw::Target& t) {
     Painting w{&menu, &t, menu.begin(t), 0, 0};
-    if (w.jobs) rt::parallel(paint, &w);
+    if (w.jobs) platform::parallel(paint, &w);
 }
 
 // The original is played with a finger. Here the left stick moves an arrow, the d-pad jumps between the things that
@@ -248,19 +104,19 @@ void paint(ui::Menu& menu, draw::Target& t) {
 class Cursor {
 public:
     void update(const Pads& p, float dt) {
-        const Gamepad& g = p.now[0];
-        float dx = axis(g.lx), dy = axis(g.ly);
+        const INPUT_GAMEPAD& g = p.now[0];
+        float dx = axis(g.thumb_lx), dy = axis(g.thumb_ly);
         x_ = std::min(1279.0f, std::max(0.0f, x_ + dx * std::fabs(dx) * 1100 * dt));
         y_ = std::min(719.0f, std::max(0.0f, y_ - dy * std::fabs(dy) * 1100 * dt));
-        if (p.down(0, kUp)) jump(0, -1);
-        if (p.down(0, kDown)) jump(0, 1);
-        if (p.down(0, kLeft)) jump(-1, 0);
-        if (p.down(0, kRight)) jump(1, 0);
-        float rx = axis(g.rx), ry = axis(g.ry);
-        bool drag = !(g.buttons & kA) && (rx != 0 || ry != 0);
+        if (p.down(0, INPUT_GAMEPAD_DPAD_UP)) jump(0, -1);
+        if (p.down(0, INPUT_GAMEPAD_DPAD_DOWN)) jump(0, 1);
+        if (p.down(0, INPUT_GAMEPAD_DPAD_LEFT)) jump(-1, 0);
+        if (p.down(0, INPUT_GAMEPAD_DPAD_RIGHT)) jump(1, 0);
+        float rx = axis(g.thumb_rx), ry = axis(g.thumb_ry);
+        bool drag = !(g.buttons & INPUT_GAMEPAD_A) && (rx != 0 || ry != 0);
         if (drag) { drag_x_ -= rx * 900 * dt; drag_y_ += ry * 900 * dt; }
         else drag_x_ = drag_y_ = 0;
-        unity::pointer(x_ + drag_x_, y_ + drag_y_, drag || (g.buttons & kA));
+        unity::pointer(x_ + drag_x_, y_ + drag_y_, drag || (g.buttons & INPUT_GAMEPAD_A));
     }
 
     // Drawn over the finished frame, which gets its pixels back after it has been shown.
@@ -309,9 +165,9 @@ private:
 };
 
 #ifdef STICK_SELFTEST
-// Same runs as tools/check.sh does with the host build, so the lines can be compared.
-void selftest(const pack::Pack& p) {
-    for (int a = 0; a < int(p.arenas.size()); ++a) {
+// Same runs as tools/check.sh does with the host build, so the lines can be compared. One part of every so many.
+void selftest(const pack::Pack& p, int part, int parts) {
+    for (int a = part; a < int(p.arenas.size()); a += parts) {
         sim::Game g(p, 1);
         g.load(a, a * 4, a * 4 + 2);
         int hits = 0;
@@ -320,7 +176,7 @@ void selftest(const pack::Pack& p) {
             g.step(in);
             hits += g.take_sound() >= 0;
         }
-        DbgPrint("arena=%s ticks=%d hits=%d wins=%d:%d hash=%08x\n", g.arena().name, 1000, hits, g.fighter(0).wins,
+        xsdk_log_write("arena=%s ticks=%d hits=%d wins=%d:%d hash=%08x", g.arena().name, 1000, hits, g.fighter(0).wins,
                  g.fighter(1).wins, unsigned(g.hash()));
     }
 }
@@ -331,18 +187,17 @@ void selftest(ui::Menu& menu) {
     draw::Target t{};
     static const char* const walk[] = {nullptr, "Canvas/CloseBtn", "1Player", "weapon_G/weapon_G"};
     for (const char* press : walk) {
-        if (press && !unity::press(press)) rt::fatal(press);
+        if (press && !unity::press(press)) platform::fatal(press);
         for (int i = 0; i < 30; ++i) unity::step(1.0f / 30);
         paint(menu, t);
         uint32_t h = 2166136261u;
         for (uint32_t v : t.px) h = (h ^ v) * 16777619u;
-        DbgPrint("menu=%s hash=%08x\n", press ? press : "start", unsigned(h));
+        xsdk_log_write("menu=%s hash=%08x", press ? press : "start", unsigned(h));
     }
 }
 #endif
 
 pack::Pack data, menu_sounds;
-Video video;
 
 // --- messages ------------------------------------------------------------------------------------------------------
 
@@ -361,7 +216,7 @@ constexpr Glyph kFont[] = {
     {'1', {4, 12, 4, 4, 4, 4, 14}},      {'2', {14, 17, 1, 2, 4, 8, 31}},     {'3', {30, 1, 1, 14, 1, 1, 30}},
     {'4', {2, 6, 10, 18, 31, 2, 2}},     {'5', {31, 16, 30, 1, 1, 17, 14}},   {'6', {14, 16, 16, 30, 17, 17, 14}},
     {'7', {31, 1, 2, 4, 8, 8, 8}},       {'8', {14, 17, 17, 14, 17, 17, 14}}, {'9', {14, 17, 17, 15, 1, 1, 14}},
-    {'.', {0, 0, 0, 0, 0, 12, 12}},      {':', {0, 12, 12, 0, 12, 12, 0}},    {'\\', {16, 16, 8, 4, 2, 1, 1}},
+    {'/', {1, 2, 2, 4, 8, 8, 16}}, {'.', {0, 0, 0, 0, 0, 12, 12}},      {':', {0, 12, 12, 0, 12, 12, 0}},    {'\\', {16, 16, 8, 4, 2, 1, 1}},
     {'-', {0, 0, 0, 31, 0, 0, 0}},
 };
 
@@ -384,7 +239,7 @@ void message(const char* title, const char* what, const char* detail) {
     write(t, 80, 260, title);
     write(t, 80, 330, what);
     write(t, 80, 380, detail);
-    video.present(t);
+    video::present(t);
 }
 
 void show_error(const char* what, const char* detail) {
@@ -401,9 +256,9 @@ int index_of(const char* name, uint32_t dice) {
 
 // Until Start or Back on the first pad.
 void fight(Pads& pads, const unity::Fight& f) {
-    static sim::Game g(data, uint32_t(ticks()));
+    static sim::Game g(data, uint32_t(platform::now_ns()));
     static Mixer mixer(data);
-    uint32_t dice = uint32_t(ticks());
+    uint32_t dice = uint32_t(platform::now_ns());
     int arena = int(dice / 7 % data.arenas.size()), weapon[2] = {index_of(f.weapon[0], dice / 11), index_of(f.weapon[1], dice / 13)};
     for (size_t i = 0; f.arena && i < data.arenas.size(); ++i)
         if (!std::strcmp(data.arenas[i].name, f.arena)) arena = int(i);
@@ -411,18 +266,18 @@ void fight(Pads& pads, const unity::Fight& f) {
     playing = &mixer;
 
     bool human[2] = {f.human[0], f.human[1]};
-    const uint64_t tick = KeQueryPerformanceFrequency() / 50;
-    uint64_t next = ticks();
+    const uint64_t tick = 1000000000 / 50;
+    uint64_t next = platform::now_ns();
     for (;;) {
         pads.read();
-        if (pads.down(0, kStart) || pads.down(0, kBack)) return;
-        if (pads.now[1].buttons & kStart) human[1] = true;  // player 2 joins; until then the AI plays
+        if (pads.down(0, INPUT_GAMEPAD_START) || pads.down(0, INPUT_GAMEPAD_BACK)) return;
+        if (pads.now[1].buttons & INPUT_GAMEPAD_START) human[1] = true;  // player 2 joins; until then the AI plays
 
         bool reload = false;
-        if (pads.down(0, kRB)) { ++arena; reload = true; }
-        if (pads.down(0, kLB)) { --arena; reload = true; }
+        if (pads.down(0, INPUT_GAMEPAD_RIGHT_SHOULDER)) { ++arena; reload = true; }
+        if (pads.down(0, INPUT_GAMEPAD_LEFT_SHOULDER)) { --arena; reload = true; }
         for (int i = 0; i < 2; ++i)
-            if (pads.down(i, kY)) {
+            if (pads.down(i, INPUT_GAMEPAD_Y)) {
                 weapon[0] = g.fighter(0).weapon_id;
                 weapon[1] = g.fighter(1).weapon_id;
                 ++weapon[i];
@@ -430,25 +285,25 @@ void fight(Pads& pads, const unity::Fight& f) {
             }
         if (reload) g.load(arena, weapon[0], weapon[1]);
 
-        uint64_t now = ticks();
-        while (now < next) { sleep_ms(1); now = ticks(); }
+        uint64_t now = platform::now_ns();
+        while (now < next) { sleep_ms(1); now = platform::now_ns(); }
         if (now > next + 4 * tick) next = now - 4 * tick;  // a slow frame must not snowball
         while (next <= now) {
             sim::Input in[2];
             for (int i = 0; i < 2; ++i) {
                 if (!human[i]) { in[i] = g.ai(i); continue; }
-                const Gamepad& p = pads.now[i];
-                in[i].move = axis(p.lx);
-                in[i].aim_x = axis(p.rx);
-                in[i].aim_y = axis(p.ry);
-                in[i].jump = (p.buttons & kA) != 0;
+                const INPUT_GAMEPAD& p = pads.now[i];
+                in[i].move = axis(p.thumb_lx);
+                in[i].aim_x = axis(p.thumb_rx);
+                in[i].aim_y = axis(p.thumb_ry);
+                in[i].jump = (p.buttons & INPUT_GAMEPAD_A) != 0;
             }
             g.step(in);
             play(g.take_sound());
             next += tick;
         }
         draw::frame(screen, g, data);
-        video.present(screen);
+        video::present(screen);
     }
 }
 
@@ -456,17 +311,16 @@ void fight(Pads& pads, const unity::Fight& f) {
 void menu_loop(ui::Menu& menu, Pads& pads) {
     static Mixer mixer(menu_sounds);
     static Cursor cursor;
-    const uint32_t second = KeQueryPerformanceFrequency();
-    const uint64_t frame = second / 30;
-    uint64_t next = ticks(), last = next - frame;
+    const uint64_t frame = 1000000000 / 30;
+    uint64_t next = platform::now_ns(), last = next - frame;
     screen.px.clear();  // the fight painted over it
     playing = &mixer;
     while (!unity::scene()) {
         pads.read();
-        uint64_t now = ticks();
-        while (now < next) { sleep_ms(1); now = ticks(); }
+        uint64_t now = platform::now_ns();
+        while (now < next) { sleep_ms(1); now = platform::now_ns(); }
         next = std::max(next + frame, now);
-        float dt = std::min(0.1f, float(uint32_t(now - last)) / float(second));
+        float dt = std::min(0.1f, float(now - last) * 1e-9f);
         last = now;
         cursor.update(pads, dt);
         unity::step(dt);
@@ -477,44 +331,42 @@ void menu_loop(ui::Menu& menu, Pads& pads) {
         mixer.music(track, int(volume * 256));
         paint(menu, screen);
         cursor.draw(screen);
-        video.present(screen);
+        video::present(screen);
         cursor.undo(screen);
     }
 }
 
 }  // namespace
 
-extern "C" [[noreturn]] void xex_main() {
-    if (!rt::heap_init(kHeap)) rt::fatal("no memory for the heap");
-    for (auto f = __init_begin; f != __init_end; ++f) (*f)();
-    rt::log("started");
-    if (!rt::start_workers()) rt::log("painting on one core");
+int main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) {
+    xsdk_log_write("started");
+    if (!platform::start_workers()) xsdk_log_write("painting on one core");
 #ifndef STICK_SELFTEST
-    if (const char* err = video.init()) rt::fatal(err);
-    rt::log(video.mode());
-    rt::show_error = show_error;
+    if (const char* err = video::init()) platform::fatal("no display:", err);
+    platform::show_error = show_error;
     message("loading", "", "");
 #endif
 
     size_t size = 0;
-    uint8_t* file = load_file("game:\\stick.xpk", size);
-    if (const char* err = pack::parse(file, size, data)) rt::fatal(err);
+    uint8_t* file = platform::load_file("game:/stick.xpk", size);
+    if (const char* err = pack::parse(file, size, data)) platform::fatal(err);
     static ui::Menu menu;
-    file = load_file("game:\\menu.xpk", size);
-    if (const char* err = menu.parse(file, size)) rt::fatal(err);
-    file = load_file("game:\\code.xpk", size);
-    if (const char* err = vm::load(file, size)) rt::fatal(err);
-    if (const char* err = unity::start(menu)) rt::fatal(err);
+    file = platform::load_file("game:/menu.xpk", size);
+    if (const char* err = menu.parse(file, size)) platform::fatal(err);
+    file = platform::load_file("game:/code.xpk", size);
+    if (const char* err = vm::load(file, size)) platform::fatal(err);
+    if (const char* err = unity::start(menu)) platform::fatal(err);
 #ifdef STICK_SELFTEST
-    vm::report = [](const char* line) { if (!std::strncmp(line, "bad access", 10) || !std::strncmp(line, "exception", 9)) DbgPrint("%s\n", line); };
-    selftest(menu);
-    selftest(data);
-    XamLoaderTerminateTitle();
+    vm::report = [](const char* line) { if (!std::strncmp(line, "bad access", 10) || !std::strncmp(line, "exception", 9)) xsdk_log_write("%s", line); };
+    const int part = argc > 2 ? std::atoi(argv[1]) : 0, parts = argc > 2 ? std::atoi(argv[2]) : 1;
+    if (!part) selftest(menu);
+    selftest(data, part, std::max(parts, 1));
+    return 0;
 #endif
     const vm::Table& clips = vm::tables[vm::kAudio];
     for (uint32_t i = 0; i < clips.rows; ++i) menu_sounds.sounds.push_back({{}, vm::pcm + clips[i][0], clips[i][1]});
 
-    rt::log("menu ready");
+    xsdk_log_write("menu ready");
     static Pads pads;
     bool audio = false;
     for (;;) {
