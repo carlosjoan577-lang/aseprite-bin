@@ -2,6 +2,8 @@
 import struct,collections,bisect
 from unity import *
 GAME='Assembly-CSharp.dll'; LIFE={'Awake','OnEnable','Start','Update','OnDisable','LateUpdate','FixedUpdate','OnDestroy','OnBecameVisible','OnBecameInvisible'}
+EVENTS={'OnCollisionEnter2D','OnCollisionStay2D','OnCollisionExit2D','OnTriggerEnter2D','OnTriggerStay2D','OnTriggerExit2D','OnPointerDown','OnPointerUp','OnPointerEnter','OnPointerExit','OnBeginDrag','OnDrag','OnEndDrag'}   # one argument
+ADDED=('skinSpriteAsk','weaponSpriteAsk','waterCollChange','absoluteMove','S_GameMode_SinglePlayer')   # AddComponent<T>
 al=Emu.code
 def size(a): i=bisect.bisect_right(al,a); return (al[i] if i<len(al) else a+4)-a
 def words(a): n=size(a); return struct.unpack_from('<%dI'%(n//4),so.d,so.off(a))
@@ -21,9 +23,11 @@ def gmeth(a):
         return m if types[m['t']]['n'].startswith('DailyRewardsCore') and m['n']!='get_instance' else None
 def closure(e,extra=()):
     hle=set(e.H); roots=set(extra); SV=set(STR.values())
-    scr={v[0] for (F,p),v in DB.items() if F==e.F and v and v[1] and 'm_Script' in v[1] and v[0] in tname and types[tname[v[0]]]['img']==GAME and sn(v[0]) not in SKIP}|{'skinSpriteAsk','weaponSpriteAsk'}   # the last two are added by code
+    scr={v[0] for (F,p),v in DB.items() if F==e.F and v and v[1] and 'm_Script' in v[1] and v[0] in tname and types[tname[v[0]]]['img']==GAME and sn(v[0]) not in SKIP}|set(ADDED)
     for m in midx.values():
-        if m['a'] and full(m['t']) in scr and (m['n'] in LIFE or m['n'] in SV and m['pc']==0): roots.add(m['a'])
+        if m['a'] and full(m['t']) in scr and (m['n'] in LIFE or m['n'] in EVENTS and m['pc']==1 or m['n'] in SV and m['pc']==0): roots.add(m['a'])
+    for n in ADDED:
+        for m in byname[(n,'.ctor')]: roots.add(m['a'])
     for n in scr:
         k=e.kl(('t',tname[n]))
         for i in range(tdef[tname[n]][21]):

@@ -5,12 +5,14 @@ import argparse,struct,contextlib,io,zlib,logging
 from pathlib import Path
 from closure import *
 from explore import *
-import recomp,catalog,xmenu,xpack,struct
+import recomp,catalog,xmenu,xpack,struct,world,art
 import numpy as np
 from work import W as W_
+from il2 import s as s_md
 logging.basicConfig(level=logging.INFO,format='%(message)s'); log=logging.getLogger('xvm')
-KIND={'Transform':0,'RectTransform':0,'Image':1,'TextMeshProUGUI':2,'TextMeshPro':2,'Text':3,'SpriteRenderer':4,'TextMesh':5,'MeshRenderer':6,'Button':7,'BoxCollider2D':8,'CircleCollider2D':8,'AudioSource':9,'Scrollbar':10,'ScrollRect':11,'TMP_InputField':12,'Toggle':13,'Dropdown':14,'Canvas':15,'CanvasRenderer':16,'GridLayoutGroup':17,'HorizontalLayoutGroup':17,'ContentSizeFitter':18,'EventTrigger':19,'LayoutElement':20,'Outline':21,'Mask':22,'RectMask2D':22}
+KIND={'Transform':0,'RectTransform':0,'Image':1,'TextMeshProUGUI':2,'TextMeshPro':2,'Text':3,'SpriteRenderer':4,'TextMesh':5,'MeshRenderer':6,'Button':7,'BoxCollider2D':8,'CircleCollider2D':8,'AudioSource':9,'Scrollbar':10,'ScrollRect':11,'TMP_InputField':12,'Toggle':13,'Dropdown':14,'Canvas':15,'CanvasRenderer':16,'GridLayoutGroup':17,'HorizontalLayoutGroup':17,'ContentSizeFitter':18,'EventTrigger':19,'LayoutElement':20,'Outline':21,'Mask':22,'RectMask2D':22,**world.WORLD}
 SCRIPT=40; OTHER=41
+RUNTIME=['UnityEngine.EventSystems.PointerEventData','UnityEngine.Collision2D','UnityEngine.Gradient','UnityEngine.AsyncOperation','UnityEngine.Camera','UnityEngine.Rigidbody2D','UnityEngine.Transform','System.Int32']   # classes of objects the engine makes
 class Live(xmenu.Scene):
     """the emulated scene in the shape the exporter wants"""
     def __init__(s,e):
@@ -26,16 +28,31 @@ class LiveAssets(xmenu.Assets):
         if isinstance(p,tuple): return s.e.pid.get(p[1])
         return super().ref(file,p)
     def get(s,file,pid): return DB.get((file,pid))
+def enum_of(ti):
+    """(value, name) of the constants of an enum"""
+    d0,n=s_md['fieldDef']; data=s_md['fpData'][0]; T=types[ti]; out=[]
+    if not hasattr(enum_of,'map'): enum_of.map={f:o for f,_t,o in(struct.unpack_from('<iii',b,d0+12*i) for i in range(n//12))}
+    for k,f in enumerate(fields(ti)):
+        if not f[3]: continue
+        o=enum_of.map.get(T['fs']+k,-1)
+        if o<0: out.append((0,f[1])); continue
+        at=data+o; x=b[at]
+        if x<0x80: v=x
+        elif x<0xc0: v=(x&0x3f)<<8|b[at+1]
+        elif x<0xe0: v=(x&0x1f)<<24|b[at+1]<<16|b[at+2]<<8|b[at+3]
+        elif x==0xf0: v=struct.unpack_from('<I',b,at+1)[0]
+        else: v=0xffffffff
+        out.append((-(v>>1)-1 if v&1 else v>>1,f[1]))
+    return sorted(out)
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('-o',default=W_+'pk'); ap.add_argument('--no-images',action='store_true'); args=ap.parse_args(); os.makedirs(args.o,exist_ok=True)
     with contextlib.redirect_stdout(io.StringIO()): e=U()
     import UnityPy
     A=LiveAssets.__new__(LiveAssets); A.e=e; A.ext=ext; A.files={}
-    import zipfile
-    with zipfile.ZipFile(W_+'game.apk') as z: A.env=UnityPy.load(z.read('assets/bin/Data/data.unity3d')); res=z.read('assets/bin/Data/sharedassets1.resource')
+    A.env=UnityPy.load(open(W_+'apk/assets/bin/Data/data.unity3d','rb').read())
     for f in A.env.files.values(): A.files.update(getattr(f,'files',{}))
     from UnityPy.streams import EndianBinaryReader
-    A.env.register_cab('sharedassets1.resource',EndianBinaryReader(res))
+    for n in('sharedassets1.resource','sharedassets2.resource','sharedassets3.resource'): A.env.register_cab(n,EndianBinaryReader(open(W_+'apk/assets/bin/Data/'+n,'rb').read()))
     # addressable sprites: list position -> sprite of the bundle
     bun={}; addr_tab=[]
     def bundle(n):
@@ -75,12 +92,33 @@ def main():
         if k[0]!=e.F and v and v[0]=='GameObject' and not any(s_ in v[1]['m_Name'] for s_ in('Wifi','Network','Map','Player','Match','WIfi')) or k[0]!=e.F and v and v[0]=='GameObject' and v[1]['m_Name']=='PlayerData':
             n=len(e.log); g,_=e.clone(e.obj[k]); e.go[g]['m_Name']=v[1]['m_Name']; e.go[g]['prefab']=1; tmpl[e.obj[k]]=g
     log.info('prefabs %d: %s',len(tmpl),[e.go[g]['m_Name'] for g in tmpl.values()])
+    wd=world.World(e); wd.bring()
+    for n in RUNTIME: e.kl(('t',tname[n]))
+    A.packs=UnityPy.load(*[W_+'apk/assets/aa/Android/'+n for n in os.listdir(W_+'apk/assets/aa/Android') if any(x in n for x in('mapgroup','weapongroup','skingroup','skinassets','mappreview','builtinsh','music'))])
+    for f in A.packs.files.values(): A.files.update({k:v for k,v in getattr(f,'files',{}).items() if hasattr(v,'objects')})
     for g in list(e.go):
         if g not in e.s.t_of: continue
         e.mo(g)
         for c in e.go[g]['m_Component']: e.mo(c['component']['m_PathID'])
     for K,n in addr_tab:
         for i in range(n): e.mo(i+1,K)
+    built=collections.Counter(); failed=collections.Counter()
+    for g in [h for r in list(e.go) if e.go[r].get('prefab') for h in e.subtree(r)]:   # fields without a serialized value get it from the constructor
+        for c in e.go[g]['m_Component']:
+            p=e.mo(c['component']['m_PathID']); v=DB.get((e.F,c['component']['m_PathID']))
+            if not p or not v or not v[1] or 'm_Script' not in v[1] or v[0] not in tname or types[tname[v[0]]]['img']!=GAME: continue
+            cc=byname.get((v[0],'.ctor')); keep=[]; ti=tname[v[0]]
+            if not cc or not cc[0]['a']: continue
+            while ti is not None:
+                for f in fields(ti):
+                    if not f[2] and not f[3] and f[0]>=0x18 and f[1] in v[1]: keep.append((p+f[0],bytes(e.u.mem_read(p+f[0],e.fsize(f[4],f[5])))))
+                pp=tdef[ti][4]; ti=cls(ty(pp)[1]) if pp>=0 else None
+            try:
+                with contextlib.redirect_stdout(io.StringIO()): e.call(cc[0]['a'],[p])
+                built[v[0]]+=1
+            except Exception as x: failed[v[0]+' '+str(x)[:90].replace('\n',' ')]+=1
+            for a_,b_ in keep: e.u.mem_write(a_,b_)
+    log.info('constructors: %d objects of %d classes, failed %s',sum(built.values()),len(built),dict(failed))
     live=Live(e)
     # everything that carries a modified local position keeps it
     class Solver(xmenu.Solver):
@@ -90,7 +128,9 @@ def main():
     xmenu.Solver,xmenu.Scene=Solver,lambda a,f:live
     ns=argparse.Namespace(default_font=('sharedassets0.assets',20),legacy_font=('sharedassets1.assets',575))
     # sprites that only code refers to
-    keep=[k for k in e.obj if DB.get(k) and DB[k][0]=='Sprite']
+    keep=[k for k in e.obj if DB.get(k) and DB[k][0]=='Sprite']; far=art.Art(args.o+'/art.xpk'); near=xmenu.Out.pixels
+    def pixels(s,ref,im): return far.put(im) if ref[0].startswith('CAB') or ref[0]=='sharedassets2.assets' else near(s,ref,im)
+    xmenu.Out.pixels=pixels
     old=xmenu.Out.__init__
     def ini(s,a):
         old(s,a)
@@ -100,12 +140,23 @@ def main():
         for p,t,c in live.comps.get(g,()):
             if t=='SpriteRenderer' and 'm_FlipX' not in c: c.update(m_FlipX=0,m_FlipY=0)
     s,out,nodes,draws,mats,buttons,index=xmenu.export(A,ns)
+    props=world.Props(wd,A,out)   # its pictures have to be known before the table of images is written
+    for g in e.go:
+        for c in e.go[g]['m_Component']:
+            v=DB.get((e.F,c['component']['m_PathID']))
+            if v and v[1] and v[0] in('LineRenderer','ParticleSystemRenderer'): props.material(v[1]['m_Materials']); props.material(v[1]['m_Materials'][1:])
+    for p,d in list(e.data.items()):   # curves and gradients that scripts evaluate: the native pointer becomes a place in the table of parameters
+        if isinstance(d,dict) and e.q(p+16)==0 and e.q(p) in e.kinfo:
+            n_=e.tn(p)
+            if n_=='UnityEngine.AnimationCurve' and 'm_Curve' in d: e.wq(p+16,props.add(props.curve(d)))
+            if n_=='UnityEngine.Gradient' and 'm_NumColorKeys' in d: e.wq(p+16,props.add(props.grad(d)))
     tables=[out.images,out.fonts,mats,nodes,draws]; recs=[b''.join(struct.pack('>%dI'%len(r),*[x&0xffffffff if isinstance(x,int) else x for x in r]) for r in t) for t in tables]
     head=12+8*len(tables)+4; at=head; dirs=b''
     for t,r in zip(tables,recs): dirs+=struct.pack('>2I',len(t),at); at+=len(r)
     at=(at+31)&~31
     with open(args.o+'/menu.xpk','wb') as f: f.write(struct.pack('>4s2I',b'XPM1',1,at+len(out.blob))+dirs+struct.pack('>I',at)+b''.join(recs).ljust(at-head,b'\0')+out.blob)
     log.info('menu.xpk %.1f MB, %d nodes',(at+len(out.blob))/1e6,len(nodes))
+    log.info('art.xpk %.1f MB',far.at/1e6)
     # --- code
     drawof={}
     for g,n in index.items(): drawof[n]=nodes[n][3]
@@ -149,6 +200,7 @@ def main():
         if o[0]=='MI':
             v=e.q(p)
             if v in e.H: ind.add(v)
+    ind.add(byname[('UnityEngine.EventSystems.PointerEventData','get_position')][0]['a'])
     ind|={m['a'] for n in LIFE for m in byname.get(('imageLoader',n),[]) if m['a'] in e.H}   # called by the engine
     for a in ind: imps.setdefault(a,len(imps))
     def nm(a):
@@ -191,6 +243,13 @@ def main():
             if a:
                 n,ix=a[0]; ix=ix if isinstance(ix,int) else None; e.wq(p+0x30,tclass(n,ix)); e.wq(p+0x38,e.kl(('arr',n,ix))); sz,kd=elem(n,ix); e.wr(p+0x4c,'<II',sz) if 0 else e.wr(p+0x4c,'<I',sz); e.wr(p+0x50,'<I',kd)
                 if ('gen','List<%s>'%n,ti_List) in e.klass or full(m['t'])=='System.Linq.Enumerable': e.wq(p+0x40,e.kl(('gen','List<%s>'%n,ti_List)))
+    # typeof(X): class, then the values for an enum
+    for p,o in list(e.objs.items()):
+        if o[0]=='TYPE':
+            n_,ix_=o[1]; e.wq(p,e.klty(e.q(p)) if e.q(p)>>32==0 and e.q(p) not in e.kinfo else e.q(p)); q_v=enum_of(ix_) if isinstance(ix_,int) and isenum(ix_) else []
+            if q_v:
+                a_=e.arr('int',None,len(q_v)); e.wq(p+8,a_)
+                for i_,(v_,_n) in enumerate(q_v): e.wr(a_+32+4*i_,'<i',v_)
     names={'Transform':'UnityEngine.Transform','GameObject':'UnityEngine.GameObject'}
     lk=e.kl(('gen','List<Transform>',ti_List)); next((1 for y in e.klass if y[0]=='arr' and y[1]=='string'),0) or e.kl(('arr','string',None))  # 'string[]' is always there
     for k,key in list(e.kinfo.items()):
@@ -237,7 +296,7 @@ def main():
             if v[0].startswith('UnityEngine.UI') or v[0].startswith('TMPro') or kd in(8,9,10,11,12,13,14,17,18,19,20):
                 x=v[1]
                 if kd==7: ev=e.sub(p,'click'); evs.append((ev,p)); aux[0]=ev; pcalls(p,0,x['m_OnClick']['m_PersistentCalls']['m_Calls'])
-                if kd==8: aux=[fl(x['m_Offset']['x']),fl(x['m_Offset']['y'])]+([fl(x['m_Size']['x']),fl(x['m_Size']['y'])] if 'm_Size' in x else [fl(2*x['m_Radius'])]*2)
+                if kd==8: aux=[fl(x['m_Offset']['x']),fl(x['m_Offset']['y'])]+([fl(x['m_Size']['x']),fl(x['m_Size']['y'])] if 'm_Size' in x else [fl(2*x.get('m_Radius',0))]*2)
                 if kd==19:
                     for r in x['m_Delegates']: pcalls(p,r['eventID'],r['callback']['m_PersistentCalls']['m_Calls'])
                 if kd==10: aux=[P(x,'m_HandleRect'),fl(x['m_Size']),x['m_Direction'],0]; pcalls(p,10,x['m_OnValueChanged']['m_PersistentCalls']['m_Calls'])
@@ -253,7 +312,7 @@ def main():
                     lay.append((int(gr),pd['m_Left'],pd['m_Right'],pd['m_Top'],pd['m_Bottom'],x['m_ChildAlignment'],fl(sp['x'] if gr else sp),fl(sp['y'] if gr else 0),fl(x['m_CellSize']['x'] if gr else 0),fl(x['m_CellSize']['y'] if gr else 0),x['m_Constraint'] if gr else x['m_ChildForceExpandWidth'],x['m_ConstraintCount'] if gr else 0,x['m_StartAxis'] if gr else 0,x['m_StartCorner'] if gr else 0))
             gid_=lambda v:v[1]['m_GameObject']['m_PathID'] if v[1] and 'm_GameObject' in v[1] else None
             k=e.q(p); fls=int(bool(v[1].get('m_Enabled',1)) if v[1] else 1)|(2 if pid in e.awoken else 0)|(4 if pid in e.started else 0)|(8 if v[1] and v[1].get('m_RaycastTarget') else 0)|(16 if gid_(v) in e.seen else 0)
-            comps.append([p,k,n,kd,fls,dr]+[a&0xffffffff for a in aux])
+            comps.append([p,k,n,kd,fls,dr]+[a&0xffffffff for a in aux]+[props.of(g,cn,v[1]) if v[1] and cn in world.WORLD else 0])
             if game and k not in meth and kd==SCRIPT:
                 r=meth[k]=[]; ti=tname[v[0]]; have=set()
                 while ti is not None and types[ti]['img']==GAME:
@@ -261,8 +320,8 @@ def main():
                         if m['t']==ti and (m['a'] in L or m['a'] in imps and full(m['t'])=='imageLoader') and (m['n'],m['pc']) not in have and not m['static']: have.add((m['n'],m['pc'])); r.append((k,st(m['n']),m['a'],m['pc']))
                     pp=tdef[ti][4]; ti=cls(ty(pp)[1]) if pp>=0 else None
         a0,a1,pv=(d.get(x_) or {'x':0.5,'y':0.5} for x_ in('m_AnchorMin','m_AnchorMax','m_Pivot'))
-        nrow[n]=[e.mo(g),e.mo(t),st(e.tag(g)),fl(a0['x']),fl(a0['y']),fl(a1['x']),fl(a1['y']),fl(pv['x']),fl(pv['y']),c0,len(comps)-c0,L_&0xffffffff,int(bool(e.go[g].get('prefab'))),int('m_AnchorMin' in d)]
-    for cn in('skinSpriteAsk','weaponSpriteAsk'):
+        nrow[n]=[e.mo(g),e.mo(t),st(e.tag(g)),fl(a0['x']),fl(a0['y']),fl(a1['x']),fl(a1['y']),fl(pv['x']),fl(pv['y']),c0,len(comps)-c0,L_&0xffffffff,int(e.go[g].get('prefab') or 0),int('m_AnchorMin' in d),e.go[g]['m_Layer']]+[fl(d['m_LocalRotation'][c_]) for c_ in 'xyzw']
+    for cn in ADDED:
         k=e.kl(('t',tname[cn]))
         if k not in meth: meth[k]=[(k,st(m['n']),m['a'],m['pc']) for m in midx.values() if m['t']==tname[cn] and (m['a'] in L or m['a'] in imps and full(m['t'])=='imageLoader') and not m['static']]
     tab('node',nrow); tab('comp',comps); tab('layout',lay); tab('persist',persist); tab('method',[r for l in meth.values() for r in l]); tab('event',evs)
@@ -285,8 +344,13 @@ def main():
         d=xpack.decode_clip(obj.read(),600)
         if not d: return
         clip[key]=len(aud); aud.append((len(pcm),len(d)//4)); pcm.extend(d)
-    for k in list(e.obj):
-        if DB.get(k) and DB[k][0]=='AudioClip': sound(A.files[k[0]].objects[k[1]],k)
+    ks=[k for k in e.obj if DB.get(k) and DB[k][0]=='AudioClip']; sfx=art.Far(args.o+'/sound.xpk',b'XSND')
+    for k,d in zip(ks,art.sounds([A.files[k[0]].objects[k[1]] for k in ks])):
+        if not d: log.warning('clip %s is empty',DB[k][1] and DB[k][1].get('m_Name')); continue
+        clip[k]=len(aud)
+        if k[0].startswith('CAB') or k[0]=='sharedassets2.assets': aud.append((art.FAR|sfx.write(d)//art.UNIT,len(d)//4))   # the fight's stay in a file of their own
+        else: aud.append((len(pcm),len(d)//4)); pcm.extend(d)
+    log.info('sound.xpk %.1f MB, menu sounds %.1f MB',sfx.at/1e6,len(pcm)/1e6)
     mbase=len(aud)
     for i,o in enumerate(music): sound(o,('music',i))
     tab('audio',aud)
@@ -299,6 +363,14 @@ def main():
     tab('asset',ass)
     import pickle; pickle.dump((dict(index),dict(out.image_ids)),open(args.o+'/ids.pkl','wb'))
     tab('addr',[(['addr:weapon','addr:skin','addr:map','addr:survival','addr:minigame','addr:battlemode','','addr:loader'].index(K),e.mo(loaders[i]) if K=='addr:loader' else i,e.mo(i+1,K)) for K,n in addr_tab for i in range(n)]+[(6,i,mbase+i) for i in range(len(music))])
+    tab('guid',[(st(k),T,e.mo(q[1],q[0])) for k,l in wd.guid.items() for T,q in l if e.mo(q[1],q[0])])
+    late={}
+    for F_,f_ in A.files.items():
+        for o in getattr(f_,'objects',{}).values():
+            if o.type.name=='MonoScript':
+                z=o.read()
+                if z.m_ExecutionOrder: late[(z.m_Namespace+'.' if z.m_Namespace else '')+z.m_ClassName]=z.m_ExecutionOrder
+    log.info('execution order %s',late); tab('rank',[(k,late[full(y[1])]) for k,y in e.kinfo.items() if y[0]=='t' and full(y[1]) in late]); tab('prop',[(x,) for x in props.t])
     tab('invoke',[(fl(x[0]-e.t),x[1],st(x[2]),fl(x[3])) for x in e.sched])
     if e.co: log.warning('%d coroutines alive at the snapshot',len(e.co))
     KD={'lx':0,'ly':1,'scale':2,'local':3,'alpha':4}
@@ -317,6 +389,9 @@ def main():
     kG,kM=e.kl(('t',tname['GameManager'])),e.kl(('t',tname['MenuManager']))
     con['GameManager.instance']=e.q(kG+0xb8)+off('GameManager','instance'); con['GameManager.Survival']=off('GameManager','Survival')
     con['MenuManager.instance']=e.q(kM+0xb8)+next(f[0] for f in fields(tname['MenuManager']) if f[2] and 'BackingField' in f[1]); con['MenuManager.SetArrowMap']=byname[('MenuManager','SetArrowMap')][0]['a']
+    for k,key in e.kinfo.items():
+        if key[0]=='t' and isenum(key[1]) and types[key[1]]['img']==GAME:
+            for v_,n_ in enum_of(key[1]): con['enum.%d.%d'%(k,v_)]=st(n_)
     con['time']=fl(e.t); con['fixed']=fl(e.fixed); con['fixed.rest']=fl(e.acc); con['UnityEngine.Input']=0
     # what the fight scene loads for each choice of the menu, by the names tools/xpack.py gives them
     fight=lambda cn,f:next(v[1] for k,v in DB.items() if k[0]=='level2' and v and v[0]==cn)[f]
@@ -343,7 +418,7 @@ def main():
     img=bytearray(); prow=[]
     for pg in sorted(pages): prow.append((pg,len(img))); img+=e.u.mem_read(pg<<16,65536)
     tab('page',prow)
-    N=['page','coro','option','node','comp','layout','persist','method','event','order','audio','asset','addr','invoke','tween','listen','pref','klass','const']; assert set(N)==set(T),set(N)^set(T)
+    N=['page','coro','option','node','comp','layout','persist','method','event','order','audio','asset','addr','invoke','tween','listen','pref','klass','const','guid','rank','prop']; assert set(N)==set(T),set(N)^set(T)
     con_at=20+8*len(N)+4*4; pos=con_at; d_=b''; body=b''
     for n in N:
         r=b''.join(struct.pack('>%dI'%len(x),*[int(y)&0xffffffff for y in x]) for x in T[n]); d_+=struct.pack('>2I',len(T[n]),pos); body+=r; pos+=len(r)

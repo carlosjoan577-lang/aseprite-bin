@@ -12,6 +12,7 @@ namespace unity {
 enum Kind : uint32_t {
     kTransform, kImage, kTmp, kText, kSprite, kTextMesh, kMeshRenderer, kButton, kCollider, kAudio, kScrollbar, kScrollRect,
     kInput, kToggle, kDropdown, kCanvas, kCanvasRenderer, kLayoutGroup, kFitter, kEventTrigger, kLayoutElement, kOutline, kMask,
+    kRigidbody, kJoint, kEffector, kConstant, kLine, kParticles, kCamera, kSlider, kAnimator, kShape,
     kScript = 40, kOther
 };
 enum CompFlags : uint32_t { kEnabled = 1, kAwoken = 2, kStarted = 4, kRaycast = 8, kSeen = 16 };
@@ -23,7 +24,12 @@ struct Comp {
     int draw;
     uint32_t aux[4];
     std::vector<std::string> options;  // Dropdown only
+    int prop = 0;                      // parameters in the exported table
+    int data = -1;                     // state of the kinds only the fight has
+    int life = -1;
 };
+
+struct Quat { float x = 0, y = 0, z = 0, w = 1; };
 
 struct Object {  // what ui::Node does not know about a GameObject
     uint32_t go = 0, tr = 0;
@@ -32,21 +38,27 @@ struct Object {  // what ui::Node does not know about a GameObject
     std::vector<int> comps, kids;
     int layout = -1;
     bool prefab = false, rect = false, dead = false;
+    bool fight = false, stays = false, shown = false;  // root of the fight scene; DontDestroyOnLoad; active in the prefab
+    uint32_t layer = 0;
+    Quat q;                            // local rotation
 };
 
-struct Voice { int clip; float volume; };
+struct Voice { int clip; float volume, pitch = 1; bool loop = false, stop = false; uint32_t source = 0; float delay = 0; };  // stop: silences the source
 
 // Takes over the scene. Null on success.
 const char* start(ui::Menu& menu);
 void step(float dt);
 void pointer(float x, float y, bool down);  // screen pixels, y down
+void stick(int pad, float x, float y);      // -1..1, y up; turned into a touch on the joystick of that player
 bool hot(float x, float y, float& cx, float& cy);  // is there something to press here, and its centre
 void targets(std::vector<std::pair<float, float>>& out);  // centres of everything that can be pressed
 bool press(const char* path);  // host tests: click the button or tap the collider with this path suffix
 
 std::vector<Voice>& sounds();  // one-shots started since the last call; the mixer drains it
 int music(float& volume);      // clip index, -1 when silent
-const char* scene();           // scene requested by the game, null while it stays in the menu
+const char* scene();           // scene requested by the game that is not part of the port, null otherwise
+bool fighting();
+void fight_with(const char* weapon_left, const char* weapon_right, int map);  // tests
 void resume();                 // forget the request and go on with the menu
 
 struct Fight {                 // what the player chose; names as tools/xpack.py writes them

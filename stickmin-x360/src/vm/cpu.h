@@ -33,6 +33,15 @@ inline uint8_t* at(uint64_t a) {
     return pages[p] + (a & 0xFFFF);
 }
 
+// Pages written since the last checkpoint(); the first write to one goes through first_write().
+extern uint8_t written[kPages];
+void first_write(uint32_t page);
+inline uint8_t* to(uint64_t a) {
+    uint8_t* p = at(a);
+    if (__builtin_expect(!written[a >> kPageBits], 0)) first_write(uint32_t(a >> kPageBits));
+    return p;
+}
+
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 inline uint16_t le(uint16_t v) { return __builtin_bswap16(v); }
 inline uint32_t le(uint32_t v) { return __builtin_bswap32(v); }
@@ -47,10 +56,10 @@ inline uint8_t r8(uint64_t a) { return *at(a); }
 inline uint16_t r16(uint64_t a) { uint16_t v; std::memcpy(&v, at(a), 2); return le(v); }
 inline uint32_t r32(uint64_t a) { uint32_t v; std::memcpy(&v, at(a), 4); return le(v); }
 inline uint64_t r64(uint64_t a) { uint64_t v; std::memcpy(&v, at(a), 8); return le(v); }
-inline void w8(uint64_t a, uint8_t v) { *at(a) = v; }
-inline void w16(uint64_t a, uint16_t v) { v = le(v); std::memcpy(at(a), &v, 2); }
-inline void w32(uint64_t a, uint32_t v) { v = le(v); std::memcpy(at(a), &v, 4); }
-inline void w64(uint64_t a, uint64_t v) { v = le(v); std::memcpy(at(a), &v, 8); }
+inline void w8(uint64_t a, uint8_t v) { *to(a) = v; }
+inline void w16(uint64_t a, uint16_t v) { v = le(v); std::memcpy(to(a), &v, 2); }
+inline void w32(uint64_t a, uint32_t v) { v = le(v); std::memcpy(to(a), &v, 4); }
+inline void w64(uint64_t a, uint64_t v) { v = le(v); std::memcpy(to(a), &v, 8); }
 
 inline float asf(uint32_t b) { float f; std::memcpy(&f, &b, 4); return f; }
 inline uint32_t asu(float f) { uint32_t b; std::memcpy(&b, &f, 4); return b; }
@@ -61,6 +70,16 @@ inline float gs(const Cpu& c, int i) { return asf(uint32_t(c.v[i].d[0])); }
 inline double gd(const Cpu& c, int i) { return asd(c.v[i].d[0]); }
 inline void ss(Cpu& c, int i, float f) { c.v[i].d[0] = asu(f); c.v[i].d[1] = 0; }
 inline void sd(Cpu& c, int i, double f) { c.v[i].d[0] = asq(f); c.v[i].d[1] = 0; }
+
+struct Lanes { uint32_t w[4]; uint64_t l[2]; };
+inline Lanes lanes(const Cpu& c, int i) {
+    const uint64_t* d = c.v[i].d;
+    return {{uint32_t(d[0]), uint32_t(d[0] >> 32), uint32_t(d[1]), uint32_t(d[1] >> 32)}, {d[0], d[1]}};
+}
+inline void setw(Cpu& c, int i, const Lanes& r) { c.v[i] = {{uint64_t(r.w[1]) << 32 | r.w[0], uint64_t(r.w[3]) << 32 | r.w[2]}}; }
+inline void setl(Cpu& c, int i, const Lanes& r) { c.v[i] = {{r.l[0], r.l[1]}}; }
+inline float vmin(float a, float b) { return a != a || b != b ? a + b : a < b ? a : b; }
+inline float vmax(float a, float b) { return a != a || b != b ? a + b : a > b ? a : b; }
 
 struct Flags { uint8_t n, z, c, v; };
 

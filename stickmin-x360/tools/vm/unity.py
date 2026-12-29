@@ -714,7 +714,7 @@ class U(Emu):
         T('PlayerPrefs.HasKey',lambda k:k in P); T('PlayerPrefs.Save',lambda:None); T('PlayerPrefs.DeleteKey',lambda k:P.pop(k,None) and None)
         T('Time.get_time',lambda:e.t); T('Time.get_deltaTime',lambda:getattr(e,'dt',1/30)); T('Time.get_unscaledDeltaTime',lambda:getattr(e,'dt',1/30)); T('Time.get_unscaledTime',lambda:e.t); T('Time.get_realtimeSinceStartup',lambda:e.t); T('Time.get_timeScale',lambda:1.0); T('Time.get_frameCount',lambda:e.frame)
         T('Application.get_systemLanguage',lambda:e.lang); T('Application.get_isPlaying',lambda:True); T('Application.get_platform',lambda:11); T('Application.get_version',lambda:'4.0.7'); T('Application.get_internetReachability',lambda:0)
-        T('Application.get_productName',lambda:'Supreme Duelist Stickman'); T('Application.get_identifier',lambda:'com.Neurononfire.SupremeDuelist')
+        T('Application.get_productName',lambda:'Supreme Duelist Stickman'); T('Application.get_identifier',lambda:'com.Neurononfire.SupremeDuelist'); T('Application.get_companyName',lambda:"Neron's Brother")
         T('Application.get_persistentDataPath',lambda:'/data')
         for m in byname[('System.IO.Directory','Exists')]+byname[('System.IO.File','Exists')]: e.bindm(m,lambda p:False)
         for m in byname[('System.IO.Directory','CreateDirectory')]: e.bindm(m,lambda *a:None)

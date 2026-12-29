@@ -6,6 +6,9 @@
 #include <memory>
 #include <tuple>
 
+#include <box2d/b2_distance.h>
+#include <box2d/box2d.h>
+
 using namespace vm;
 
 namespace unity {
@@ -23,19 +26,23 @@ std::vector<Comp> comps;
 std::vector<int> free_nodes, free_comps, free_draws;
 std::vector<int> order;     // script components, in the order they woke up
 std::vector<int> starting;
-double clock_ = 0;
-float delta = 1.0f / 30;
+double clock_ = 0, real_ = 0;  // scaled and unscaled time
+float scale_ = 1;
+bool in_fixed = false;
+float delta = 1.0f / 30, real_delta = 1.0f / 30;
+double fixed_clock = 0;
 float fixed_delta = 0.02f, fixed_rest = 0;
 uint32_t frame = 0;
 
 struct Invoke { double at; uint32_t obj; std::string name; float repeat; };
 std::vector<Invoke> invokes;
-struct Coroutine { uint32_t it, owner, code, current; double at; bool dead; };
+enum Until { kTime, kReal, kPredicate, kFixed, kEnd, kNested, kLoads };
+struct Coroutine { uint32_t it, owner, code, current; double at; bool dead; int until = kTime; uint32_t what = 0; };
 std::vector<Coroutine> routines;
 struct Listener { uint32_t event, delegate; };
 std::vector<Listener> listeners;
 
-enum What { kMoveX, kMoveY, kScale, kMove, kAlpha, kWait, kFade, kScaleY, kAnchor, kShake };
+enum What { kMoveX, kMoveY, kScale, kMove, kAlpha, kWait, kFade, kScaleY, kAnchor, kShake, kScaleX, kSpin, kTurn, kWorldX, kWorld, kPunchSpin, kPunchScale, kFloat, kInteger, kScroll, kTurnWorld };
 enum Ease { kLinear, kInBack, kInCubic, kInOutBack, kInOutSine, kOutBack, kOutCubic, kOutElastic, kOutQuad, kOutCirc, kInQuad, kInOutQuad,
             kInOutCubic, kInSine, kOutSine, kOutBounce, kInElastic };
 struct Tween {
@@ -49,9 +56,12 @@ struct Tween {
     bool begun, dead;
     uint32_t done;  // delegate
     uint32_t sequence;
+    bool real;           // unscaled time
+    uint32_t get, set;   // DOTween.To
+    uint32_t kill;
 };
 std::vector<Tween> tweens;
-struct Sequence { uint32_t handle; double t0; float cursor; };
+struct Sequence { uint32_t handle; double t0; float cursor; float last = 0; bool real = false; };
 std::vector<Sequence> sequences;
 
 struct Pref { std::string key; uint32_t type, value; std::string text; };  // 0 int, 1 float, 2 string
@@ -62,8 +72,14 @@ float iris = 1;  // scale of the open transition mask
 std::vector<Voice> voices;
 int music_clip = -1;
 std::string next_scene;
+int want_scene = 0;  // build index of the scene to load when the frame is over
+
+uint32_t seed = 0x2545F491;
+uint32_t roll() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 
 struct Pointer { float x = 0, y = 0; bool down = false, was = false; int phase = -1; int drag = -1; float gx = 0, gy = 0; } finger;
+struct Finger { int id; int phase; float x, y; };  // Input.touches; phases: 0 began, 1 moved, 2 stationary, 3 ended
+std::vector<Finger> fingers;
 
 // ---------- pointer -> object
 
@@ -409,49 +425,112 @@ uint32_t method(uint32_t k, const char* name, uint32_t argc = 0) {
     return 0;
 }
 
-struct Life { uint32_t klass, awake, enable, start, update, late, disable, fixed, destroy, seen, unseen; };
+struct Life { int rank; uint32_t klass, awake, enable, start, update, late, disable, fixed, destroy, seen, unseen, touch[6]; };
 std::vector<Life> lives;
 
-const Life& life(uint32_t k) {
-    for (const Life& l : lives) if (l.klass == k) return l;
-    lives.push_back({k, method(k, "Awake"), method(k, "OnEnable"), method(k, "Start"), method(k, "Update"), method(k, "LateUpdate"), method(k, "OnDisable"), method(k, "FixedUpdate"), method(k, "OnDestroy"), method(k, "OnBecameVisible"), method(k, "OnBecameInvisible")});
+int rank_of(uint32_t k) {  // script execution order
+    const Table& t = tables[kRank];
+    for (uint32_t i = 0; i < t.rows; ++i) if (t[i][0] == k) return int(t[i][1]);
+    return 0;
+}
+
+const Life life(int c) {
+    if (comps[c].life >= 0) return lives[comps[c].life];
+    uint32_t k = comps[c].klass;
+    for (size_t i = 0; i < lives.size(); ++i) if (lives[i].klass == k) { comps[c].life = int(i); return lives[i]; }
+    lives.push_back({rank_of(k), k, method(k, "Awake"), method(k, "OnEnable"), method(k, "Start"), method(k, "Update"), method(k, "LateUpdate"), method(k, "OnDisable"), method(k, "FixedUpdate"), method(k, "OnDestroy"), method(k, "OnBecameVisible"), method(k, "OnBecameInvisible"),
+                     {method(k, "OnCollisionEnter2D", 1), method(k, "OnCollisionStay2D", 1), method(k, "OnCollisionExit2D", 1), method(k, "OnTriggerEnter2D", 1), method(k, "OnTriggerStay2D", 1), method(k, "OnTriggerExit2D", 1)}});
+    comps[c].life = int(lives.size()) - 1;
     return lives.back();
 }
 
-bool send(uint32_t p, uint32_t code) {
+bool send(uint32_t p, uint32_t code, uint64_t arg = 0) {
     if (!code) return true;
-    if (guarded([&] { call(code, {p}); })) return true;
+    if (guarded([&] { call(code, {p, arg}); })) return true;
     if (report) { report(("  in " + std::string(class_name(r32(p)))).c_str()); note("  method", code); }
     return false;
 }
 
-void wake(int n) {
-    std::vector<int> list;
-    walk(n, [&](int k) {
+struct Pairs {  // original object -> copy
+    std::vector<std::pair<uint32_t, uint32_t>> all;
+    bool sorted = false;
+    void add(uint32_t from, uint32_t to) { all.push_back({from, to}); sorted = false; }
+    uint32_t find(uint64_t p) {
+        if (!sorted) { std::sort(all.begin(), all.end()); sorted = true; }
+        auto i = std::lower_bound(all.begin(), all.end(), std::make_pair(uint32_t(p), 0u));
+        return p < 0x100000000ull && i != all.end() && i->first == p ? i->second : 0;
+    }
+};
+
+#include "vm/physics.h"
+#include "vm/effects.h"
+
+struct Load { uint32_t delegate, asset; };
+std::vector<Load> loads;                             // Addressables, answered at the start of the next frame
+std::vector<std::pair<uint32_t, uint32_t>> held;     // Dictionary<int, AsyncOperationHandle>: who and key
+std::vector<std::pair<uint32_t, ui::Affine>> unchanged;  // Transform.hasChanged
+std::vector<Gradient> gradients;                     // made by scripts
+
+struct Tone { float pitch = 1; bool mute = false; };
+std::vector<std::pair<uint32_t, Tone>> tones;  // sources whose pitch or mute was changed
+Tone& tone(uint32_t p) { for (auto& t : tones) if (t.first == p) return t.second; if (tones.size() > 256) tones.erase(tones.begin()); tones.push_back({p, {}}); return tones.back().second; }
+void emit(uint32_t source, uint64_t clip, float volume, bool loop, float delay = 0) {
+    Ref r = look(clip);
+    Tone t;
+    for (auto& k : tones) if (k.first == source) t = k.second;
+    if (r.type != kClipRef || (t.mute && !loop)) return;
+    Voice v{r.index, t.mute ? 0 : volume, t.pitch};
+    v.loop = loop; v.source = source; v.delay = delay;
+    voices.push_back(v);
+    trace("sound", -1, dec(r.index));
+}
+
+// Everything that starts when these objects appear, bodies before scripts.
+void wake(const std::vector<int>& roots) {
+    std::vector<int> list, nodes;
+    for (int n : roots) walk(n, [&](int k) {
         if (!menu->visible(k)) return;
+        nodes.push_back(k);
         for (int c : objs[k].comps) if (comps[c].kind == kScript) list.push_back(c);
     });
+    physics_on(nodes);
+    for (int k : nodes)
+        for (int c : objs[k].comps) {
+            if (comps[c].kind == kAudio && comps[c].flags & kEnabled && comps[c].aux[3]) { if (menu->live) emit(comps[c].ptr, comps[c].aux[0], asf(comps[c].aux[1]), comps[c].aux[2]); }
+            else if (comps[c].kind == kParticles) { if (menu->live) particles_awake(c); }
+            else if (comps[c].kind == kSlider && menu->live) slider_show(c);
+        }
+    if (menu->live) std::stable_sort(list.begin(), list.end(), [](int a, int b) { return life(a).rank < life(b).rank; });
     for (int c : list) {
         if (comps[c].node < 0) continue;
-        const Life l = life(comps[c].klass);
+        const Life l = life(c);
         uint32_t p = comps[c].ptr;
         if (!(comps[c].flags & kAwoken)) {
             comps[c].flags |= kAwoken;
             order.push_back(c);
             send(p, l.awake);
         }
-        if (comps[c].node >= 0 && comps[c].flags & kEnabled && menu->visible(comps[c].node)) send(p, l.enable);
-        if (!(comps[c].flags & kStarted)) { comps[c].flags |= kStarted; starting.push_back(c); }
+        if (comps[c].node >= 0 && comps[c].ptr == p && comps[c].flags & kEnabled && menu->visible(comps[c].node)) send(p, l.enable);
+        if (comps[c].ptr == p && !(comps[c].flags & kStarted)) { comps[c].flags |= kStarted; starting.push_back(c); }
     }
 }
+void wake(int n) { wake(std::vector<int>{n}); }
 
 void hush(int n) {
-    std::vector<int> list;
+    std::vector<int> list, rest;
     walk(n, [&](int k) {
         for (int c : objs[k].comps)
-            if (comps[c].kind == kScript && comps[c].flags & kEnabled && comps[c].flags & kAwoken) list.push_back(c);
+            if (comps[c].kind == kScript) { if (comps[c].flags & kEnabled && comps[c].flags & kAwoken) list.push_back(c); }
+            else rest.push_back(c);
     });
-    for (int c : list) if (comps[c].node >= 0) send(comps[c].ptr, life(comps[c].klass).disable);
+    for (int c : list) if (comps[c].node >= 0) send(comps[c].ptr, life(c).disable);
+    for (int c : rest) {
+        if (comps[c].node < 0 || menu->visible(comps[c].node)) continue;
+        physics_off(c);
+        if (comps[c].kind == kParticles) particles_clear(c);
+        if (comps[c].kind == kAudio) voices.push_back({-1, 0, 1, false, true, comps[c].ptr});
+    }
+    if (!routines.empty()) walk(n, [&](int k) { for (int c : objs[k].comps) if (comps[c].kind == kScript) for (Coroutine& r : routines) if (r.owner == comps[c].ptr) r.dead = true; });
 }
 
 void set_active(int n, bool on) {
@@ -490,40 +569,76 @@ int new_comp(const Comp& c) {
     return int(comps.size()) - 1;
 }
 
-using Pairs = std::vector<std::pair<uint32_t, uint32_t>>;
-
-uint32_t remap(const Pairs& m, uint64_t p) {
-    for (const auto& e : m) if (e.first == p) return e.second;
-    return 0;
-}
-
 uint32_t duplicate(uint32_t p) {
     uint32_t k = r32(p), size = std::max(0x20u, r32(k + kClassSize)), q = alloc(size);
     for (uint32_t i = 0; i < size; i += 8) w64(q + i, r64(p + i));
     return q;
 }
 
-void patch(uint32_t p, const Pairs& map) {
-    uint32_t size = std::max(0x20u, r32(r32(p) + kClassSize));
-    for (uint32_t a = p + 24; a + 8 <= p + size; a += 8) {
-        uint64_t v = r64(a);
-        if (v < 0x10000000 || v >= 0x20000000 || v & 7) continue;
-        if (uint32_t q = remap(map, v)) { w64(a, q); continue; }
-        if (look(v).type) continue;
-        uint64_t k = r64(v);
-        if (k < 0x10000000 || k >= 0x20000000 || k & 7) continue;
-        uint32_t shape = r32(k + 0x1C);
-        uint32_t arr = shape == 2 ? r32(v + 16) : shape == 1 ? uint32_t(v) : 0;
-        if (!arr) continue;
-        uint32_t n = shape == 2 ? r32(v + 24) : r32(arr + 24);
-        bool any = false;
-        for (uint32_t i = 0; i < n && !any; ++i) any = remap(map, r64(arr + 32 + 8 * i)) != 0;
-        if (!any) continue;
-        uint32_t copy = array(r32(arr), std::max(4u, r32(arr + 24)));
-        for (uint32_t i = 0; i < n; ++i) { uint64_t e = r64(arr + 32 + 8 * i), q = remap(map, e); w64(copy + 32 + 8 * i, q ? q : e); }
-        if (shape == 1) { w64(copy + 24, n); w64(a, copy); }
-        else { uint32_t l = object(uint32_t(k), 0x28); w64(l + 16, copy); w32(l + 24, n); w64(a, l); }
+bool guest(uint64_t v) { return v >= 0x10000000 && v < 0x20000000 && !(v & 7); }
+
+// What a copied component refers to: copies of the same tree, shared assets, or data of its own.
+uint64_t renew(uint64_t v, Pairs& map, Pairs& data, int depth) {
+    if (!guest(v)) return v;
+    if (uint32_t q = map.find(v)) return q;
+    if (look(v).type) return v;
+    uint64_t k = r64(v);
+    if (!guest(k)) return v;
+    static uint32_t text_class = klass("System.String"), base = klass("UnityEngine.Object");
+    if (k == text_class || is_a(uint32_t(k), base) || depth > 12) return v;
+    if (uint32_t q = data.find(v)) return q;
+    uint32_t shape = r32(k + 0x1C), size = r32(k + kClassSize);
+    const std::string name = class_name(uint32_t(k));
+    bool arr = name.size() > 2 && !name.compare(name.size() - 2, 2, "[]");
+    if (!arr && shape != 2 && name.compare(0, 5, "List<")) {  // an object
+        if (is_a(uint32_t(k), klass("System.Delegate"))) return v;
+        uint32_t q = duplicate(uint32_t(v)), n = std::max(0x20u, size);
+        data.add(uint32_t(v), q);
+        for (uint32_t a = q + 16; a + 8 <= q + n; a += 8) w64(a, renew(r64(a), map, data, depth + 1));
+        return q;
     }
+    if (!arr) {
+        uint32_t q = object(uint32_t(k), 0x28);
+        data.add(uint32_t(v), q);
+        w64(q + 16, renew(r64(v + 16), map, data, depth + 1));
+        w32(q + 24, r32(v + 24));
+        return q;
+    }
+    uint32_t n = r32(v + 24), q = array(uint32_t(k), n), bytes = n * size;
+    data.add(uint32_t(v), q);
+    for (uint32_t i = 0; i + 8 <= bytes; i += 8) w64(q + 32 + i, shape || size >= 16 ? renew(r64(v + 32 + i), map, data, depth + 1) : r64(v + 32 + i));
+    for (uint32_t i = bytes & ~7u; i < bytes; ++i) w8(q + 32 + i, r8(v + 32 + i));
+    return q;
+}
+
+void patch(uint32_t p, Pairs& map, Pairs& data) {
+    uint32_t size = std::max(0x20u, r32(r32(p) + kClassSize));
+    for (uint32_t a = p + 24; a + 8 <= p + size; a += 8) w64(a, renew(r64(a), map, data, 0));
+}
+
+int copy_data(const Comp& c) {
+    if (c.data < 0) return -1;
+    switch (c.kind) {
+        case kRigidbody: { Body b = bodies.all[c.data]; b.b = nullptr; return bodies.add(b); }
+        case kCollider: { Collider k = colliders.all[c.data]; k.fixtures.clear(); k.own = nullptr; return colliders.add(k); }
+        case kJoint: { Joint j = joints.all[c.data]; j.j = nullptr; return joints.add(j); }
+        case kEffector: return effectors.add(effectors.all[c.data]);
+        case kConstant: return constants.add(constants.all[c.data]);
+    }
+    return copy_effect(c);
+}
+
+void drop_data(Comp& c) {
+    if (c.data < 0) return;
+    switch (c.kind) {
+        case kRigidbody: bodies.drop(c.data); break;
+        case kCollider: colliders.drop(c.data); break;
+        case kJoint: joints.drop(c.data); break;
+        case kEffector: effectors.drop(c.data); break;
+        case kConstant: constants.drop(c.data); break;
+        default: drop_effect(c);
+    }
+    c.data = -1;
 }
 
 int copy_tree(int n, int parent, Pairs& map) {
@@ -535,9 +650,10 @@ int copy_tree(int n, int parent, Pairs& map) {
     int draw = d.draw;
     objs[c] = objs[n];
     objs[c].comps.clear(); objs[c].kids.clear();
-    objs[c].prefab = false;
+    if (objs[c].prefab) { objs[c].prefab = false; d.flags = (d.flags & ~ui::kActive) | (objs[c].shown ? ui::kActive : 0u); }
+    objs[c].fight = objs[c].stays = false;
     objs[c].go = duplicate(objs[n].go);
-    map.push_back({objs[n].go, objs[c].go});
+    map.add(objs[n].go, objs[c].go);
     bind(objs[c].go, kNodeRef, c);
     if (objs[c].layout >= 0) { Group g = groups[objs[c].layout]; groups.push_back(g); objs[c].layout = int(groups.size()) - 1; }
     std::vector<int> from = objs[n].comps, kids = objs[n].kids;
@@ -547,7 +663,8 @@ int copy_tree(int n, int parent, Pairs& map) {
         k.node = c;
         k.flags &= ~(kAwoken | kStarted | kSeen);
         if (k.draw >= 0) k.draw = draw;
-        map.push_back({comps[i].ptr, k.ptr});
+        k.data = copy_data(comps[i]);
+        map.add(comps[i].ptr, k.ptr);
         if (objs[n].tr == comps[i].ptr) objs[c].tr = k.ptr;
         int at = new_comp(k);
         bind(k.ptr, kCompRef, at);
@@ -559,25 +676,33 @@ int copy_tree(int n, int parent, Pairs& map) {
 }
 
 std::vector<const char*> names;  // names made at run time
+const char* lasting(const std::string& name) {
+    for (const char* s : names) if (name == s) return s;
+    char* s = new char[name.size() + 1];
+    std::memcpy(s, name.c_str(), name.size() + 1);
+    names.push_back(s);
+    return s;
+}
+
+void settle(int c, Pairs& map, Pairs& data) {  // references of a fresh copy
+    walk(c, [&](int k) {
+        for (int i : objs[k].comps) {
+            patch(comps[i].ptr, map, data);
+            for (uint32_t& a : comps[i].aux) if (uint32_t q = a >= 0x10000000 ? map.find(a) : 0) a = q;
+            if (comps[i].kind == kJoint) { Joint& j = joint_state(i); if (uint32_t q = map.find(j.other)) j.other = q; }
+            if (comps[i].kind == kSlider) slider_state(i, &map);
+        }
+    });
+}
+
+void adopt(const Pairs& map);
 
 int instantiate(int n, int parent, Pairs& map) {
     int c = copy_tree(n, -1, map);
     std::string name = std::string(menu->nodes[n].name) + "(Clone)";
-    const char* kept = nullptr;
-    for (const char* s : names) if (name == s) kept = s;
-    if (!kept) {
-        char* s = new char[name.size() + 1];
-        std::memcpy(s, name.c_str(), name.size() + 1);
-        names.push_back(kept = s);
-    }
-    menu->nodes[c].name = kept;
-    walk(c, [&](int k) {
-        for (int i : objs[k].comps) {
-            patch(comps[i].ptr, map);
-            for (uint32_t& a : comps[i].aux) if (uint32_t q = a >= 0x10000000 ? remap(map, a) : 0) a = q;
-            // event objects follow their owner; persistent calls are found through the original
-        }
-    });
+    menu->nodes[c].name = lasting(name);
+    Pairs data;
+    settle(c, map, data);
     if (parent >= 0) {
         menu->nodes[c].parent = parent;
         objs[parent].kids.push_back(c);
@@ -585,9 +710,13 @@ int instantiate(int n, int parent, Pairs& map) {
         place(c);
         arrange(parent);
     }
+    adopt(map);
     trace("instantiate", c);
     return c;
 }
+
+struct Doom { uint32_t p; double at; };
+std::vector<Doom> doomed;  // Object.Destroy takes effect at the end of the frame
 
 struct Origin { uint32_t copy, source; };
 std::vector<Origin> origins;  // clone component -> scene component whose serialized calls it shares
@@ -595,6 +724,30 @@ std::vector<Origin> origins;  // clone component -> scene component whose serial
 uint32_t source_of(uint32_t p) {
     for (const Origin& o : origins) if (o.copy == p) return o.source;
     return p;
+}
+
+void adopt(const Pairs& map) {
+    for (const auto& e : map.all) if (look(e.second).type == kCompRef) {
+        uint32_t k = comps[look(e.second).index].kind;
+        if (k == kButton || k == kEventTrigger || k == kScrollbar || k == kToggle || k == kScrollRect || k == kDropdown) origins.push_back({e.second, source_of(e.first)});
+    }
+}
+
+void remove_comp(int c) {
+    uint32_t p = comps[c].ptr;
+    if (comps[c].kind == kScript && comps[c].flags & kAwoken) send(p, life(c).destroy);
+    physics_off(c);
+    drop_data(comps[c]);
+    if (comps[c].kind == kAudio) voices.push_back({-1, 0, 1, false, true, p});
+    w64(p + 16, 0);
+    bind(p, kNoRef, 0);
+    for (Invoke& i : invokes) if (i.obj == p) i.obj = 0;
+    for (Coroutine& r : routines) if (r.owner == p) r.dead = true;
+    order.erase(std::remove(order.begin(), order.end(), c), order.end());
+    starting.erase(std::remove(starting.begin(), starting.end(), c), starting.end());
+    comps[c] = Comp{};
+    comps[c].node = -1; comps[c].kind = kOther; comps[c].draw = -1;
+    free_comps.push_back(c);
 }
 
 void destroy_node(int n) {
@@ -613,18 +766,7 @@ void destroy_node(int n) {
     std::vector<int> all;
     walk(n, [&](int k) { all.push_back(k); });
     for (int k : all) {
-        for (int c : objs[k].comps) {
-            uint32_t p = comps[c].ptr;
-            if (comps[c].kind == kScript && comps[c].flags & kAwoken) send(p, life(comps[c].klass).destroy);
-            w64(p + 16, 0);
-            bind(p, kNoRef, 0);
-            for (Invoke& i : invokes) if (i.obj == p) i.obj = 0;
-            for (Coroutine& r : routines) if (r.owner == p) r.dead = true;
-            order.erase(std::remove(order.begin(), order.end(), c), order.end());
-            starting.erase(std::remove(starting.begin(), starting.end(), c), starting.end());
-            comps[c] = Comp{0, 0, -1, kOther, 0, -1, {0, 0, 0, 0}, {}};
-            free_comps.push_back(c);
-        }
+        for (int c : std::vector<int>(objs[k].comps)) remove_comp(c);
         for (Tween& t : tweens) if (t.node == k) t.dead = true;
         w64(objs[k].go + 16, 0);
         bind(objs[k].go, kNoRef, 0);
@@ -689,7 +831,7 @@ Tween& tween(int node, int what, float x, float y, float z, float time) {
     t.to[0] = x; t.to[1] = y; t.to[2] = z;
     t.time = time; t.t0 = clock_;
     tweens.push_back(t);
-    static const char* const label[] = {"lx", "ly", "scale", "local", "alpha", "wait", "fade", "sy", "anchor", "shake"};
+    static const char* const label[] = {"lx", "ly", "scale", "local", "alpha", "wait", "fade", "sy", "anchor", "shake", "sx", "spin", "turn", "wx", "world", "punchspin", "punchscale", "float", "int", "scroll", "turnworld"};
     trace("tween", node, std::string(label[what]) + " " + fixed(x, 2) + " " + fixed(time, 2));
     return tweens.back();
 }
@@ -705,7 +847,28 @@ void set_alpha(int n, float a) {
     menu->dirty = true;
 }
 
-void apply(Tween& t, float p) {
+bool scroll_range(const Comp& c, int& content, float& lo, float& hi, int axis);
+
+void apply(size_t i, float p) {  // may run scripts, so nothing here holds on to an element of tweens
+    Tween t = tweens[i];
+    if (t.what == kFloat || t.what == kInteger) {
+        auto target = [](uint32_t d) { return uint64_t(r64(d + 0x20)); };
+        guarded([&] {
+            if (!t.begun) {
+                uint32_t m = r32(t.get + 0x28);
+                uint64_t v = r32(m + kMethodStatic) ? call(r32(m), {}) : call(r32(m), {target(t.get)});
+                t.from[0] = t.what == kFloat ? gs(cpu, 0) : float(int32_t(uint32_t(v)));
+                tweens[i].from[0] = t.from[0]; tweens[i].begun = true;
+            }
+            float v = t.from[0] + (t.to[0] - t.from[0]) * ease(t.ease, p);
+            uint32_t m = r32(t.set + 0x28);
+            uint64_t whole = uint32_t(f2i(std::floor(v + 0.5f)));
+            if (r32(m + kMethodStatic)) { if (t.what == kFloat) call(r32(m), {}, {v}); else call(r32(m), {whole}); }
+            else if (t.what == kFloat) call(r32(m), {target(t.set)}, {v});
+            else call(r32(m), {target(t.set), whole});
+        });
+        return;
+    }
     if (t.node < 0) return;
     ui::Node& d = menu->nodes[t.node];
     float v[3];
@@ -716,20 +879,28 @@ void apply(Tween& t, float p) {
             case kMoveX: t.from[0] = d.x; break;
             case kMoveY: t.from[0] = d.y; break;
             case kMove: t.from[0] = d.x; t.from[1] = d.y; break;
-            case kScale: case kShake: t.from[0] = d.sx; t.from[1] = d.sy; break;
+            case kScale: case kShake: case kPunchScale: t.from[0] = d.sx; t.from[1] = d.sy; break;
+            case kScaleX: t.from[0] = d.sx; break;
             case kScaleY: t.from[0] = d.sy; break;
             case kAlpha: t.from[0] = dr >= 0 ? float(menu->draws[dr].color & 255) / 255 : 1; break;
             case kFade: t.from[0] = float(d.tint & 255) / 255; break;
             case kAnchor: t.from[0] = objs[t.node].ap[0]; t.from[1] = objs[t.node].ap[1]; break;
+            case kWorldX: case kWorld: { ui::Affine m = units(t.node); float z, s; world_depth(t.node, z, s); t.from[0] = m.x; t.from[1] = m.y; t.from[2] = z; break; }
+            case kSpin: t.from[0] = 0; break;
+            case kPunchSpin: t.from[0] = euler_of(objs[t.node].q).z; break;
+            case kScroll: t.from[0] = d.x; break;
         }
+        tweens[i] = t;
     }
     float e = ease(t.ease, p);
-    for (int i = 0; i < 3; ++i) v[i] = t.from[i] + (t.to[i] - t.from[i]) * e;
+    for (int k = 0; k < 3; ++k) v[k] = t.from[k] + (t.to[k] - t.from[k]) * e;
+    const float beat = p >= 1 ? 0 : (1 - p) * std::sin(p * t.to[2] * 3.14159265f);  // of a punch
     switch (t.what) {
         case kMoveX: set_local(t.node, v[0], d.y); break;
         case kMoveY: set_local(t.node, d.x, v[0]); break;
         case kMove: set_local(t.node, v[0], v[1]); break;
         case kScale: d.sx = v[0]; d.sy = v[1]; break;
+        case kScaleX: d.sx = v[0]; break;
         case kScaleY: d.sy = v[0]; break;
         case kAlpha: set_alpha(t.node, v[0]); break;
         case kFade: d.tint = 0xFFFFFF00u | uint32_t(f2i(std::min(1.0f, std::max(0.0f, v[0])) * 255 + 0.5f)); break;
@@ -739,6 +910,27 @@ void apply(Tween& t, float p) {
             d.sx = t.from[0] + w; d.sy = t.from[1] - w;
             break;
         }
+        case kWorldX: move_to(t.node, v[0], units(t.node).y); break;
+        case kWorld: move_to(t.node, v[0], v[1]); if (!space(t.node)) depth_to(t.node, v[2]); break;
+        case kSpin: {
+            Vec3 a{t.to[0], t.to[1], t.to[2]};
+            turn_to(t.node, about(a, std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z) * (e - t.from[0])) * world_turn(t.node));
+            tweens[i].from[0] = e;
+            break;
+        }
+        case kTurn: turn(t.node, from_euler({v[0], v[1], v[2]})); break;
+        case kTurnWorld: turn_to(t.node, from_euler({v[0], v[1], v[2]})); break;
+        case kPunchScale: d.sx = t.from[0] + t.to[0] * beat; d.sy = t.from[1] + t.to[1] * beat; break;
+        case kPunchSpin: turn(t.node, around_z((t.from[0] + t.to[0] * beat) * kRad)); break;
+        case kScroll:
+            if (const Comp* c = find_kind(t.node, kScrollRect)) {
+                int content;
+                float lo, hi;
+                if (!scroll_range(*c, content, lo, hi, 0)) break;
+                if (p <= 0 || t.from[1] == 0) { tweens[i].from[0] = t.from[0] = menu->nodes[content].x; tweens[i].from[1] = 1; }
+                set_local(content, t.from[0] + (hi + (lo - hi) * t.to[0] - t.from[0]) * e, menu->nodes[content].y);
+            }
+            break;
     }
     menu->dirty = true;
 }
@@ -756,29 +948,31 @@ void run_delegate(uint32_t d, std::initializer_list<uint64_t> extra = {}, std::i
 void run_tweens() {
     size_t n = tweens.size();
     for (size_t i = 0; i < n; ++i) {
-        if (tweens[i].dead) continue;
-        double at = clock_ - tweens[i].t0 - tweens[i].delay;
+        const Tween t = tweens[i];
+        if (t.dead) { if (t.kill) { tweens[i].kill = 0; run_delegate(t.kill); } continue; }
+        double at = (t.real ? real_ : clock_) - t.t0 - t.delay;
         if (at < 0) continue;
-        Tween& t = tweens[i];
-        if (t.node >= 0 && objs[t.node].dead) { t.dead = true; continue; }
+        if (t.node >= 0 && objs[t.node].dead) { tweens[i].dead = true; continue; }
         if (t.loop || t.yoyo) {
             float cycle = t.time > 0 ? float(at / t.time) : 1;
             int whole = f2i(std::floor(cycle));
-            if (t.loop > 0 && whole >= t.loop) { apply(t, t.yoyo && !(t.loop & 1) ? 0.0f : 1.0f); }
+            if (t.loop > 0 && whole >= t.loop) { apply(i, t.yoyo && !(t.loop & 1) ? 0.0f : 1.0f); }
             else {
                 float p = cycle - float(whole);
-                apply(t, t.yoyo && whole & 1 ? 1 - p : p);
+                apply(i, t.yoyo && whole & 1 ? 1 - p : p);
                 continue;
             }
         } else {
             float p = t.time > 0 ? float(at / t.time) : 1;
-            if (p < 1) { apply(t, p); continue; }
-            apply(t, 1);
+            if (p < 1) { apply(i, p); continue; }
+            apply(i, 1);
         }
-        t.dead = true;
+        if (tweens[i].dead) continue;
+        tweens[i].dead = true;
         run_delegate(t.done);
+        if (t.kill) { tweens[i].kill = 0; run_delegate(t.kill); }
     }
-    tweens.erase(std::remove_if(tweens.begin(), tweens.end(), [](const Tween& t) { return t.dead; }), tweens.end());
+    tweens.erase(std::remove_if(tweens.begin(), tweens.end(), [](const Tween& t) { return t.dead && !t.kill; }), tweens.end());
 }
 
 // ---------- coroutines
@@ -789,10 +983,42 @@ void advance(size_t i) {
     if (!guarded([&] { more = call(code, {it}) & 1; })) more = false;
     if (!more) { routines[i].dead = true; return; }
     uint64_t y = r64(it + cur);
+    static uint32_t secs = klass("UnityEngine.WaitForSeconds"), real = klass("UnityEngine.WaitForSecondsRealtime"), until = klass("UnityEngine.WaitUntil"),
+                    fixed = klass("UnityEngine.WaitForFixedUpdate"), end = klass("UnityEngine.WaitForEndOfFrame"), nested = klass("UnityEngine.Coroutine"), load = klass("UnityEngine.AsyncOperation");
+    Coroutine& r = routines[i];
+    r.until = kTime; r.what = 0;
     float wait = 0;
-    static uint32_t secs = klass("UnityEngine.WaitForSeconds"), real = klass("UnityEngine.WaitForSecondsRealtime");
-    if (y && (r32(y) == secs || r32(y) == real)) wait = asf(r32(y + 16));
-    routines[i].at = clock_ + std::max(wait, 1e-6f);
+    if (uint32_t k = y ? r32(y) : 0) {
+        if (k == secs) wait = asf(r32(y + 16));
+        else if (k == real) { r.until = kReal; r.at = real_ + asf(r32(y + 16)); return; }
+        else if (k == until) { r.until = kPredicate; r.what = r32(y + 16); }
+        else if (k == fixed) r.until = kFixed;
+        else if (k == end) r.until = kEnd;
+        else if (k == nested) { r.until = kNested; r.what = r32(y + 16); }
+        else if (k == load) r.until = kLoads;
+    }
+    r.at = clock_ + std::max(wait, 1e-6f);
+}
+
+void run_routines(bool (*due)(const Coroutine&)) {
+    size_t n = routines.size();
+    for (size_t i = 0; i < n; ++i) if (!routines[i].dead && due(routines[i])) advance(i);
+    routines.erase(std::remove_if(routines.begin(), routines.end(), [](const Coroutine& r) { return r.dead; }), routines.end());
+}
+
+bool after_update(const Coroutine& r) {
+    switch (r.until) {
+        case kTime: return r.at <= clock_;
+        case kReal: return r.at <= real_;
+        case kPredicate: {
+            bool ok = false;
+            uint32_t d = r.what;
+            if (!guarded([&] { uint32_t m = r32(d + 0x28); ok = call(r32(m), {r64(d + 0x20)}) & 1; })) return false;
+            return ok;
+        }
+        case kNested: for (const Coroutine& k : routines) if (k.it == r.what && !k.dead) return false; return true;
+    }
+    return false;
 }
 
 // ---------- events
@@ -929,10 +1155,10 @@ H(op_eq) { ret(c, equal(c.x[0], c.x[1])); }
 H(op_ne) { ret(c, !equal(c.x[0], c.x[1])); }
 H(op_bool) { ret(c, alive(c.x[0])); }
 H(name) { Ref r = look(c.x[0]); ret(c, str(r.type == kNodeRef || r.type == kCompRef ? menu->nodes[node_of(c.x[0])].name : "")); }
+H(destroy_later) { Ref r = look(c.x[0]); if (r.type == kNodeRef || r.type == kCompRef) doomed.push_back({uint32_t(c.x[0]), clock_ + gs(c, 0)}); }
 H(destroy) {
     Ref r = look(c.x[0]);
-    if (r.type == kNodeRef) destroy_node(r.index);
-    else if (r.type == kCompRef) { comps[r.index].flags &= ~kEnabled; w64(c.x[0] + 16, 0); }
+    if (r.type == kNodeRef || r.type == kCompRef) doomed.push_back({uint32_t(c.x[0]), 0});
 }
 H(compare_tag) { ret(c, str(c.x[1]) == objs[node_of(c.x[0])].tag); }
 H(find) {
@@ -987,6 +1213,7 @@ H(find_type) {
     for (const Comp& i : comps) if (i.node >= 0 && !objs[i.node].prefab && menu->visible(i.node) && is_a(i.klass, k)) return ret(c, i.ptr);
     ret(c, 0);
 }
+H(add_component);
 H(add_component) {
     int n = node_of(c.x[0]);
     uint32_t k = wanted(c.x[1]);
@@ -994,15 +1221,34 @@ H(add_component) {
     q.klass = k; q.node = n; q.draw = -1; q.flags = kEnabled;
     q.kind = kOther;
     std::string cn = class_name(k);
+    if (cn.compare(0, 12, "UnityEngine.") == 0 && cn.size() > 19 && cn.compare(cn.size() - 7, 7, "Joint2D") == 0) {
+        static uint32_t rigid = klass("UnityEngine.Rigidbody2D");
+        bool has = false;
+        for (int i : objs[n].comps) has |= comps[i].kind == kRigidbody;
+        if (!has && rigid) { Cpu keep = c; uint32_t mi = alloc(0x60); w64(mi + kMethodClass, rigid); c.x[1] = mi; add_component(c); c = keep; }
+        q.kind = kJoint;
+    }
     if (cn == "UnityEngine.AudioSource") { q.kind = kAudio; q.aux[1] = asu(1.0f); }
-    else if (method(k, "Awake") || method(k, "Start") || method(k, "OnEnable") || method(k, "Update") || method(k, "OnBecameVisible")) q.kind = kScript;
+    else if (cn == "UnityEngine.Rigidbody2D") q.kind = kRigidbody;
+    else if (cn == "UnityEngine.BoxCollider2D" || cn == "UnityEngine.CircleCollider2D") { q.kind = kCollider; q.aux[2] = q.aux[3] = asu(1.0f); }
+    else if (cn == "UnityEngine.LineRenderer") q.kind = kLine;
+    else if (q.kind == kOther && (method(k, "Awake") || method(k, "Start") || method(k, "OnEnable") || method(k, "Update") || method(k, "FixedUpdate") || method(k, "OnBecameVisible"))) q.kind = kScript;
     q.ptr = object(k, std::max(0x60u, r32(k + kClassSize)));
     w64(q.ptr + 16, 1);
     int i = new_comp(q);
     bind(q.ptr, kCompRef, i);
     objs[n].comps.push_back(i);
-    if (q.kind == kScript && menu->visible(n)) wake(n);
+    if (physical(q.kind) && menu->visible(n)) { physics_on({n}); if (q.kind == kRigidbody) reattach(n); }
+    if (q.kind == kScript) {
+        if (uint32_t ctor = method(k, ".ctor")) call(ctor, {q.ptr});  // initial values of its fields
+        if (menu->visible(n)) wake(n);
+    }
     ret(c, q.ptr);
+}
+void place_at(int n, float x, float y, float z, const Quat& q) {
+    move_to(n, x, y);
+    depth_to(n, z);
+    turn_to(n, q);
 }
 void clone(Cpu& c, uint64_t parent, bool placed) {
     Ref r = look(c.x[0]);
@@ -1010,20 +1256,13 @@ void clone(Cpu& c, uint64_t parent, bool placed) {
     uint64_t src = c.x[0];
     int from = node_of(src), p = parent ? node_of(parent) : -1;
     Pairs map;
-    float x = gs(c, 0), y = gs(c, 1);
+    float x = gs(c, 0), y = gs(c, 1), z = gs(c, 2);
+    Quat turned{gs(c, 3), gs(c, 4), gs(c, 5), gs(c, 6)};
     int n = instantiate(from, p, map);
-    for (const auto& e : map) if (look(e.second).type == kCompRef) {
-        uint32_t k = comps[look(e.second).index].kind;
-        if (k == kButton || k == kEventTrigger || k == kScrollbar || k == kToggle || k == kScrollRect || k == kDropdown) origins.push_back({e.second, source_of(e.first)});
-    }
     if (placed) {
-        float px, py, u, v;
-        bool o = overlay(n);
-        to_pixels(o, x, y, px, py);
-        if (p < 0) set_local(n, o ? px - 640 : x, o ? 360 - py : y);
-        else if (inverse(menu->world(p), px, py, u, v)) set_local(n, u, v);
+        place_at(n, x, y, z, turned);
     }
-    uint32_t out = r.type == kCompRef ? remap(map, src) : objs[n].go;
+    uint32_t out = r.type == kCompRef ? map.find(src) : objs[n].go;
     if (menu->visible(n)) wake(n);
     ret(c, out);
 }
@@ -1040,7 +1279,7 @@ H(enable) {
     trace("enabled", k.node, on ? "1" : "0");
     if (k.kind == kMeshRenderer || (k.draw >= 0 && k.kind <= kTextMesh)) if (ui::Draw* d = draw_of(k.ptr)) d->flags = (d->flags & ~1u) | on;
     menu->dirty = true;
-    if (k.kind == kScript && k.flags & kAwoken && menu->visible(k.node)) { const Life l = life(k.klass); send(k.ptr, on ? l.enable : l.disable); }
+    if (k.kind == kScript && k.flags & kAwoken && menu->visible(k.node)) { const Life l = life(look(c.x[0]).index); send(k.ptr, on ? l.enable : l.disable); }
 }
 H(is_enabled) { ret(c, comp_of(c.x[0]).flags & kEnabled); }
 
@@ -1055,10 +1294,10 @@ H(start_routine) {
     for (uint32_t i = 0; it && i < t.rows; ++i)
         if (t[i][0] == r32(it)) {
             routines.push_back({it, owner, t[i][1], t[i][2], 0, false});
-            advance(routines.size() - 1);
             uint32_t h = alloc(32);
             w64(h, k);
             w64(h + 16, it);
+            advance(routines.size() - 1);
             return ret(c, h);
         }
     note("coroutine without code", it);
@@ -1071,7 +1310,7 @@ H(wait_ctor) { w32(c.x[0] + 16, asu(gs(c, 0))); }
 // transforms
 inline ui::Node& nd(Cpu& c) { return menu->nodes[node_of(c.x[0])]; }
 void ret3(Cpu& c, float x, float y, float z) { ss(c, 0, x); ss(c, 1, y); ss(c, 2, z); }
-H(get_scale) { ui::Node& n = nd(c); ret3(c, n.sx, n.sy, 1); }
+H(get_scale) { ui::Node& n = nd(c); ret3(c, n.sx, n.sy, n.sz); }
 H(set_scale) {
     int n = node_of(c.x[0]);
     if (canvas_root(n)) return;
@@ -1406,12 +1645,10 @@ H(sys_language) { ret(c, language); }
 H(app_version) { ret(c, str("4.0.7")); }
 H(app_name) { ret(c, str("Supreme Duelist Stickman")); }
 H(app_id) { ret(c, str("com.Neurononfire.SupremeDuelist")); }
-H(app_company) { ret(c, str("Neurononfire")); }
+H(app_company) { ret(c, str("Neron's Brother")); }
 H(app_unity) { ret(c, str("2022.3.62f3")); }
 H(app_data) { ret(c, str("game:")); }
 H(safe_area) { ss(c, 0, 0); ss(c, 1, 0); ss(c, 2, 1280); ss(c, 3, 720); }
-uint32_t seed = 0x2545F491;
-uint32_t roll() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 H(range_i) { int lo = i32(c, 0), hi = i32(c, 1); ret(c, uint32_t(fixed_random || hi <= lo ? lo : lo + int(roll() % uint32_t(hi - lo)))); }
 H(range_f) { float lo = gs(c, 0), hi = gs(c, 1); retf(c, fixed_random ? lo : lo + (hi - lo) * float(int(roll() >> 8)) / 16777216.0f); }
 H(load_level) { next_scene = "level"; }
@@ -1433,6 +1670,7 @@ bool in_collider(const Comp& k, float px, float py) {
     return std::fabs(u - asf(k.aux[0])) <= w && std::fabs(v - asf(k.aux[1])) <= t;
 }
 const Comp* collider_at(float px, float py) {
+    if (menu->live) return nullptr;
     const Comp* best = nullptr;
     for (const Comp& k : comps)
         if (k.kind == kCollider && k.flags & kEnabled && k.node >= 0 && menu->visible(k.node) && !overlay(k.node) && in_collider(k, px, py)) best = &k;
@@ -1878,6 +2116,10 @@ H(seq_callback) {
     c.x[0] = keep;
 }
 
+#undef H
+#include "vm/fight.h"
+#define H(name) void name([[maybe_unused]] Cpu& c)
+
 std::vector<uint8_t> told;
 H(unknown) {  // logged once by name
     if (report) {
@@ -1991,7 +2233,9 @@ const char* start(ui::Menu& m) {
            constant("Toggle.m_IsOn"), constant("Selectable.m_Interactable"), constant("Image.m_Sprite"), constant("Image.m_FillAmount"),
            constant("TMP_InputField.m_Text"), constant("GameManager.instance"), constant("GameManager.Survival"), constant("MenuManager.instance"),
            constant("MenuManager.SetArrowMap")};
-    clock_ = asf(constant("time"));
+    clock_ = real_ = asf(constant("time"));
+    h::make_walker();
+    special_entry = h::special;
     fixed_delta = asf(constant("fixed")); fixed_rest = asf(constant("fixed.rest"));
     tween_class = klass("System.Object");
     int eye = m.find("Main Camera/transition 3(1)");
@@ -2004,6 +2248,7 @@ const char* start(ui::Menu& m) {
         Comp& c = comps[i];
         c.ptr = r[0]; c.klass = r[1]; c.node = int(r[2]); c.kind = r[3]; c.flags = r[4]; c.draw = int(r[5]);
         for (int k = 0; k < 4; ++k) c.aux[k] = r[6 + k];
+        c.prop = int(r[10]);
         if (c.node < 0 || c.node >= int(n) || c.draw >= int(m.draws.size())) return "bad component";
         bind(c.ptr, kCompRef, int(i));
     }
@@ -2018,7 +2263,10 @@ const char* start(ui::Menu& m) {
         for (int k = 0; k < 2; ++k) { o.a0[k] = r.f(3 + k); o.a1[k] = r.f(5 + k); o.pivot[k] = r.f(7 + k); }
         if (r[9] > comps.size() || r[10] > comps.size() - r[9] || int(r[11]) >= int(groups.size())) return "bad object";
         for (uint32_t k = 0; k < r[10]; ++k) o.comps.push_back(int(r[9] + k));
-        o.layout = int(r[11]); o.prefab = r[12]; o.rect = r[13];
+        o.layout = int(r[11]); o.prefab = r[12]; o.fight = r[12] == 2; o.rect = r[13]; o.layer = r[14] & 31;
+        o.q = {r.f(15), r.f(16), r.f(17), r.f(18)};
+        o.shown = m.nodes[i].flags & ui::kActive;
+        for (int k : o.comps) for (const char* name : {"GameManager", "S_RewardWeapon", "SURVIVAL_DATA", "FirebaseManager", "ScreenshotShareRunner"}) if (!std::strcmp(class_name(comps[k].klass), name)) o.stays = true;
         bind(o.go, kNodeRef, int(i));
         if (m.nodes[i].parent >= 0) objs[m.nodes[i].parent].kids.push_back(int(i));
         if (o.prefab) m.nodes[i].flags &= ~ui::kActive;
@@ -2049,6 +2297,10 @@ const char* start(ui::Menu& m) {
         for (const Coroutine& r : routines) { mark(r.it); mark(r.owner); }
         for (const Listener& l : listeners) { mark(l.event); mark(l.delegate); }
         for (const auto& e : h::renderer_sprites) mark(e.second);
+        for (const Tween& t : tweens) { mark(t.get); mark(t.set); mark(t.kill); }
+        for (const Coroutine& r : routines) mark(r.what);
+        for (const Load& l : loads) { mark(l.delegate); mark(l.asset); }
+        mark(h::walker); mark(h::walker_slots); mark(h::generic_method);
     });
     return nullptr;
 }
@@ -2059,19 +2311,24 @@ namespace vm {
 
 void bind_imports() {
     handlers.assign(kImportCount, unity::h::unknown);
+    delegate_entry = unity::h::delegate_invoke;
     for (uint32_t i = 0; i < kImportCount; ++i) {
         const char* n = kImports[i].name;
         if (!n) continue;
         const char* paren = std::strchr(n, '(');
         size_t stem = paren ? size_t(paren - n) : std::strlen(n);
         bool hit = false, exact = false;
+        for (const unity::h::WorldEntry& e : unity::h::kWorldEntries) {
+            if (!std::strcmp(e.name, n)) { handlers[i] = e.fn; hit = exact = true; }
+            else if (!exact && std::strlen(e.name) == stem && !std::memcmp(e.name, n, stem)) { handlers[i] = e.fn; hit = true; }
+        }
+        if (hit) continue;
         for (const unity::h::Entry& e : unity::h::kEntries) {
             if (!std::strcmp(e.name, n)) { handlers[i] = e.fn; hit = exact = true; }
             else if (!exact && std::strlen(e.name) == stem && !std::memcmp(e.name, n, stem)) { handlers[i] = e.fn; hit = true; }
         }
         if (hit) continue;
         // delegates share two entry points
-        delegate_entry = unity::h::delegate_invoke;
         std::string s(n, stem);
         if (paren && !std::strcmp(paren, "(object,IntPtr)")) handlers[i] = unity::h::delegate_ctor;
         else if (s.size() > 7 && s.compare(s.size() - 7, 7, ".Invoke") == 0 && s != "MonoBehaviour.Invoke") handlers[i] = unity::h::delegate_invoke;
@@ -2158,7 +2415,8 @@ int scroller(int n) {
 // Everything that changes while the menu runs, besides guest memory and the nodes.
 auto state() {
     return std::tie(objs, comps, free_nodes, free_comps, free_draws, order, starting, clock_, delta, fixed_rest, frame, invokes, routines, listeners,
-                    tweens, sequences, prefs, voices, music_clip, refs, ref_count, groups, origins, h::renderer_sprites, h::seed);
+                    tweens, sequences, prefs, voices, music_clip, refs, ref_count, groups, origins, h::renderer_sprites, seed, real_, scale_, fixed_delta, bodies, colliders, joints, effectors, constants, systems, lines, slides, eyes,
+                    doomed, loads, held, unchanged, gradients, tones);
 }
 template <class T> struct Copied;
 template <class... T> struct Copied<std::tuple<T&...>> { using type = std::tuple<T...>; };
@@ -2204,7 +2462,7 @@ void touch_ui() {
             }
         }
     } else if (finger.was) {
-        keep();
+        if (!menu->live) keep();
         trigger(press_node, 3);
         int n = menu->hit(finger.x, finger.y, blocks, nullptr);
         if (pressed >= 0 && comps[pressed].node >= 0 && handler(n) == pressed && !(moved && scroll >= 0)) click(pressed);
@@ -2260,7 +2518,7 @@ bool press(const char* suffix) {
         if ((c.kind != kButton && c.kind != kCollider) || c.node < 0 || !menu->visible(c.node) || !(c.flags & kEnabled)) continue;
         std::string p = "/" + path(c.node);
         if (p.size() <= want.size() || p.compare(p.size() - want.size(), want.size(), want) || p[p.size() - want.size() - 1] != '/') continue;
-        if (c.kind == kButton) { int n = c.node; trigger(n, 2); step(1.0f / 30); keep(); trigger(n, 3); click(int(i)); return true; }
+        if (c.kind == kButton) { int n = c.node; trigger(n, 2); step(1.0f / 30); if (!menu->live) keep(); trigger(n, 3); click(int(i)); return true; }
         ui::Affine m = menu->world(c.node);
         float x = m.px(asf(c.aux[0]), asf(c.aux[1])), y = m.py(asf(c.aux[0]), asf(c.aux[1]));
         trace("TAP", c.node);
@@ -2271,32 +2529,175 @@ bool press(const char* suffix) {
     return false;
 }
 
-// ---------- frame
+// ---------- the pad on the joysticks of the screen
 
-void step(float dt) {
+namespace {
+
+struct Stick { float x = 0, y = 0; bool held = false; } sticks[4];
+
+// the pads take the joysticks on the screen in the order of the players; a lone human always gets the right one
+int joystick(int pad) {
+    static uint32_t k[4] = {klass("LeftJoystick"), klass("RightJoystick"), klass("Joystick_3"), klass("Joystick_4")};
+    for (uint32_t want : k) for (int i : order) if (comps[i].klass == want && comps[i].node >= 0 && menu->visible(comps[i].node)) { if (!pad--) return i; break; }
+    return -1;
+}
+
+uint32_t pointer_event(int id, float x, float y) {
+    static uint32_t k = klass("UnityEngine.EventSystems.PointerEventData");
+    uint32_t p = object(k, 0x200);
+    w32(p + 256, uint32_t(id)); w32(p + 260, asu(x)); w32(p + 264, asu(720 - y));
+    return p;
+}
+
+void run_fingers() {
+    fingers.erase(std::remove_if(fingers.begin(), fingers.end(), [](const Finger& f) { return f.phase == 3; }), fingers.end());
+    auto at = [](int id) -> Finger* { for (Finger& f : fingers) if (f.id == id) return &f; return nullptr; };
+    if (finger.phase >= 0) {
+        Finger* f = at(0);
+        if (!f) { fingers.push_back({0, 0, 0, 0}); f = &fingers.back(); }
+        *f = {0, finger.phase, finger.x, finger.y};
+    }
+    if (!menu->live) return;
+    for (int i = 0; i < 4; ++i) {
+        const float x = sticks[i].x, y = sticks[i].y;
+        bool want = x * x + y * y > 0.04f;
+        int c = want || sticks[i].held ? joystick(i) : -1;
+        Finger* f = at(i + 1);
+        if (c < 0) { if (f) f->phase = 3; sticks[i].held = false; continue; }
+        // the script takes the offset from the centre of its background, in half sizes times its ratio, and is at full
+        // strength from a quarter on
+        uint32_t p = comps[c].ptr;
+        int bg = node_of(r64(p + 64) ? r64(p + 64) : r64(p + 32));
+        ui::Affine m = h::on_screen(bg);
+        const ui::Rect r = menu->nodes[bg].rect;
+        float k = 0.26f / std::max(0.05f, asf(r32(p + 132))), u = r.x + r.w / 2 + x * k * r.w / 2, v = r.y + r.h / 2 + y * k * r.h / 2;
+        float px = m.px(u, v), py = m.py(u, v);
+        if (want && !sticks[i].held) {
+            uint32_t ev = pointer_event(i + 1, px, py);
+            static const char* const name = "OnPointerDown";
+            send(p, method(r32(p), name, 1), ev);
+            fingers.push_back({i + 1, 0, px, py});
+        } else if (f) *f = {i + 1, want ? 1 : 3, px, py};
+        sticks[i].held = want;
+    }
+}
+
+// ---------- scenes
+
+void run_doomed() {
+    for (size_t i = 0; i < doomed.size();) {
+        if (doomed[i].at > clock_) { ++i; continue; }
+        Ref r = look(doomed[i].p);
+        doomed.erase(doomed.begin() + long(i));
+        if (r.type == kNodeRef) destroy_node(r.index);
+        else if (r.type == kCompRef) {
+            int n = comps[r.index].node;
+            if (comps[r.index].kind == kScript && comps[r.index].flags & kEnabled && comps[r.index].flags & kAwoken && menu->visible(n)) send(comps[r.index].ptr, life(r.index).disable);
+            if (comps[r.index].node != n) continue;
+            auto& list = objs[n].comps;
+            list.erase(std::remove(list.begin(), list.end(), r.index), list.end());
+            if (comps[r.index].draw >= 0) { menu->draws[comps[r.index].draw].flags &= ~1u; menu->dirty = true; }
+            bool rigid = comps[r.index].kind == kRigidbody;
+            remove_comp(r.index);
+            if (rigid) reattach(n);
+        }
+    }
+}
+
+void open_fight() {
+    trace("open", -1, "fight1");
+    for (size_t i = 0; i < objs.size(); ++i) if (!objs[i].dead && !objs[i].prefab && !objs[i].stays && menu->nodes[i].parent < 0) destroy_node(int(i));
+    physics_stop();
+    listeners.clear(); loads.clear(); held.clear(); doomed.clear(); unchanged.clear(); origins.clear(); tones.clear(); h::renderer_sprites.clear();
+    for (Stick& k : sticks) k.held = false;
+    fingers.clear();
+    std::vector<int> from, to;
+    for (size_t i = 0; i < objs.size(); ++i) if (objs[i].fight && menu->nodes[i].parent < 0) from.push_back(int(i));
+    Pairs map, data;
+    for (int i : from) to.push_back(copy_tree(i, -1, map));
+    for (int i : to) settle(i, map, data);
+    adopt(map);
+    main_eye = -1;
+    for (int i : to) walk(i, [&](int k) { for (int c : objs[k].comps) if (comps[c].kind == kCamera && !std::strcmp(objs[k].tag, "MainCamera")) main_eye = c; });
+    menu->live = true;
+    menu->dirty = true;
+    physics_start();
+    std::vector<int> on;
+    for (int i : to) if (menu->nodes[i].active()) on.push_back(i);
+    wake(on);
+}
+
+void run_starts() {
+    std::stable_sort(starting.begin(), starting.end(), [](int a, int b) { return life(a).rank < life(b).rank; });
     while (!starting.empty()) {
         int c = starting.front();
         starting.erase(starting.begin());
-        if (comps[c].node >= 0 && comps[c].flags & kEnabled) send(comps[c].ptr, life(comps[c].klass).start);
+        if (comps[c].node >= 0 && comps[c].flags & kEnabled) send(comps[c].ptr, life(c).start);
     }
-    clock_ += dt;
-    delta = dt;
+}
+
+bool on_picture(int n) {  // roughly: a sprite within the camera, with the size it has
+    ui::Affine m = units(n);
+    const ui::Rect& r = menu->nodes[n].rect;
+    float x = m.px(r.x + r.w / 2, r.y + r.h / 2), y = m.py(r.x + r.w / 2, r.y + r.h / 2);
+    float w = (std::fabs(m.a * r.w) + std::fabs(m.c * r.h)) / 2, t = (std::fabs(m.b * r.w) + std::fabs(m.d * r.h)) / 2;
+    const ui::Camera& e = menu->camera;
+    return std::fabs(x - e.x) <= e.size * 16 / 9 + w && std::fabs(y - e.y) <= e.size + t;
+}
+
+}  // namespace
+
+void stick(int pad, float x, float y) { if (pad >= 0 && pad < 4) { sticks[pad].x = x; sticks[pad].y = y; } }
+bool fighting() { return menu && menu->live; }
+
+// ---------- frame
+
+void step(float dt) {
+    if (want_scene == 2) { want_scene = 0; open_fight(); }
+    else if (want_scene == 1) resume();
+    run_starts();
+    if (!loads.empty()) {
+        std::vector<Load> now;
+        now.swap(loads);
+        for (const Load& l : now) {
+            uint32_t p = alloc(24);
+            w64(p, l.asset);
+            run_delegate(l.delegate, {p});
+        }
+    }
+    if (menu->live) dt = std::min(dt, 0.3333f);
+    real_ += dt;
+    real_delta = dt;
+    clock_ += dt * scale_;
+    const float scaled = dt * scale_;
+    delta = scaled;
     ++frame;
     finger.phase = finger.down ? (finger.was ? 2 : 0) : finger.was ? 3 : -1;
+    run_fingers();
     touch_ui();
     std::vector<int> run = order;
+    auto sorted = [&] { if (menu->live) { run = order; std::stable_sort(run.begin(), run.end(), [](int a, int b) { return life(a).rank < life(b).rank; }); } };
+    sorted();
     auto each = [&](uint32_t Life::* what) {
         for (int c : run) {
             if (comps[c].node < 0 || !(comps[c].flags & kEnabled) || !(comps[c].flags & kStarted)) continue;
-            uint32_t code = life(comps[c].klass).*what;
+            uint32_t code = life(c).*what;
             if (code && menu->visible(comps[c].node)) send(comps[c].ptr, code);
         }
     };
-    for (fixed_rest += dt; fixed_rest >= fixed_delta - 1e-7f; fixed_rest -= fixed_delta) {
+    for (fixed_rest += scaled; fixed_rest >= fixed_delta - 1e-7f; fixed_rest -= fixed_delta) {
         delta = fixed_delta;  // what Time.deltaTime reads inside FixedUpdate
+        fixed_clock = clock_ - fixed_rest + fixed_delta;
+        in_fixed = menu->live;
+        if (menu->live && !starting.empty()) { run_starts(); sorted(); }
         each(&Life::fixed);
+        physics_step(fixed_delta);
+        run_routines([](const Coroutine& r) { return r.until == kFixed; });
+        in_fixed = false;
+        if (menu->live) sorted();
     }
-    delta = dt;
+    delta = scaled;
+    if (menu->live && !starting.empty()) { run_starts(); sorted(); }
     each(&Life::update);
     finger.was = finger.down;
     std::vector<Invoke> due;
@@ -2313,22 +2714,26 @@ void step(float dt) {
         send(i.obj, code);
     }
     invokes.erase(std::remove_if(invokes.begin(), invokes.end(), [](const Invoke& i) { return !i.obj; }), invokes.end());
-    size_t n = routines.size();
-    for (size_t i = 0; i < n; ++i) if (!routines[i].dead && routines[i].at <= clock_) advance(i);
-    routines.erase(std::remove_if(routines.begin(), routines.end(), [](const Coroutine& r) { return r.dead; }), routines.end());
+    run_routines(after_update);
     run_tweens();
     each(&Life::late);
-    // renderers that entered or left the picture; sprites are always loaded, so being active is all that matters
+    if (menu->live) run_effects(scaled);
+    // renderers that entered or left the picture; in the menu being active is all that matters
+    if (menu->live) h::refresh_camera();
     for (size_t i = 0; i < run.size(); ++i) {
         const int c = run[i];
-        if (comps[c].node < 0 || !(life(comps[c].klass).seen | life(comps[c].klass).unseen)) continue;
+        if (comps[c].node < 0 || !(life(c).seen | life(c).unseen)) continue;
         bool drawn = false;
         for (int k : objs[comps[c].node].comps) if (comps[k].kind == kSprite) { drawn = comps[k].flags & kEnabled; break; }
-        const bool on = drawn && menu->visible(comps[c].node);
+        const bool on = drawn && menu->visible(comps[c].node) && (!menu->live || on_picture(comps[c].node));
         if (on == bool(comps[c].flags & kSeen)) continue;
         comps[c].flags ^= kSeen;
-        send(comps[c].ptr, on ? life(comps[c].klass).seen : life(comps[c].klass).unseen);
+        send(comps[c].ptr, on ? life(c).seen : life(c).unseen);
     }
+    run_routines([](const Coroutine& r) { return r.until == kEnd; });
+    run_doomed();
+    if (menu->live) { h::refresh_camera(); draw_effects(); }
+    if (voices.size() > 512) voices.erase(voices.begin(), voices.end() - 256);
     collect_if_needed();
     if (prefs_dirty && save && frame % 30 == 0) {
         prefs_dirty = false;
@@ -2388,8 +2793,19 @@ int music(float& volume) {
 // player's choices, so the menu goes back to the moment before the press that led to the fight.
 void resume() {
     next_scene.clear();
+    want_scene = 0;
     if (!kept) return;
+    physics_stop();
+    menu->live = false;
+    menu->camera = ui::Camera{};
+    menu->meshes.clear();
+    main_eye = -1;
+    fingers.clear();
+    const std::vector<Pref> now = prefs;  // what was won stays
+    voices.clear();
     state() = *kept;
+    prefs = now;
+    voices.push_back({-1, 0, 1, false, true, 0});  // silence everything
     menu->nodes = kept_nodes;
     menu->draws = kept_draws;
     rewind();

@@ -8,6 +8,9 @@
 
 #include "vm/unity.h"
 
+static std::FILE* art;
+static bool fetch(uint32_t at, uint8_t* out, size_t size) { return art && !std::fseek(art, long(at), SEEK_SET) && std::fread(out, 1, size, art) == size; }
+
 static std::vector<uint8_t> file(const char* p) {
     std::ifstream f(p, std::ios::binary);
     return {std::istreambuf_iterator<char>(f), {}};
@@ -22,11 +25,16 @@ int main(int argc, char** argv) {
     if (!e) e = vm::load(b.data(), b.size());
     if (!e) { unity::fixed_random = true; e = unity::start(menu); }
     if (e) { std::fprintf(stderr, "%s\n", e); return 1; }
+    { std::string p = argv[1]; size_t cut = p.rfind('/'); art = std::fopen(((cut == std::string::npos ? "" : p.substr(0, cut + 1)) + "art.xpk").c_str(), "rb"); }
+    menu.fetch = fetch;
     draw::Target t;
     int bad = 0;
     for (int i = 3; i < argc; ++i) {
         const char* s = argv[i];
         if (*s == '+') { for (int n = int(std::atof(s + 1) * 30 + 0.5); n > 0; --n) unity::step(1.0f / 30); }
+        else if (!std::strcmp(s, "back")) unity::resume();
+        else if (!std::strncmp(s, "stick:", 6)) { int pad = 0; float x = 0, y = 0; std::sscanf(s + 6, "%d,%f,%f", &pad, &x, &y); unity::stick(pad, x, y); }
+        else if (!std::strncmp(s, "random", 6)) unity::fixed_random = false;
         else if (!std::strcmp(s, "fight")) {  // what GO asked for; then back to the menu
             if (!unity::scene()) { std::puts("no fight requested"); bad = 1; continue; }
             unity::Fight f = unity::fight();

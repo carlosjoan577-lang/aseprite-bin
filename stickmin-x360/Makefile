@@ -26,6 +26,7 @@ ppc: $(OUT)/stick-ppc
 
 $(BOX2D_DIR)/include/box2d/box2d.h:
 	git clone --depth 1 --branch $(BOX2D_TAG) https://github.com/erincatto/box2d $(BOX2D_DIR)
+	sh tools/box2d_unity.sh $(BOX2D_DIR)
 
 # $(1) = dir, $(2) = compiler, $(3) = flags
 define objs
@@ -52,7 +53,7 @@ $(eval $(call objs,xex,$(XPREFIX)g++,$(XEXFLAGS),$(XPREFIX)ar))
 HOSTOBJ := pack.o sim.o draw.o main_host.o detmath.o libbox2d.a
 WRAP    := -Wl,--wrap=sinf,--wrap=cosf,--wrap=sincosf,--wrap=atan2f,--wrap=expf
 VMOBJ   := ui.o vm/vm.o vm/unity.o $(addprefix gen/,$(notdir $(patsubst %.cpp,%.o,$(wildcard $(GEN)/*.cpp))))
-$(OUT)/menu-host: $(addprefix $(OUT)/host/,menu_host.o detmath.o $(VMOBJ))
+$(OUT)/menu-host: $(addprefix $(OUT)/host/,menu_host.o detmath.o $(VMOBJ) libbox2d.a)
 	$(CXX) $(WRAP) $^ -o $@
 $(OUT)/stick-host: $(addprefix $(OUT)/host/,$(HOSTOBJ))
 	$(CXX) $(WRAP) $^ -o $@

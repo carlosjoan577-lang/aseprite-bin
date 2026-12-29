@@ -30,6 +30,7 @@ class Tr:
                 base=next((y.operands[1].imm for y in I[max(0,k-9):k] if y.mnemonic=='adr'),None)
                 if base is not None:
                     q=I[max(0,k-14):k]; ld=next(y for y in q[::-1] if y.mnemonic in('ldrb','ldrh')); r=y_=ld.operands[1].mem.base
+                    q=I[:k]   # the table's address may be formed before a loop
                     hi=next(y for y in q[::-1] if y.mnemonic=='add' and y.operands[0].reg==r and y.operands[2].type==ARM64_OP_IMM); pg=next(y for y in q[::-1] if y.mnemonic=='adrp' and y.operands[0].reg==hi.operands[1].reg and y.address<hi.address)
                     ix=R_(ld.operands[1].mem.index); c_=next((y for y in I[max(0,k-60):k][::-1] if y.mnemonic=='cmp' and y.operands[1].type==ARM64_OP_IMM and R_(y.operands[0].reg)==ix),None); at_=pg.operands[1].imm+hi.operands[2].imm; w_=1 if ld.mnemonic=='ldrb' else 2
                     if c_: tables[x.address]=sorted({base+4*struct.unpack_from('<B' if w_==1 else '<H',so.d,so.off(at_+w_*z))[0] for z in range(c_.operands[1].imm+1)})
@@ -122,6 +123,7 @@ class Tr:
             if not x.writeback: return body(mem(q))
             if extra: return '{uint64_t ea=%s; %s=ea+%dll; %s}'%(b,b,extra[0].imm,body('ea'))
             return '{uint64_t ea=%s; %s %s=ea;}'%(mem(q),body('ea'),b) if m.startswith('st') else '{uint64_t ea=%s; %s=ea; %s}'%(mem(q),b,body('ea'))
+        if re.search(r'\bv\d+\.',x.op_str) or m=='movi': v=t.vector(x,mem,num); return v.replace('set(c,','setl(c,' if 'r.l[' in v else 'setw(c,')
         if m in('ldr','ldur') or m in('str','stur'):
             f_=load if m[0]=='l' else store
             if o[1].type==ARM64_OP_IMM: return f_(o[0].reg,'0x%xull'%o[1].imm)
@@ -151,7 +153,6 @@ class Tr:
         if m in('tbz','tbnz'): return 'if(%s(%s>>%d&1)) %s'%('!' if m=='tbz' else '',g(o[0].reg),o[1].imm,goto(o[2].imm))
         if m in('adr','adrp'): return s(o[0].reg,'0x%xull'%o[1].imm)
         if m=='mov':
-            if x.op_str[0]=='v': return 'c.v[%d]=c.v[%d];'%tuple(map(int,re.findall(r'v(\d+)',x.op_str)))
             return s(o[0].reg,src(o[1],is64(o[0].reg)))
         if m=='movk': 
             sh=o[1].shift.value; return s(o[0].reg,'(%s&~0x%xull)|0x%xull'%(num(o[0].reg),0xffff<<sh,o[1].imm<<sh))
@@ -174,16 +175,21 @@ class Tr:
         if m in('cset','csetm'): return s(o[0].reg,'%s?%s:0'%(CC[CN[x.cc]],'1' if m=='cset' else '~0ull'))
         if m in('cinc','cneg','cinv'):
             A=g(o[1].reg); return s(o[0].reg,'%s?%s:%s'%(CC[CN[x.cc]],{'cinc':A+'+1','cneg':'0-'+A,'cinv':'~'+A}[m],A))
+        if m=='sxth': return s(o[0].reg,'uint64_t(int64_t(int16_t(%s)))'%g(o[1].reg)) if is64(o[0].reg) else s(o[0].reg,'uint32_t(int32_t(int16_t(%s)))'%g(o[1].reg))
+        if m=='sxtb': return s(o[0].reg,'uint64_t(int64_t(int8_t(%s)))'%g(o[1].reg)) if is64(o[0].reg) else s(o[0].reg,'uint32_t(int32_t(int8_t(%s)))'%g(o[1].reg))
         if m=='sxtw': return s(o[0].reg,'uint64_t(int64_t(int32_t(%s)))'%g(o[1].reg))
         if m in('mvn','neg'): return s(o[0].reg,('~%s' if m=='mvn' else '0-%s')%src(o[1],is64(o[0].reg)))
         if m=='smull': return s(o[0].reg,'uint64_t(int64_t(int32_t(%s))*int32_t(%s))'%(g(o[1].reg),g(o[2].reg)))
+        if m=='umull': return s(o[0].reg,'uint64_t(uint32_t(%s))*uint32_t(%s)'%(g(o[1].reg),g(o[2].reg)))
         if m=='umulh': return s(o[0].reg,'umulh(%s,%s)'%(g(o[1].reg),g(o[2].reg)))
         if m=='madd': return s(o[0].reg,'%s*%s+%s'%(g(o[1].reg),g(o[2].reg),g(o[3].reg)))
         if m=='msub': return s(o[0].reg,'%s-%s*%s'%(g(o[3].reg),g(o[1].reg),g(o[2].reg)))
         if m=='sdiv' and not is64(o[0].reg): return '{int32_t p=int32_t(%s),q=int32_t(%s); %s}'%(g(o[1].reg),g(o[2].reg),s(o[0].reg,'q==0?0:q==-1?0u-uint32_t(p):uint32_t(p/q)'))
+        if m=='ror' and o[2].type==ARM64_OP_IMM:
+            w=64 if is64(o[0].reg) else 32; A=g(o[1].reg); return s(o[0].reg,'(%s>>%d)|(%s<<%d)'%(A,o[2].imm,A,w-o[2].imm))
+        if m=='fcvtms': return s(o[0].reg,('uint64_t(f2i64(%s))' if is64(o[0].reg) else 'uint32_t(f2i(%s))')%('std::floor(%s)'%F(o[1].reg)))
         if m=='bfi':
             k=((1<<o[3].imm)-1); return s(o[0].reg,'(%s&~0x%xu)|((%s&0x%xu)<<%d)'%(g(o[0].reg),k<<o[2].imm,g(o[1].reg),k,o[2].imm))
-        if m=='movi': return 'c.v[%d]={{0,0}};'%int(re.match(r'v(\d+)',x.op_str)[1]) if o[1].imm==0 else self_bad()
         if m=='fmov':
             d,q=o
             if q.type==ARM64_OP_FP: return SF(d.reg,('%rf' if cls(d.reg)=='s' else '%r')%q.fp)
@@ -208,10 +214,47 @@ class Tr:
         if m=='fcvtzu': return s(o[0].reg,'f2u64(%s)'%F(o[1].reg))
         if m=='fnmul': return SF(o[0].reg,'-(%s*%s)'%(F(o[1].reg),F(o[2].reg)))
         if m in('frintp','frintm','frintz'): return SF(o[0].reg,'%s(%s)'%({'frintp':'std::ceil','frintm':'std::floor','frintz':'std::trunc'}[m],F(o[1].reg)))
-        if m=='dup' and '.2s, v' in x.op_str and x.op_str.endswith('.s[0]'):
-            a_,b_=re.findall(r'v(\d+)',x.op_str); return '{uint64_t p=uint32_t(c.v[%s].d[0]); c.v[%s]={{p<<32|p,0}};}'%(b_,a_)
         if m=='fabd': return SF(o[0].reg,'std::fabs(%s-%s)'%(F(o[1].reg),F(o[2].reg)))
-        if m=='st2' and x.op_str.count('.2s')==2 and not x.writeback:
-            a_,b_=map(int,re.findall(r'v(\d+)',x.op_str)[:2]); return '{uint64_t p=%s; for(int i=0;i<2;i++){w32(p+8*i,uint32_t(c.v[%d].d[0]>>(32*i))); w32(p+8*i+4,uint32_t(c.v[%d].d[0]>>(32*i)));}}'%(mem(o[2]),a_,b_)
         if m=='nop': return ''
         raise NotImplementedError
+    def vector(t,x,mem,num):
+        """Advanced SIMD: lanes are read out, computed one by one and written back with the rest cleared"""
+        m=x.mnemonic; q=x.op_str; A=re.findall(r'([vsdqwx])(\d+)(?:\.(\d+[bhsd]))?(?:\.([sd])\[(\d)\])?',re.sub(r'\[[^\]]{2,}\]','',q)); k,d,ar,_,_=A[0]; d=int(d)
+        n,w=(int(ar[:-1]),ar[-1]) if ar else (0,'')
+        def imm():
+            v=re.search(r'#(-?[\w.]+)(?:, lsl #(\d+))?$',q); return v
+        def each(e,bits=None): return '{Lanes a=lanes(c,%d),b=lanes(c,%d),r{}; (void)a;(void)b; for(int i=0;i<%d;i++) r.%s[i]=%s; set(c,%d,r);}'%(int(A[1][1]) if len(A)>1 and A[1][0]=='v' else 0,int(A[2][1]) if len(A)>2 and A[2][0]=='v' else 0,n,{'s':'w','d':'l'}[w],e,d)
+        if m=='mov' and ar in('16b','8b'): return 'c.v[%d]=c.v[%d];'%(d,int(A[1][1])) if ar=='16b' else 'c.v[%d]={{c.v[%d].d[0],0}};'%(d,int(A[1][1]))
+        if m in('mov','ins') and A[0][3]=='s':
+            f_='uint32_t(%s)'%(num_('%s%s'%A[1][:2])) if A[1][0] in 'wx' else 'lanes(c,%d).w[%s]'%(int(A[1][1]),A[1][4]); return '{uint32_t p=%s; Lanes r=lanes(c,%d); r.w[%s]=p; set(c,%d,r);}'%(f_,d,A[0][4],d)
+        if m=='mov' and k in 'sd' and A[1][3]: return 'c.v[%d]={{lanes(c,%d).%s[%s],0}};'%(d,int(A[1][1]),'w' if A[1][3]=='s' else 'l',A[1][4])
+        if m in('mov','umov') and k in 'wx': return 'c.x[%d]=lanes(c,%d).%s[%s];'%(d,int(A[1][1]),'w' if A[1][3]=='s' else 'l',A[1][4])
+        if m in('movi','mvni') and (w in('s','d') or k=='d'):
+            v=imm(); u=int(v[1],0)<<int(v[2] or 0)
+            if w=='s': u=(~u if m=='mvni' else u)&0xffffffff; u|=u<<32
+            return 'c.v[%d]={{0x%xull,%s}};'%(d,u,'0x%xull'%u if ar in('4s','2d') else '0')
+        if m=='fmov' and w=='s': u=struct.unpack('<I',struct.pack('<f',float(imm()[1])))[0]; u|=u<<32; return 'c.v[%d]={{0x%xull,%s}};'%(d,u,'0x%xull'%u if n==4 else '0')
+        if m=='dup' and w in 'sd':
+            if A[1][0] in 'wx': r=A[1][0]+A[1][1]; e=('uint32_t(c.x[%s])' if w=='s' else 'c.x[%s]')%A[1][1]
+            else: e='lanes(c,%d).%s[%s]'%(int(A[1][1]),'w' if w=='s' else 'l',A[1][4])
+            return '{%s p=%s; Lanes r{}; for(int i=0;i<%d;i++) r.%s[i]=p; set(c,%d,r);}'%('uint32_t' if w=='s' else 'uint64_t',e,n,'w' if w=='s' else 'l',d)
+        if m=='ld1r' and w in 'sd' and not x.writeback: return '{%s p=%s(%s); Lanes r{}; for(int i=0;i<%d;i++) r.%s[i]=p; set(c,%d,r);}'%('uint32_t' if w=='s' else 'uint64_t','r32' if w=='s' else 'r64',mem(x.operands[1]),n,'w' if w=='s' else 'l',d)
+        if m=='faddp' and k=='s': return '{Lanes a=lanes(c,%d); ss(c,%d,asf(a.w[0])+asf(a.w[1]));}'%(int(A[1][1]),d)
+        if m=='fmul' and k=='s': return 'ss(c,%d,gs(c,%d)*asf(lanes(c,%d).w[%s]));'%(d,int(A[1][1]),int(A[2][1]),A[2][4])
+        if m in('fadd','fsub','fmul','fdiv','fmin','fmax','fcmgt','fcmge') and w=='s':
+            B='b.w[%s]'%(A[2][4] if A[2][3] else 'i'); op={'fadd':'%s+%s','fsub':'%s-%s','fmul':'%s*%s','fdiv':'%s/%s','fmin':'vmin(%s,%s)','fmax':'vmax(%s,%s)','fcmgt':'%s>%s','fcmge':'%s>=%s'}[m]%('asf(a.w[i])','asf(%s)'%B)
+            return each('%s?~0u:0u'%op if 'cm' in m else 'asu(%s)'%op)
+        if m in('fneg','fabs') and w=='s': return each('a.w[i]^0x80000000u' if m=='fneg' else 'a.w[i]&0x7fffffffu')
+        if m in('add','sub') and w in 'sd': f_='w' if w=='s' else 'l'; return each('a.%s[i]%sb.%s[i]'%(f_,'+' if m=='add' else '-',f_))
+        if m in('cmhs','cmeq') and w=='d': return each('a.l[i]%sb.l[i]?~0ull:0ull'%('>=' if m=='cmhs' else '=='))
+        if m=='xtn' and ar=='2s': return '{Lanes a=lanes(c,%d),r{}; r.w[0]=uint32_t(a.l[0]); r.w[1]=uint32_t(a.l[1]); set(c,%d,r);}'%(int(A[1][1]),d)
+        if m in('bsl','bit','bif','and','orr','eor') and ar in('8b','16b'):
+            a_,b_=int(A[1][1]),int(A[2][1]); e={'bsl':'(D&A)|(~D&B)','bit':'(D&~B)|(A&B)','bif':'(D&B)|(A&~B)','and':'A&B','orr':'A|B','eor':'A^B'}[m]
+            one=lambda i:'0' if i and ar=='8b' else e.replace('D','c.v[%d].d[%d]'%(d,i)).replace('A','c.v[%d].d[%d]'%(a_,i)).replace('B','c.v[%d].d[%d]'%(b_,i))
+            return '{uint64_t p=%s,q=%s; c.v[%d]={{p,q}};}'%(one(0),one(1),d)
+        if m=='st2' and q.count('.2s')==2 and not x.writeback:
+            return '{uint64_t p=%s; for(int i=0;i<2;i++){w32(p+8*i,lanes(c,%d).w[i]); w32(p+8*i+4,lanes(c,%d).w[i]);}}'%(mem(x.operands[2]),d,int(A[1][1]))
+        if m in('scvtf',) and w=='s': return each('asu(float(int32_t(a.w[i])))')
+        if m in('fcvtzs',) and w=='s': return each('uint32_t(f2i(asf(a.w[i])))')
+        raise NotImplementedError
+num_=lambda n:'c.x[%d]'%int(n[1:])

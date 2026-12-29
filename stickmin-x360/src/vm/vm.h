@@ -24,6 +24,8 @@ enum : uint32_t {
 };
 // Compiled C# calls delegate->invoke_impl(delegate->invoke_impl_this, args...) itself; both are filled so that this lands in the model.
 constexpr uint32_t kDelegateEntry = 0x60000F00;
+constexpr uint32_t kSpecialEntry = 0x60000F10;  // four entry points: see unity.cpp, special()
+extern void (*special_entry)(Cpu& c, uint32_t which);
 extern Fn delegate_entry;
 enum : uint32_t { kKindString = 1, kKindFloat = 2 };
 
@@ -32,7 +34,7 @@ struct Table { const uint8_t* p = nullptr; uint32_t rows = 0, words = 0; Row ope
 
 enum TableId {
     kPage, kCoro, kOption, kNode, kComp, kLayout, kPersist, kMethod, kEvent, kOrder, kAudio, kAsset, kAddr, kInvoke, kTween,
-    kListen, kPref, kClass, kConst, kTableCount
+    kListen, kPref, kClass, kConst, kGuid, kRank, kProp, kTableCount
 };
 
 extern Cpu cpu;

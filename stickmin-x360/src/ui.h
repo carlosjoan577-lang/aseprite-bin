@@ -45,7 +45,20 @@ struct Image {
     std::vector<uint32_t> store;
     float border[4];  // left, bottom, right, top in pixels
     float ppu, pivot_x, pivot_y;
+    uint32_t far = 0;         // place in the art file when the pixels are not in memory, see tools/vm/art.py
+    std::vector<uint32_t> base;  // level 0 of those, once read
+    uint32_t used = 0;        // frame that last drew it
 };
+
+struct Vertex { float x, y, u, v; uint32_t color; };  // screen reference space, texture 0..1, R<<24 | G<<16 | B<<8 | A
+struct Mesh {  // particles, trails and lines: three vertices to a triangle
+    int layer, order;
+    float z;
+    int res;  // image, -1: plain
+    bool add;
+    std::vector<Vertex> v;
+};
+struct Camera { float x = 0, y = 0, size = 5; uint32_t back = 0x31304DFF; };  // world units
 
 struct Glyph { uint32_t code; float u, v, w, h, bx, by, advance; };
 
@@ -102,6 +115,12 @@ public:
     bool visible(int n) const;                         // active along the whole chain
     Affine world(int n) const;                         // local space to screen pixels
     void show(int n, bool on);
+    Affine eye() const;                                // reference pixels to screen pixels under the camera
+    // Pixels of far images: called with the unit offset and size, returns false when they cannot be read.
+    bool (*fetch)(uint32_t offset, uint8_t* out, size_t size) = nullptr;
+    Camera camera;
+    bool live = false;                                 // everything moves: no partial redraws
+    std::vector<Mesh> meshes;
     // A frame is begin() on one thread, then run() for every job on any number of threads.
     int begin(draw::Target& t);
     void run(draw::Target& t, int job, Surface& s);
@@ -118,11 +137,12 @@ public:
     bool dirty = true;
 
 private:
-    struct Item { int64_t key; int node; Affine m; Clip clip; float z; };
+    struct Item { int64_t key; int node; Affine m; Clip clip; float z; };  // node < 0: mesh ~node
     void gather();
     void collect(int n, const Affine& parent, bool overlay, int order, Clip clip, float z, float sz);
     Affine local(const Node& n, bool root, bool world_space) const;
     void paint(Surface& t, const Item& it);
+    bool load(Image& img);
     void image(Surface& t, const Item& it, const Node& n, const Draw& d);
     void slice(Surface& t, const Item& it, Image& img, const Affine& m, const Rect& r, float ppu, bool centre, Tint c);
     void tmp(Surface& t, const Item& it, const Node& n, const Draw& d);
@@ -137,6 +157,7 @@ private:
     std::vector<int> last_;
     std::vector<Clip> jobs_;
     uint32_t frame_ = 1;
+    Affine eye_;
 };
 
 }  // namespace ui

@@ -1,10 +1,12 @@
 #include "vm/vm.h"
 
 #include <algorithm>
+#include <memory>
 
 namespace vm {
 
 uint8_t* pages[kPages];
+uint8_t written[kPages];
 Cpu cpu;
 Table tables[kTableCount];
 const uint8_t* pcm;
@@ -15,7 +17,7 @@ uint32_t last_import = 0;
 namespace {
 
 constexpr uint32_t kHeapBase = 0x10000000;
-constexpr uint32_t kHeapRoom = 12u << 20;  // beyond the image
+constexpr uint32_t kHeapRoom = 32u << 20;  // beyond the image
 constexpr uint32_t kStackBase = 0x20000000, kStackSize = 1u << 20;
 constexpr uint32_t kGrain = 16;
 
@@ -29,6 +31,10 @@ std::vector<std::pair<uint32_t, uint32_t>> holes;
 uint32_t since = 0;
 void (*rooter)(void (*)(uint32_t)) = nullptr;
 std::vector<uint32_t> work;
+
+bool keeping = false;                                             // a checkpoint exists
+uint8_t ever[kPages];                                             // written at least once: only these image pages can point into the heap
+std::vector<std::pair<uint32_t, std::unique_ptr<uint8_t[]>>> old_pages;  // as they were at the checkpoint
 
 struct Jump { void* buf[5]; };
 Jump* jump = nullptr;
@@ -64,6 +70,14 @@ void scan(uint32_t from, uint32_t to) {
 }
 
 }  // namespace
+
+void first_write(uint32_t page) {
+    written[page] = ever[page] = 1;
+    if (!keeping) return;
+    std::unique_ptr<uint8_t[]> copy(new uint8_t[1u << kPageBits]);
+    std::memcpy(copy.get(), pages[page], 1u << kPageBits);
+    old_pages.push_back({page, std::move(copy)});
+}
 
 uint32_t Row::operator[](int i) const { return be(p + i * 4); }
 float Row::f(int i) const { return asf(be(p + i * 4)); }
@@ -113,9 +127,11 @@ void import(Cpu& c, uint32_t id) {
 }
 
 Fn delegate_entry;
+void (*special_entry)(Cpu& c, uint32_t which);
 
 void icall(Cpu& c, uint64_t a) {
     if (a == kDelegateEntry) return delegate_entry(c);
+    if (a - kSpecialEntry < 16) return special_entry(c, (a - kSpecialEntry) / 4);
     const Target* t = target(a);
     if (!t) { note("call to unknown code", a); raise(); }
     if (t->fn) t->fn(c);
@@ -147,7 +163,7 @@ const char* load(uint8_t* d, size_t size) {
     if (a1 > size || pool_size > size - a1 || a2 > size || a3 > size || a2 > a3 || !pool_size || d[a1 + pool_size - 1]) return "bad code header";
     pool = reinterpret_cast<const char*>(d + a1);
     pcm = d + a3;
-    static const uint8_t kWords[kTableCount] = {2, 3, 2, 14, 10, 14, 6, 4, 2, 1, 2, 3, 3, 4, 12, 2, 3, 2, 2};
+    static const uint8_t kWords[kTableCount] = {2, 3, 2, 19, 11, 14, 6, 4, 2, 1, 2, 3, 3, 4, 12, 2, 3, 2, 2, 3, 2, 1};
     for (int i = 0; i < kTableCount; ++i) {
         uint32_t n = be(d + 20 + 8 * i), at = be(d + 24 + 8 * i);
         if (at > a1 || uint64_t(n) * kWords[i] * 4 > a1 - at) return "bad code table";
@@ -197,12 +213,12 @@ uint32_t alloc(uint32_t n) {
 void root(void (*visit)(void (*)(uint32_t))) { rooter = visit; }
 
 void collect_if_needed() {
-    if (since < 3u << 20) return;
+    if (since < 6u << 20) return;
     since = 0;
     std::fill(mark_.begin(), mark_.end(), 0);
-    for (uint32_t i = 0; i < tables[kPage].rows; ++i) {
-        uint32_t pg = tables[kPage][i][0] << kPageBits;
-        scan(pg, pg + 65536);
+    for (uint32_t i = 0; i < tables[kPage].rows; ++i) {  // as exported, the image does not point into the dynamic heap
+        uint32_t pg = tables[kPage][i][0];
+        if (ever[pg]) scan(pg << kPageBits, (pg + 1) << kPageBits);
     }
     if (rooter) rooter(mark);
     auto extent = [](uint32_t g) {
@@ -221,7 +237,7 @@ void collect_if_needed() {
         uint32_t e = extent(g);
         if (!mark_[g]) {  // free blocks keep their start flag, so the next pass sees them again
             uint32_t a = first + g * kGrain, len = (e - g) * kGrain;
-            for (uint32_t i = 0; i < len; i += kGrain) std::memset(at(a + i), 0, kGrain);
+            for (uint32_t i = 0; i < len; i += kGrain) std::memset(to(a + i), 0, kGrain);
             if (!holes.empty() && holes.back().first + holes.back().second == a) { holes.back().second += len; start[g] = 0; }
             else holes.push_back({a, len});
         }
@@ -237,7 +253,7 @@ void collect_if_needed() {
 
 namespace {
 struct Kept {
-    std::vector<uint8_t> image, heap, start;
+    std::vector<uint8_t> start;
     std::vector<std::pair<uint32_t, uint32_t>> holes;
     uint32_t top = 0, since = 0;
     Cpu cpu;
@@ -245,19 +261,17 @@ struct Kept {
 }  // namespace
 
 void checkpoint() {
-    kept.image.resize(size_t(tables[kPage].rows) << kPageBits);
-    for (uint32_t i = 0; i < tables[kPage].rows; ++i) std::memcpy(&kept.image[size_t(i) << kPageBits], pages[tables[kPage][i][0]], 1u << kPageBits);
-    kept.heap.reserve(limit - first);
-    kept.heap.assign(pages[first >> kPageBits], pages[first >> kPageBits] + (top - first));
+    old_pages.clear();
+    std::memset(written, 0, sizeof written);
+    keeping = true;
     kept.start = start; kept.holes = holes; kept.top = top; kept.since = since; kept.cpu = cpu;
 }
 
 void rewind() {
-    if (kept.image.empty()) return;
-    for (uint32_t i = 0; i < tables[kPage].rows; ++i) std::memcpy(pages[tables[kPage][i][0]], &kept.image[size_t(i) << kPageBits], 1u << kPageBits);
-    uint8_t* heap = pages[first >> kPageBits];
-    std::copy(kept.heap.begin(), kept.heap.end(), heap);
-    if (top > kept.top) std::memset(heap + (kept.top - first), 0, top - kept.top);  // alloc() hands out zeroed memory
+    if (!keeping) return;
+    for (const auto& p : old_pages) std::memcpy(pages[p.first], p.second.get(), 1u << kPageBits);
+    old_pages.clear();
+    std::memset(written, 0, sizeof written);
     start = kept.start; holes = kept.holes; top = kept.top; since = kept.since; cpu = kept.cpu;
 }
 

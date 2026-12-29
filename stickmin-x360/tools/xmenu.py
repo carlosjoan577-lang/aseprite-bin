@@ -311,6 +311,11 @@ class Out:
             log.warning("sprite %s missing", ref)
             return -1
         sp = f.objects[ref[1]].read()
+        if f.objects[ref[1]].type.name == "Texture2D":
+            im = np.asarray(sp.image.convert("RGBA")).astype(np.float32)
+            im[..., :3] *= im[..., 3:]/255
+            self.images.append((im.shape[1], im.shape[0], self.pixels(ref, np.rint(im).astype(np.uint8))) + f2w(0, 0, 0, 0, 100, 0.5, 0.5))
+            return len(self.images) - 1
         r, rd = sp.m_Rect, sp.m_RD
         w, h = max(1, round(r.width)), max(1, round(r.height))
         crop = np.asarray(sp.image.convert("RGBA"))
@@ -320,11 +325,15 @@ class Out:
         cut = crop[:h - top, :w - ox]
         im[top:top + cut.shape[0], ox:ox + cut.shape[1]] = cut
         im[..., :3] *= im[..., 3:]/255
-        v = np.rint(im).astype(np.uint32)
-        words = (v[..., 2] << 24 | v[..., 1] << 16 | v[..., 0] << 8 | v[..., 3]).astype(">u4").tobytes()
         b = sp.m_Border  # x left, y bottom, z right, w top
-        self.images.append((w, h, self.put(words, 32)) + f2w(b.x, b.y, b.z, b.w, sp.m_PixelsToUnits, sp.m_Pivot.x, sp.m_Pivot.y))
+        self.images.append((w, h, self.pixels(ref, np.rint(im).astype(np.uint8))) + f2w(b.x, b.y, b.z, b.w, sp.m_PixelsToUnits, sp.m_Pivot.x, sp.m_Pivot.y))
         return len(self.images) - 1
+
+    def pixels(self, ref, im):
+        """Premultiplied RGBA to where the renderer finds it; the word that names the place."""
+        v = im.astype(np.uint32)
+        words = (v[..., 2] << 24 | v[..., 1] << 16 | v[..., 0] << 8 | v[..., 3]).astype(">u4").tobytes()
+        return self.put(words, 32)
 
     def add_font(self, atlas, point, line, ascent, descent, grad, glyphs):
         rec = b"".join(struct.pack(">I7f", *g) for g in sorted(glyphs))
@@ -472,7 +481,7 @@ def export(assets, args):
             elif t == "SpriteRenderer":
                 fl = on | (2 if d["m_FlipX"] else 0) | (4 if d["m_FlipY"] else 0)
                 res = draw(SPRITE, out.image(assets.ref(SCENE, d["m_Sprite"])), rgba(d["m_Color"]), fl, d["m_SortingOrder"],
-                           [d["m_DrawMode"], *f2w(d["m_Size"]["x"], d["m_Size"]["y"])])
+                           [d["m_DrawMode"], *f2w(d["m_Size"]["x"], d["m_Size"]["y"])] + [0]*13 + [d.get("m_SortingLayer", 0)])
             elif t == "TextMesh":
                 legacy.update(d["m_Text"])
                 res = draw(MESH, 0, rgba(d["m_Color"]), on, order,
