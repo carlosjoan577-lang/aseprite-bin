@@ -21,6 +21,10 @@ make xex GEN=work/pk/gen            # build/default.xex
 Copie `default.xex`, `stick.xpk`, `menu.xpk` e `code.xpk` para a mesma pasta (USB ou HD) e abra pelo Aurora, Freestyle ou XeXMenu.
 O XEX não é assinado: precisa de console com RGH ou JTAG.
 
+O XEX sai no formato retail (imagem criptografada, sem assinatura): o console precisa de RGH/JTAG ou equivalente. O título grava
+`stickmin.log` na própria pasta e mostra na tela o motivo quando não consegue iniciar. Se nem o log aparece, foi o sistema
+que recusou o XEX antes de executá-lo.
+
 `work/` contém código e assets do jogo: não publique.
 
 ## Como o menu funciona

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <new>
 
 #include "kernel.h"
@@ -82,8 +83,36 @@ bool rt::heap_init(uint32_t size) {
     return true;
 }
 
-void rt::fatal(const char* what) {
-    DbgPrint("stickmin: %s\n", what);
+void rt::log(const char* what, const char* detail) {
+    static uint32_t file;
+    static uint64_t at;
+    static bool opened;
+    DbgPrint("stickmin: %s %s\n", what, detail);
+    if (!opened) {
+        opened = true;
+        static const char path[] = "game:\\stickmin.log";
+        AnsiString name{sizeof path - 1, sizeof path, path};
+        ObjectAttributes oa{kDosDevices, &name, 0x40};
+        IoStatus io{};
+        // GENERIC_WRITE | SYNCHRONIZE, normal file, share read, FILE_OVERWRITE_IF, synchronous non-directory file
+        if (NtCreateFile(&file, 0x40100000, &oa, &io, nullptr, 0x80, 1, 5, 0x60) < 0) file = 0;
+    }
+    if (!file) return;
+    char line[256];
+    uint32_t n = 0;
+    for (const char* s : {what, " ", detail}) while (*s && n < sizeof line - 2) line[n++] = *s++;
+    line[n++] = '\r';
+    line[n++] = '\n';
+    IoStatus io{};
+    if (NtWriteFile(file, 0, nullptr, nullptr, &io, line, n, &at) >= 0) at += n;
+}
+
+void (*rt::show_error)(const char*, const char*);
+
+void rt::fatal(const char* what, const char* detail) {
+    static volatile bool again;
+    log(what, detail);
+    if (show_error && !again) { again = true; show_error(what, detail); }
     XamLoaderTerminateTitle();
 }
 

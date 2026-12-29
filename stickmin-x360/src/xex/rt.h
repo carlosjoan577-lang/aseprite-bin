@@ -7,5 +7,8 @@ void* reserve(uint32_t size);  // zeroed 64 KB pages straight from the kernel; n
 void parallel(void (*body)(void* arg), void* arg);
 bool start_workers();
 bool heap_init(uint32_t size);
-[[noreturn]] void fatal(const char* what);
+// Appends a line to game:\stickmin.log and to the debug output. The file is optional: some media are read-only.
+void log(const char* what, const char* detail = "");
+extern void (*show_error)(const char* what, const char* detail);  // tells the player before a fatal exit
+[[noreturn]] void fatal(const char* what, const char* detail = "");
 }  // namespace rt

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Turn the linked PowerPC ELF into an Xbox 360 title (XEX2, unencrypted, uncompressed, unsigned).
+"""Turn the linked PowerPC ELF into an Xbox 360 title (XEX2, retail format: encrypted, uncompressed, unsigned).
 
   mkxex.py stick.elf -o default.xex
   mkxex.py --verify default.xex
 
 The image is a PE for the console's big-endian PowerPC, one PE section and one page descriptor run per ELF section.
+Needs the openssl command.
 exit: 0 ok, 1 invalid input, 2 usage
 """
 import argparse
 import hashlib
 import logging
 import struct
+import subprocess
 import sys
 
 PAGE = 0x10000
@@ -18,6 +20,9 @@ LIBS = ("xam.xex", "xboxkrnl.exe")  # index = library number used in kernel.S
 LIB_VERSION = 2 << 28 | 0 << 24 | 7371 << 8  # 2.0.7371.0, also the oldest kernel accepted
 CODE, DATA, RODATA = 1, 2, 3
 OPT_FORMAT, OPT_ENTRY, OPT_BASE, OPT_IMPORTS, OPT_STACK, OPT_EXEC = 0x3FF, 0x10100, 0x10201, 0x103FF, 0x20200, 0x40006
+OPT_TLS = 0x20104
+RETAIL_KEY = bytes.fromhex("20B185A59D28FDC340583FBB0896BF91")  # wraps the per-file key; same in every retail XEX2
+ENCRYPTED, BLOCKS = 1, 1  # format words: AES-CBC image, stored as (data size, zero size) blocks
 SECURITY_FIXED = 0x184
 IMAGE_INFO = 0x174  # signed block inside the security info, starts at +8
 log = logging.getLogger("mkxex")
@@ -29,6 +34,16 @@ class Bad(Exception):
 
 def sha1(*parts):
     return hashlib.sha1(b"".join(parts)).digest()
+
+
+def aes(data, key, chained, decrypt=False):
+    """AES-128 without padding; CBC with a zero IV when chained."""
+    cmd = ["openssl", "enc", "-aes-128-cbc" if chained else "-aes-128-ecb", "-nopad", "-K", key.hex()]
+    cmd += (["-iv", "0" * 32] if chained else []) + (["-d"] if decrypt else [])
+    r = subprocess.run(cmd, input=data, capture_output=True)
+    if r.returncode or len(r.stdout) != len(data):
+        raise Bad("openssl: " + r.stderr.decode(errors="replace").strip())
+    return r.stdout
 
 
 def align(v, a):
@@ -119,8 +134,8 @@ def build(elf, title_id, stack):
     records = [struct.unpack_from(">4I", raw, o) for o in range(0, len(raw), 16)]
     base, img, kinds = build_image(alloc, entry)
     for lib, ordinal, desc, thunk in records:
-        want = (struct.pack(">I", lib << 16 | ordinal), struct.pack(">I", 1 << 24 | lib << 16 | ordinal))
-        if (img[desc - base:desc - base + 4], img[thunk - base:thunk - base + 4]) != want:
+        want = (struct.pack(">I", lib << 16 | ordinal), struct.pack(">2I", 1 << 24 | lib << 16 | ordinal, 2 << 24 | lib << 16 | ordinal))
+        if (img[desc - base:desc - base + 4], img[thunk - base:thunk - base + 8]) != want:
             raise Bad(f"import {LIBS[lib]}:{ordinal:#x} does not match its record")
 
     runs = page_runs(kinds)
@@ -133,7 +148,8 @@ def build(elf, title_id, stack):
     imports, import_digest = import_block(records)
 
     opts = {
-        OPT_FORMAT: struct.pack(">I2H", 8, 0, 0),
+        OPT_FORMAT: struct.pack(">I2H2I", 16, ENCRYPTED, BLOCKS, len(img), 0),
+        OPT_TLS: struct.pack(">4I", 64, 0, 0, 0),
         OPT_ENTRY: entry,
         OPT_BASE: base,
         OPT_IMPORTS: imports,
@@ -159,12 +175,14 @@ def build(elf, title_id, stack):
     struct.pack_into(">I", sec, 0x128, len(LIBS))
     sec[0x12C:0x140] = import_digest
     struct.pack_into(">3I", sec, 0x178, 0xFFFFFFFF, 0xFFFFFFFF, len(descriptors))  # all regions, all media
+    key = sha1(img)[:16]  # any value will do; this one keeps builds reproducible
+    sec[0x150:0x160] = aes(key, RETAIL_KEY, False)
     sec[SECURITY_FIXED:] = b"".join(descriptors)
     out = bytearray((head + sec).ljust(at, b"\0") + blobs).ljust(header_size, b"\0")
     info_end = security + 8 + IMAGE_INFO
     out[security + 0x164:security + 0x178] = sha1(out[info_end:], out[:security + 8])
     log.info("base %#x entry %#x image %d KB, pages %s, %d imports", base, entry, len(img) >> 10, runs, len(records))
-    return bytes(out) + img
+    return bytes(out) + aes(img, key, True)
 
 
 def verify(x):
@@ -178,10 +196,11 @@ def verify(x):
     if sha1(x[info_end:header_size], x[:security + 8]) != x[security + 0x164:security + 0x178]:
         raise Bad("header digest")
     fmt = opts[OPT_FORMAT]
-    if struct.unpack_from(">2H", x, fmt + 4) != (0, 0):
-        raise Bad("encrypted or compressed images are not supported")
-    img, base = x[header_size:], opts[OPT_BASE]
-    if len(img) != u32(security + 4) or base != u32(security + 0x110):
+    if struct.unpack_from(">2H", x, fmt + 4) != (ENCRYPTED, BLOCKS) or u32(fmt) != 16 or u32(fmt + 12):
+        raise Bad("not an encrypted image in one block")
+    key = aes(x[security + 0x150:security + 0x160], RETAIL_KEY, False, True)
+    img, base = aes(x[header_size:], key, True, True), opts[OPT_BASE]
+    if len(img) != u32(security + 4) or len(img) != u32(fmt + 8) or base != u32(security + 0x110):
         raise Bad("image size or base")
     want, at, code = x[security + 0x114:security + 0x128], 0, []
     for i in range(u32(security + 0x180)):

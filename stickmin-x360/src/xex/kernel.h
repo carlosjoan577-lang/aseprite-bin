@@ -43,6 +43,8 @@ int32_t NtCreateFile(uint32_t* handle, uint32_t access, const ObjectAttributes* 
 int32_t NtQueryInformationFile(uint32_t handle, IoStatus* io, void* info, uint32_t length, uint32_t cls);
 int32_t NtReadFile(uint32_t handle, uint32_t event, void* apc, void* apc_ctx, IoStatus* io, void* buffer,
                    uint32_t length, const uint64_t* offset);
+int32_t NtWriteFile(uint32_t handle, uint32_t event, void* apc, void* apc_ctx, IoStatus* io, const void* buffer,
+                    uint32_t length, const uint64_t* offset);
 void VdInitializeRingBuffer(uint32_t physical, uint32_t size_log2);
 void VdSwap(void* ring, const uint32_t* fetch, void* writeback, void* sys_a, void* sys_b, const uint32_t* frontbuffer,
             const uint32_t* format, const uint32_t* color_space, const uint32_t* width, const uint32_t* height);

@@ -16,7 +16,7 @@
     .section .xethunk, "ax", @progbits
     .balign 16
 2:  .long 0x01000000 | (\lib << 16) | \ordinal
-    .long 0x01000000 | (\lib << 16) | \ordinal
+    .long 0x02000000 | (\lib << 16) | \ordinal
     mtctr 11
     bctr
 
@@ -59,6 +59,7 @@
     IMPORT NtCreateFile,                     LIB_KRNL, 0x0D2
     IMPORT NtQueryInformationFile,           LIB_KRNL, 0x0E8
     IMPORT NtReadFile,                       LIB_KRNL, 0x0F0
+    IMPORT NtWriteFile,                      LIB_KRNL, 0x0FF
     IMPORT VdInitializeRingBuffer,           LIB_KRNL, 0x1C3
     IMPORT XAudioRegisterRenderDriverClient, LIB_KRNL, 0x1F3
     IMPORT XAudioSubmitRenderDriverFrame,    LIB_KRNL, 0x1F5

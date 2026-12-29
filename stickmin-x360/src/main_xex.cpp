@@ -36,9 +36,7 @@ void sleep_ms(int ms) {
 // Reads a file that sits next to the XEX. Any failure ends the title: nothing works without its data.
 uint8_t* load_file(const char* path, size_t& size) {
     auto check = [&](bool ok, const char* what) {
-        if (ok) return;
-        DbgPrint("stickmin: %s\n", path);
-        rt::fatal(what);
+        if (!ok) rt::fatal(what, path);
     };
     uint16_t length = uint16_t(std::strlen(path));
     AnsiString name{length, uint16_t(length + 1), path};
@@ -51,6 +49,7 @@ uint8_t* load_file(const char* path, size_t& size) {
     check(NtQueryInformationFile(h, &io, &info, sizeof info, kFileNetworkOpenInfo) >= 0, "cannot stat the file");
     check(info.size && info.size <= (400u << 20), "impossible file size");
     size = size_t(info.size);
+    rt::log("loading", path);
     uint8_t* data = static_cast<uint8_t*>(rt::reserve(size));
     check(data, "not enough memory for the file");
     for (uint64_t at = 0; at < size; at += io.information) {
@@ -113,6 +112,8 @@ public:
         for (uint32_t x = 0; x < w_; ++x) xt_[x] = ((x >> 5) << 10) + (x & 3) + (((x & 31) >> 2) << 3);
         return nullptr;
     }
+
+    const char* mode() const { return scanout_ ? "video: display controller" : "video: VdSwap"; }
 
     // Surfaces are made of 32x32 tiles; the address swizzle is the one in libxenon's console_pset32.
     void present(const draw::Target& t) {
@@ -203,7 +204,7 @@ void audio_start() {
     uint32_t handle, id;
     if (ExCreateThread(&handle, 0x10000, &id, nullptr, audio_main, nullptr, 0x20000000 /* hardware thread 5 */) < 0) return;
     void* client[2] = {reinterpret_cast<void*>(audio_callback), nullptr};
-    if (XAudioRegisterRenderDriverClient(client, &audio_driver) < 0) DbgPrint("stickmin: no audio\n");
+    if (XAudioRegisterRenderDriverClient(client, &audio_driver) < 0) rt::log("no audio");
 }
 
 float axis(int16_t v) {
@@ -342,6 +343,54 @@ void selftest(ui::Menu& menu) {
 
 pack::Pack data, menu_sounds;
 Video video;
+
+// --- messages ------------------------------------------------------------------------------------------------------
+
+// 5x7 capitals, digits and the punctuation of file names, one byte per row.
+struct Glyph { char c; uint8_t row[7]; };
+constexpr Glyph kFont[] = {
+    {'A', {14, 17, 17, 31, 17, 17, 17}}, {'B', {30, 17, 17, 30, 17, 17, 30}}, {'C', {14, 17, 16, 16, 16, 17, 14}},
+    {'D', {30, 17, 17, 17, 17, 17, 30}}, {'E', {31, 16, 16, 30, 16, 16, 31}}, {'F', {31, 16, 16, 30, 16, 16, 16}},
+    {'G', {14, 17, 16, 23, 17, 17, 15}}, {'H', {17, 17, 17, 31, 17, 17, 17}}, {'I', {14, 4, 4, 4, 4, 4, 14}},
+    {'J', {7, 2, 2, 2, 2, 18, 12}},      {'K', {17, 18, 20, 24, 20, 18, 17}}, {'L', {16, 16, 16, 16, 16, 16, 31}},
+    {'M', {17, 27, 21, 21, 17, 17, 17}}, {'N', {17, 25, 21, 19, 17, 17, 17}}, {'O', {14, 17, 17, 17, 17, 17, 14}},
+    {'P', {30, 17, 17, 30, 16, 16, 16}}, {'Q', {14, 17, 17, 17, 21, 18, 13}}, {'R', {30, 17, 17, 30, 20, 18, 17}},
+    {'S', {15, 16, 16, 14, 1, 1, 30}},   {'T', {31, 4, 4, 4, 4, 4, 4}},       {'U', {17, 17, 17, 17, 17, 17, 14}},
+    {'V', {17, 17, 17, 17, 17, 10, 4}},  {'W', {17, 17, 17, 21, 21, 27, 17}}, {'X', {17, 17, 10, 4, 10, 17, 17}},
+    {'Y', {17, 17, 10, 4, 4, 4, 4}},     {'Z', {31, 1, 2, 4, 8, 16, 31}},     {'0', {14, 17, 19, 21, 25, 17, 14}},
+    {'1', {4, 12, 4, 4, 4, 4, 14}},      {'2', {14, 17, 1, 2, 4, 8, 31}},     {'3', {30, 1, 1, 14, 1, 1, 30}},
+    {'4', {2, 6, 10, 18, 31, 2, 2}},     {'5', {31, 16, 30, 1, 1, 17, 14}},   {'6', {14, 16, 16, 30, 17, 17, 14}},
+    {'7', {31, 1, 2, 4, 8, 8, 8}},       {'8', {14, 17, 17, 14, 17, 17, 14}}, {'9', {14, 17, 17, 15, 1, 1, 14}},
+    {'.', {0, 0, 0, 0, 0, 12, 12}},      {':', {0, 12, 12, 0, 12, 12, 0}},    {'\\', {16, 16, 8, 4, 2, 1, 1}},
+    {'-', {0, 0, 0, 31, 0, 0, 0}},
+};
+
+void write(draw::Target& t, int x, int y, const char* s) {
+    constexpr int kSize = 4;
+    for (; *s; ++s, x += 6 * kSize) {
+        char c = *s >= 'a' && *s <= 'z' ? char(*s - 32) : *s;
+        for (const Glyph& g : kFont) {
+            if (g.c != c) continue;
+            for (int py = 0; py < 7 * kSize; ++py)
+                for (int px = 0; px < 5 * kSize; ++px)
+                    if (g.row[py / kSize] >> (4 - px / kSize) & 1 && x + px < t.w) t.px[size_t(y + py) * t.w + x + px] = 0xFFFFFF00u;
+        }
+    }
+}
+
+void message(const char* title, const char* what, const char* detail) {
+    static draw::Target t{1280, 720, std::vector<uint32_t>(1280 * 720)};
+    std::fill(t.px.begin(), t.px.end(), 0x60200000u);
+    write(t, 80, 260, title);
+    write(t, 80, 330, what);
+    write(t, 80, 380, detail);
+    video.present(t);
+}
+
+void show_error(const char* what, const char* detail) {
+    for (int i = 0; i < 200; ++i) { message("stickmin cannot start", what, detail); sleep_ms(50); }
+}
+
 draw::Target screen{};
 
 int index_of(const char* name, uint32_t dice) {
@@ -438,7 +487,14 @@ void menu_loop(ui::Menu& menu, Pads& pads) {
 extern "C" [[noreturn]] void xex_main() {
     if (!rt::heap_init(kHeap)) rt::fatal("no memory for the heap");
     for (auto f = __init_begin; f != __init_end; ++f) (*f)();
-    if (!rt::start_workers()) DbgPrint("stickmin: painting on one core\n");
+    rt::log("started");
+    if (!rt::start_workers()) rt::log("painting on one core");
+#ifndef STICK_SELFTEST
+    if (const char* err = video.init()) rt::fatal(err);
+    rt::log(video.mode());
+    rt::show_error = show_error;
+    message("loading", "", "");
+#endif
 
     size_t size = 0;
     uint8_t* file = load_file("game:\\stick.xpk", size);
@@ -458,7 +514,7 @@ extern "C" [[noreturn]] void xex_main() {
     const vm::Table& clips = vm::tables[vm::kAudio];
     for (uint32_t i = 0; i < clips.rows; ++i) menu_sounds.sounds.push_back({{}, vm::pcm + clips[i][0], clips[i][1]});
 
-    if (const char* err = video.init()) rt::fatal(err);
+    rt::log("menu ready");
     static Pads pads;
     bool audio = false;
     for (;;) {
