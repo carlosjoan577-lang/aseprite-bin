@@ -1,7 +1,7 @@
 # stickmin-x360
 
 Reconstrução do Supreme Duelist Stickman 4.0.7 (`com.Neurononfire.SupremeDuelist`, versionCode 590) para
-Xbox 360 com homebrew (libxenon/XeLL). O repositório não contém nenhum asset do jogo: o conversor lê o seu APK.
+Xbox 360, como título `.xex` nativo do kernel do console. O repositório não contém nenhum asset do jogo: o conversor lê o seu APK.
 
 ## Build
 
@@ -10,18 +10,25 @@ Xbox 360 com homebrew (libxenon/XeLL). O repositório não contém nenhum asset 
 python3 -m venv venv && venv/bin/pip install UnityPy numpy pillow fsspec fsb5
 venv/bin/python tools/xpack.py jogo.apk -o stick.xpk        # --help lista as opções
 
-# 2. Toolchain (Free60) em /usr/local/xenon
-git clone https://github.com/Free60Project/libxenon
-cd libxenon/toolchain && ./build-xenon-toolchain toolchain && ./build-xenon-toolchain libxenon && ./build-xenon-toolchain filesystems
+# 2. Compilador (Debian/Ubuntu); o Makefile baixa o Box2D v2.4.1
+sudo apt install g++-powerpc-linux-gnu qemu-user-static
 
-# 3. Executável do console; o Makefile baixa o Box2D v2.4.1
-make xenon          # build/stick.elf32
+# 3. Título do console
+make xex            # build/default.xex
 ```
 
-Copie `stick.xpk` e `stick.elf32` (renomeado para `xenon.elf`) para a raiz de um USB FAT32 e inicie pelo XeLL.
+Copie `default.xex` e `stick.xpk` para a mesma pasta (USB ou HD) e abra pelo Aurora, Freestyle ou XeXMenu.
+O XEX não é assinado: precisa de console com RGH ou JTAG.
 
-Sem console: `make host` gera um executável headless; `make check PACK=stick.xpk` roda as 15 arenas nativamente e em
-código PowerPC big-endian sob qemu, e exige o mesmo hash de estado nos dois.
+## Verificação
+
+`make check PACK=stick.xpk` compara o hash de estado das 15 arenas entre a build nativa, a build PowerPC e o próprio XEX.
+Também confere os digests do XEX e exibe 100 quadros por cada caminho de vídeo em `tools/xexrun.cpp`, que carrega a
+imagem sob qemu com os imports do kernel simulados.
+
+**Ainda não testado em console nem no Xenia.** O maior risco é o vídeo no hardware: sem o microcódigo da GPU, o quadro
+pronto é entregue direto ao controlador de display (`Video::flip_scanout` em `src/main_xex.cpp`). Em emulador, o título
+usa `VdSwap`. O desempenho do rasterizador na CPU do console também não foi medido.
 
 ## Controles
 
@@ -33,7 +40,7 @@ código PowerPC big-endian sob qemu, e exige o mesmo hash de estado nos dois.
 | Y | próxima arma |
 | LB / RB | arena anterior / próxima |
 | Start (controle 2) | jogador 2 entra; antes disso a IA joga |
-| Guide (controle 1) | desligar o console |
+| Start + Back (controle 1) | sair para a dashboard |
 
 ## Origem de cada valor
 

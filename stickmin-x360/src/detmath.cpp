@@ -1,12 +1,12 @@
-// Test builds only: one trig implementation for both architectures, so a hash mismatch can only come from the port.
-// glibc's own sinf/cosf/atan2f are not guaranteed to round alike on x86-64 and PowerPC.
+// One trig implementation for every build, so a hash mismatch can only come from the port. The XEX has no libm at all,
+// and glibc's sinf/cosf/atan2f are not guaranteed to round alike on x86-64 and PowerPC.
 #include <cmath>
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 
 double sine(double x) {
-    x -= 2 * kPi * double((long long)(x / (2 * kPi) + (x < 0 ? -0.5 : 0.5)));
+    x -= 2 * kPi * double(int(x / (2 * kPi) + (x < 0 ? -0.5 : 0.5)));
     if (x > kPi / 2) x = kPi - x;
     if (x < -kPi / 2) x = -kPi - x;
     double x2 = x * x, t = x, s = x;
