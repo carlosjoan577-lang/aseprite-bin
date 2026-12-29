@@ -28,7 +28,7 @@ pub struct Jogo {
     pub murchas: Vec<BlockPos>, pub agenda: Agenda, /// Pistões que vão abrir ou fechar, blocos a caminho e tochas que piscaram demais
     pub eventos: Vec<BlockPos>, pub moveis: Vec<Movel>, pub queimas: Vec<(BlockPos, u32)>, pub caindo: Vec<Caindo>, pub nascidos: Vec<Bicho>, pub sons: Vec<Pedido>, /// Multiplicador do campo de visão, antes e agora
     pub fov: [f32; 2], /// Botão de correr apertado; a mão esquerda é que está em uso
-    pub quer_correr: bool, corre_apertado: bool, pub esquerda: bool, arco: bool, mao_atual: usize, janela_antes: Option<Janela>, passo_som: f64,
+    pub quer_correr: bool, corre_apertado: bool, xp_antes: (u32, f32), pub esquerda: bool, arco: bool, mao_atual: usize, janela_antes: Option<Janela>, passo_som: f64,
     obra: Option<Box<crate::mundo::Chunk>>,
 }
 /// Mochila do modo criativo.
@@ -36,7 +36,7 @@ pub const CRIATIVO: [(u16, u16); 9] = [(GRAMA, 0), (PEDREGULHO, 0), (TABUAS, 0),
 impl Jogo {
     pub fn novo(semente: i64) -> Self {
         let ger = Gerador::novo(semente); let p = ger.comeco(); let c = ger.coluna(p[0], p[1]); let nascer = [f64::from(p[0]) + 0.5, f64::from(c.alt) + 1.0, f64::from(p[1]) + 0.5];
-        Self { mundo: Mundo::novo(semente), ger, jogador: Jogador { yaw: 180.0, ..Jogador::em(nascer) }, tempo: 1000, raio: 6, criativo: false, alvo: None, quebra: None, espera: 0, usa_espera: 0, sumiram: Vec::new(), quebrados: Vec::new(), ordem: Vec::new(), pronto: false, posse: Posse::nova(), vida: Vida::default(), soltos: Vec::new(), sorte: XoroshiroRandom::new(semente ^ 0x5EED), nascer, bichos: Vec::new(), flechas: Vec::new(), pavios: Vec::new(), partes: Vec::new(), povoados: BTreeSet::new(), dificuldade: 2, nascem: true, carga: 100, estrondo: None, feitos: 0, dias: 0, comendo: 0, golpe: 6, tempo_total: 0, atacava: false, bateu: false, obra: None, murchas: Vec::new(), agenda: Agenda::default(), eventos: Vec::new(), moveis: Vec::new(), queimas: Vec::new(), caindo: Vec::new(), nascidos: Vec::new(), sons: Vec::new(), fov: [1.0; 2], quer_correr: false, corre_apertado: false, esquerda: false, arco: false, mao_atual: 0, janela_antes: None, passo_som: 0.0 }
+        Self { mundo: Mundo::novo(semente), ger, jogador: Jogador { yaw: 180.0, ..Jogador::em(nascer) }, tempo: 1000, raio: 6, criativo: false, alvo: None, quebra: None, espera: 0, usa_espera: 0, sumiram: Vec::new(), quebrados: Vec::new(), ordem: Vec::new(), pronto: false, posse: Posse::nova(), vida: Vida::default(), soltos: Vec::new(), sorte: XoroshiroRandom::new(semente ^ 0x5EED), nascer, bichos: Vec::new(), flechas: Vec::new(), pavios: Vec::new(), partes: Vec::new(), povoados: BTreeSet::new(), dificuldade: 2, nascem: true, carga: 100, estrondo: None, feitos: 0, dias: 0, comendo: 0, golpe: 6, tempo_total: 0, atacava: false, bateu: false, obra: None, murchas: Vec::new(), agenda: Agenda::default(), eventos: Vec::new(), moveis: Vec::new(), queimas: Vec::new(), caindo: Vec::new(), nascidos: Vec::new(), sons: Vec::new(), fov: [1.0; 2], quer_correr: false, corre_apertado: false, xp_antes: (0, 0.0), esquerda: false, arco: false, mao_atual: 0, janela_antes: None, passo_som: 0.0 }
     }
     pub fn raio(&mut self, r: i32) { self.raio = r.clamp(3, 12); self.ordem.clear(); }
     pub fn chunk_atual(&self) -> (i32, i32) { (floor_i32(self.jogador.pos[0]) >> 4, floor_i32(self.jogador.pos[2]) >> 4) }
@@ -77,7 +77,7 @@ impl Jogo {
     pub fn acaso(&mut self, n: u32) -> u32 { (self.sorte.next_int() as u32) % n.max(1) }
     pub fn quebrado(&mut self) -> f64 { f64::from(self.acaso(1000)) / 1000.0 }
     /// Gasta a ferramenta da mão.
-    pub fn gasta(&mut self, mao: usize, n: u16) { let i = self.posse.inv[mao]; let d = self.posse.itens.dura(i); if d > 0 && !self.criativo { self.posse.inv[mao] = if i.dano + n >= d { NADA } else { Pilha { dano: i.dano + n, ..i } }; } }
+    pub fn gasta(&mut self, mao: usize, n: u16) { let i = self.posse.inv[mao]; let d = self.posse.itens.dura(i); if d > 0 && !self.criativo { let some = i.dano + n >= d; self.posse.inv[mao] = if some { NADA } else { Pilha { dano: i.dano + n, ..i } }; if some { let q = self.jogador.olho(1.0); self.toca_em("quebra", q, 0.8); } } }
     pub fn consome(&mut self, mao: usize) { if !self.criativo { self.posse.inv[mao].tira(1); } }
     pub fn solta_item(&mut self, pos: [f64; 3], vel: [f64; 3], i: Pilha, espera: u8) { if i.vazia() { return; } if self.soltos.len() >= 256 { self.soltos.remove(0); } self.soltos.push(Solto { pos, antes: pos, vel, i, idade: 0, espera }); }
     /// Item que sai de um bloco quebrado.
@@ -112,6 +112,7 @@ impl Jogo {
         self.vizinhanca(); self.agenda_tick(); self.vizinhanca(); self.eventos_tick(); self.vizinhanca(); self.moveis_tick(); self.funis_tick(); self.pisadas(); self.vizinhanca(); self.caindo_tick(); self.itens_no_chao(); self.natureza(); self.murcham(); self.bichos_tick(mao);
         for ((x, y, z), acesa) in self.posse.fornalhas() { let q = BlockPos { x, y, z }; let b = self.mundo.bloco(q); let par = match id(b) { FORNALHA | FORNALHA_ACESA => FORNALHA, i @ 587..=590 => i - (i - 587) % 2, _ => continue }; self.mundo.poe(q, e(par + u16::from(acesa), meta(b))); self.mexeu(q); }
         let xp = core::mem::take(&mut self.posse.xp); if xp > 0.0 { self.vida.ganha(xp); }
+        let xp = (self.vida.nivel, self.vida.xp); if xp != self.xp_antes { let q = self.jogador.olho(1.0); if xp.0 > self.xp_antes.0 && xp.0 % 5 == 0 { self.toca_em("nivel", q, 0.7); } else if xp > self.xp_antes { self.toca_em("xp", q, 0.1); } self.xp_antes = xp; } self.ambiente();
     }
     /// Correr só vale andando para a frente; o botão apertado parado espera o primeiro passo.
     fn corrida(&mut self, c: &Comandos) {
@@ -143,6 +144,12 @@ impl Jogo {
     }
     /// Faz algo como se o item da mão esquerda estivesse na direita.
     fn com_mao(&mut self, esquerda: bool, mao: usize, f: impl FnOnce(&mut Self) -> bool) -> bool { if !esquerda { return f(self); } if self.posse.segunda.vazia() { return false; } core::mem::swap(&mut self.posse.inv[mao], &mut self.posse.segunda); let r = f(self); core::mem::swap(&mut self.posse.inv[mao], &mut self.posse.segunda); r }
+    pub fn abre_som(&mut self, p: BlockPos, abriu: bool) { self.toca(if abriu { "porta_abre" } else { "porta_fecha" }, p); }
+    /// Fogo, lava e cavernas perto do jogador, sorteados como no Java.
+    fn ambiente(&mut self) {
+        let o = self.jogador.olho(1.0).map(floor_i32); for _ in 0..100 { let p = BlockPos { x: o[0] + self.acaso(17) as i32 - 8, y: o[1] + self.acaso(17) as i32 - 8, z: o[2] + self.acaso(17) as i32 - 8 }; match id(self.mundo.bloco(p)) { FOGO => if self.acaso(24) == 0 { self.toca("fogo", p); }, LAVA | LAVA_CORRE if self.mundo.bloco(p.mais([0, 1, 0])) == 0 => { if self.acaso(100) == 0 { self.toca("lava_pop", p); } if self.acaso(200) == 0 { self.toca("lava", p); } } _ => {} } }
+        if self.tempo_total % 20 == 0 && self.acaso(300) == 0 { let q = BlockPos { x: o[0], y: o[1], z: o[2] }; let l = self.mundo.luz(q); if l & 15 == 0 && u32::from(l >> 4) <= self.acaso(8) { let q = self.jogador.olho(1.0); self.toca_em("caverna", q, 0.7); } }
+    }
     pub fn toca(&mut self, nome: &str, p: BlockPos) { if self.sons.len() < 64 { let t = 0.95 + self.quebrado() as f32 * 0.1; self.sons.push(Pedido::novo(nome, p, 0.7, t)); } }
     pub fn toca_em(&mut self, nome: &str, q: [f64; 3], vol: f32) { if self.sons.len() < 64 { let t = 0.9 + self.quebrado() as f32 * 0.2; self.sons.push(Pedido { nome: nome.into(), pos: Some(q), vol, tom: t }); } }
     /// Quebrar ou colocar um bloco.
@@ -200,8 +207,8 @@ impl Jogo {
         let e = self.mundo.bloco(p); let forma = self.mundo.reg.de(e).forma; if self.jogador.agachado && !(self.posse.segunda.vazia() && self.posse.inv[self.mao_atual].vazia()) { return false; } if self.redstone_usa(p, e, so_ve) { return true; }
         let vagas = tem_vagas(e); let madeira = !matches!(id(e), 71 | 167); let come = forma == Forma::Bolo && self.vida.fome < 20 && !self.criativo; if !(matches!(forma, Forma::Porta | Forma::Alcapao | Forma::Portao) && madeira || forma == Forma::Cama || come || vagas > 0 || matches!(id(e), BANCADA)) { return false; } if so_ve { return true; } let l = (p.x, p.y, p.z);
         match forma {
-            Forma::Porta => { let q = if e & 8 != 0 { p.mais([0, -1, 0]) } else { p }; let b = self.mundo.bloco(q); if id(b) == id(e) { self.mundo.poe(q, b ^ 4); self.toca("porta", p); } } Forma::Alcapao => { self.mundo.poe(p, e ^ 4); self.toca("alcapao", p); }
-            Forma::Portao => { let olha = ((floor_i32(f64::from(self.jogador.yaw) / 90.0 + 0.5)) & 3) as u16; let mut n = e ^ 4; if n & 4 != 0 && (n & 3) == olha ^ 2 { n = n & !3 | olha; } self.mundo.poe(p, n); self.toca("portao", p); }
+            Forma::Porta => { let q = if e & 8 != 0 { p.mais([0, -1, 0]) } else { p }; let b = self.mundo.bloco(q); if id(b) == id(e) { self.mundo.poe(q, b ^ 4); self.abre_som(p, b & 4 == 0); } } Forma::Alcapao => { self.mundo.poe(p, e ^ 4); self.abre_som(p, e & 4 == 0); }
+            Forma::Portao => { let olha = ((floor_i32(f64::from(self.jogador.yaw) / 90.0 + 0.5)) & 3) as u16; let mut n = e ^ 4; if n & 4 != 0 && (n & 3) == olha ^ 2 { n = n & !3 | olha; } self.mundo.poe(p, n); self.abre_som(p, n & 4 != 0); }
             Forma::Bolo => { self.vida.come(2, 0.1); self.mundo.poe(p, if meta(e) >= 6 { 0 } else { e + 1 }); let q = self.jogador.olho(1.0); self.toca_em("come", q, 0.5); }
             Forma::Cama => { self.nascer = self.jogador.pos; if (12541..23460).contains(&self.tempo) { self.tempo = 0; self.dias += 1; self.feitos |= menu::FEITO_DORMIU; } }
             _ if id(e) == BANCADA => self.posse.abre(Janela::Bancada), _ => { if matches!(id(e), BAU | 146) { if self.mundo.reg.tapa(self.mundo.bloco(p.mais([0, 1, 0]))) { return true; } self.toca("bau_abre", p); } self.posse.abre(match vagas { 3 => Janela::Fornalha(l), 5 => Janela::Funil(l), 9 => Janela::Ejetor(l), _ => Janela::Bau(l) }); if id(e) == 146 { self.mundo.dados.insert(p, 1); self.mundo.toca(p, e); } }
@@ -215,7 +222,7 @@ impl Jogo {
         if let Some((p, _, _)) = self.alvo && self.abre_algo(p, false) { return true; }
         if matches!(i.id, 325..=327) { return self.balde(mao); }
         if i.id == NENUFAR { let Some((p, _, _)) = self.mundo.mira_em(o, d, 4.5, true) else { return false }; let q = p.mais([0, 1, 0]); if id(self.mundo.bloco(p)) != AGUA || self.mundo.bloco(q) != 0 { return false; } self.mundo.poe(q, e(NENUFAR, 0)); self.consome(mao); return true; }
-        if matches!(i.id, 332 | 344 | 368) { let v = d; self.consome(mao); self.lanca([o[0], o[1] - 0.1, o[2]], v, 1.5, 1.0, 0.0, true, i.id); self.toca_em("arco", o, 0.5); return true; }
+        if matches!(i.id, 332 | 344 | 368) { let v = d; self.consome(mao); self.lanca([o[0], o[1] - 0.1, o[2]], v, 1.5, 1.0, 0.0, true, i.id); self.toca_em("lanca", o, 0.5); return true; }
         let Some((p, f, h)) = self.alvo else { return false }; let b = self.mundo.bloco(p); let cima = p.mais([0, 1, 0]);
         let vago = self.mundo.bloco(cima) == 0; let machado = matches!(self.posse.itens.uso(i), Uso::Ferr(Ferramenta::Machado, ..)); let pa = matches!(self.posse.itens.uso(i), Uso::Ferr(Ferramenta::Pa, ..));
         match self.posse.itens.uso(i) {
@@ -249,7 +256,7 @@ impl Jogo {
             let d = s.vel; let (r, chao) = move_caixa(m, &mut s.pos, 0.25, 0.25, d, 0.0, false); for i in 0..3 { if r[i] != d[i] { s.vel[i] = 0.0; } } let a = if chao { 0.6 * 0.98 } else { 0.98 }; s.vel = [s.vel[0] * a, s.vel[1] * 0.98, s.vel[2] * a];
             if s.idade >= 6000 || s.pos[1] < -40.0 { s.i = NADA; }
             if s.idade % 25 == 0 { let (i, pos) = (s.i, s.pos); let max = self.posse.itens.max(i); if let Some(o) = (0..k).find(|o| v[*o].i.igual(i) && v[*o].i.n + i.n <= max && (0..3).all(|e| (v[*o].pos[e] - pos[e]).abs() < 0.6)) { v[o].i.n += i.n; v[k].i = NADA; continue; } }
-            let s = &mut v[k]; if s.espera == 0 && !self.vida.morto && !s.i.vazia() && s.pos[0] > j[0] - 1.0 && s.pos[0] < j[3] + 1.0 && s.pos[2] > j[2] - 1.0 && s.pos[2] < j[5] + 1.0 && s.pos[1] > j[1] - 0.6 && s.pos[1] < j[4] + 0.5 { s.i = self.posse.guarda(s.i); }
+            let s = &mut v[k]; if s.espera == 0 && !self.vida.morto && !s.i.vazia() && s.pos[0] > j[0] - 1.0 && s.pos[0] < j[3] + 1.0 && s.pos[2] > j[2] - 1.0 && s.pos[2] < j[5] + 1.0 && s.pos[1] > j[1] - 0.6 && s.pos[1] < j[4] + 0.5 { let n = s.i.n; s.i = self.posse.guarda(s.i); if s.i.n != n || s.i.vazia() { let q = s.pos; self.toca_em("pega", q, 0.2); if let Some(p) = self.sons.last_mut() { p.tom *= 1.6; } } }
         }
         v.retain(|s| !s.i.vazia()); v.append(&mut self.soltos); self.soltos = v;
     }

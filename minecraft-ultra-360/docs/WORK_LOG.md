@@ -156,3 +156,11 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** jogo 96/96 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
 **XEX:** `versions/V010/out/ultra360_v010.xex`, SHA-256 `0a449ea4be224bfa8b34efdd5884c1c894e2529ed9a67ab3b41ed828c9a774c1`.
 **Próxima tarefa:** V011 — som, e o que o teste da V010 no console mostrar.
+
+## V010 no console e V011 — 29/12/2026
+**Console:** a V010 abriu e foi jogada no Xbox 360 (relato e fotos, sem registro). A lista do que apareceu está em `docs/V011_LISTA.md`.
+**Feito na V011:** redstone, som, líquidos, fogo e dano, céu, arco, campo de visão, segunda mão, cama, blocos, itens e receitas. Tabela em `versions/V011/README.md`.
+**Achado na conferência final:** a cama usava os pés nas duas metades; flecha recolhida no criativo virava item; pausas longas contavam como tempo de jogo.
+**Testes:** jogo 118/118 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
+**XEX:** `versions/V011/out/ultra360_v011.xex`, SHA-256 `4185d2137962e52f1e61ea167a80c392c388ea109088a636c4d3f519e4b06b70`.
+**Próxima tarefa:** o que o teste da V011 no console mostrar; depois V012.

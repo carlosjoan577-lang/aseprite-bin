@@ -31,6 +31,8 @@ void VdSetSystemCommandBufferGpuIdentifierAddress(void *); /* endereço da CPU, 
 void VdSwap(uint32_t *cmd, const uint32_t *textura, uint32_t *retorno, void *sistema, uint32_t sistema2, uint32_t *tela, uint32_t *formato, uint32_t *cor, uint32_t *larg, uint32_t *alt);
 void VdCallGraphicsNotificationRoutines(uint32_t evento, const void *);
 void VdShutdownEngines(void);
+uint32_t XAudioRegisterRenderDriverClient(const void *cliente, uint32_t *driver);
+uint32_t XAudioUnregisterRenderDriverClient(uint32_t driver);
 extern uint8_t *const __imp_KeTimeStampBundle;
 static inline uint32_t agora_ms(void) { return *(volatile uint32_t *)(__imp_KeTimeStampBundle + 16); }
 static inline void espera_ms(uint32_t ms) { int64_t t = -10000ll * ms; KeDelayExecutionThread(0, 0, &t); }

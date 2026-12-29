@@ -44,6 +44,8 @@ pub struct Sessao {
     rolou: i64,
     /// Claridade da cena, de 50 a 100; textos e janelas não mudam
     pub claridade: u8,
+    /// Volume dos sons e da música, em %
+    pub volumes: [u8; 2],
     /// Medidas de desempenho por cima do jogo (BACK)
     pub medidas: bool,
     /// Quadro em que o item da mão mudou, para mostrar o nome
@@ -82,30 +84,30 @@ pub struct Sessao {
     pub ms: i64,
 }
 pub const CLARIDADE: u8 = 90;
-pub const AJUSTES: [&str; 10] = ["Sensibilidade da câmera", "Inverter câmera na horizontal", "Inverter câmera na vertical", "Zona morta do analógico esquerdo", "Zona morta do analógico direito", "Vibração", "Força da vibração", "Agachar", "Claridade da imagem", "Restaurar padrões"];
+pub const AJUSTES: [&str; 12] = ["Sensibilidade da câmera", "Inverter câmera na horizontal", "Inverter câmera na vertical", "Zona morta do analógico esquerdo", "Zona morta do analógico direito", "Vibração", "Força da vibração", "Agachar", "Claridade da imagem", "Volume dos sons", "Volume da música", "Restaurar padrões"];
 
 impl Sessao {
     pub fn nova(ms: i64, salvo: Option<&str>) -> Self {
         let mut config = PadSettings::parse(salvo.unwrap_or(""));
-        let (mut aberturas, mut hotbar, mut mods, mut pele, mut medidas, mut claridade) = (0, 0, 0u32, 0u8, false, CLARIDADE);
+        let (mut aberturas, mut hotbar, mut mods, mut pele, mut medidas, mut claridade, mut volumes) = (0, 0, 0u32, 0u8, false, CLARIDADE, [100u8; 2]);
         config.extra.retain(|(k, v)| {
             let Some(k) = k.strip_prefix("ultra.") else { return true };
             let n: Vec<f64> = v.split(' ').filter_map(|v| v.parse().ok()).filter(|v: &f64| v.is_finite()).collect();
             match (k, &n[..]) {
                 ("aberturas", [a]) => aberturas = *a as u32,
-                ("mods", [a]) => mods = *a as u32, ("pele", [a]) => pele = (*a as u8).min(3), ("claridade", [a]) => claridade = (*a as u8).clamp(50, 100), ("medidas", [a]) => medidas = *a == 1.0,
+                ("mods", [a]) => mods = *a as u32, ("pele", [a]) => pele = (*a as u8).min(3), ("claridade", [a]) => claridade = (*a as u8).clamp(50, 100), ("volumes", [a, b]) => volumes = [*a as u8, *b as u8].map(|v| v.min(100)), ("medidas", [a]) => medidas = *a == 1.0,
                 ("hotbar", [a]) => hotbar = (*a as usize).min(8),
                 _ => {}
             }
             false
         });
         Self {
-            config, jogo: if cfg!(test) { Jogo::novo(360) } else { menu::cenario() }, pagina: Pagina::Titulo, pads: [None; 4], dono: None, pausado: true, selecao: 0, hotbar, vaga: 0, rolou: 0, claridade, medidas, trocou: -9999, visao: 0, no_mundo: false, mundos: [None; 3], vaga_mundo: 0, novo: (false, 2, 0), mods, pele, sair: false, pedido: None, feitos_vistos: 0, aviso: None, segura_b: 0, largar: false, aberturas: aberturas.saturating_add(1), ticks: 0, quadros: 0, ultima: None, medida: Medida { desde: ms, ..Default::default() },
+            config, jogo: if cfg!(test) { Jogo::novo(360) } else { menu::cenario() }, pagina: Pagina::Titulo, pads: [None; 4], dono: None, pausado: true, selecao: 0, hotbar, vaga: 0, rolou: 0, claridade, volumes, medidas, trocou: -9999, visao: 0, no_mundo: false, mundos: [None; 3], vaga_mundo: 0, novo: (false, 2, 0), mods, pele, sair: false, pedido: None, feitos_vistos: 0, aviso: None, segura_b: 0, largar: false, aberturas: aberturas.saturating_add(1), ticks: 0, quadros: 0, ultima: None, medida: Medida { desde: ms, ..Default::default() },
             eventos: Vec::new(), motores: [None; 4], timer: Timer::new(20.0, ms), edges: Default::default(), teclas: [false; 4], pulso: None, repete: None, muda_em: None, ms,
         }
     }
     pub fn texto_salvo(&self) -> String {
-        format!("{}ultra.aberturas:{}\nultra.hotbar:{}\nultra.mods:{}\nultra.pele:{}\nultra.medidas:{}\nultra.claridade:{}\n", self.config.serialize(), self.aberturas, self.hotbar, self.mods, self.pele, u8::from(self.medidas), self.claridade)
+        format!("{}ultra.aberturas:{}\nultra.hotbar:{}\nultra.mods:{}\nultra.pele:{}\nultra.medidas:{}\nultra.claridade:{}\nultra.volumes:{} {}\n", self.config.serialize(), self.aberturas, self.hotbar, self.mods, self.pele, u8::from(self.medidas), self.claridade, self.volumes[0], self.volumes[1])
     }
     pub fn parcial(&self) -> f32 { self.timer.game_time_delta_partial_tick(false) }
     fn vibra(&mut self, r: Rumble) {
@@ -250,7 +252,8 @@ impl Sessao {
             6 => c.vibration_strength = passo(c.vibration_strength, 0.05, 1.0),
             7 => c.toggle_sneak ^= true,
             8 => self.claridade = if b == Button::DPadLeft { luz.saturating_sub(5).max(50) } else { (luz + 5).min(100) },
-            _ => if b == Button::South { self.claridade = CLARIDADE; *c = PadSettings { extra: core::mem::take(&mut c.extra), ..Default::default() }; },
+            n @ (9 | 10) => { let v = &mut self.volumes[n - 9]; *v = if b == Button::DPadLeft { v.saturating_sub(5) } else { (*v + 5).min(100) }; self.muda_em = Some(self.ms + 1000); }
+            _ => if b == Button::South { self.claridade = CLARIDADE; self.volumes = [100; 2]; self.muda_em = Some(self.ms + 1000); *c = PadSettings { extra: core::mem::take(&mut c.extra), ..Default::default() }; },
         }
         if self.claridade != luz { self.muda_em = Some(self.ms + 1000); }
         if self.config != antes { self.muda_em = Some(self.ms + 1000); if self.selecao == 5 || self.selecao == 6 { self.vibra(Rumble::BlockBroken); } }
@@ -357,8 +360,8 @@ mod testes {
         let salvo = t.s.texto_salvo();
         let n = Sessao::nova(0, Some(&salvo));
         assert_eq!((n.config, n.aberturas), (t.s.config.clone(), 2));
-        t.toca(0); for _ in 0..8 { t.toca(2); } assert_eq!(t.s.selecao, 9);
-        t.toca(0x1000); assert_eq!(t.s.config, PadSettings::default());
+        t.toca(0); for _ in 0..8 { t.toca(2); } t.toca(4); t.toca(4); assert_eq!((t.s.selecao, t.s.volumes), (9, [90, 100])); let n = Sessao::nova(0, Some(&t.s.texto_salvo())); assert_eq!(n.volumes, [90, 100]); for _ in 0..2 { t.toca(2); } assert_eq!(t.s.selecao, 11);
+        t.toca(0x1000); assert_eq!((t.s.config.clone(), t.s.volumes), (PadSettings::default(), [100; 2]));
     }
     #[test]
     fn olhar_e_guardar() {

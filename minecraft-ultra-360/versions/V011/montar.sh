@@ -14,6 +14,6 @@ CC="powerpc-linux-gnu-gcc -m32 -mcpu=7400 -mno-altivec -mno-multiple -mno-string
 (cd jogo; ATLAS="$T/atlas.bin" RUSTFLAGS="-C relocation-model=static -C target-cpu=750" CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$T/alvo} cargo rustc --quiet --release --locked --target powerpc-unknown-linux-gnu --lib --crate-type staticlib -- --emit link="$T/libjogo.a") &
 for f in "$T"/mod.c "$T"/app.c umr/src/heap.c umr/src/nucleo.c platform/xbox360/*.c platform/xbox360/inicio.S; do $CC -c "$f" -o "$T/$(basename "${f%.*}").o" & done
 for p in $(jobs -p); do wait "$p"; done
-$CC -nostdlib -static -no-pie -Wl,--gc-sections,--build-id=none,-Map,"$T/ultra360.map",-T,platform/xbox360/xex.ld -o "$T/ultra360.elf" "$T"/{inicio,mod,app,heap,nucleo,libc,video,gpu,sistema}.o "$T/libjogo.a" -lgcc
+$CC -nostdlib -static -no-pie -Wl,--gc-sections,--build-id=none,-Map,"$T/ultra360.map",-T,platform/xbox360/xex.ld -o "$T/ultra360.elf" "$T"/{inicio,mod,app,heap,nucleo,libc,video,gpu,audio,sistema}.o "$T/libjogo.a" -lgcc
 python3 tools/xex.py monta "$T/ultra360.elf" out/ultra360_v011.xex
 (cd out; sha256sum ultra360_v011.xex > SHA256SUMS)

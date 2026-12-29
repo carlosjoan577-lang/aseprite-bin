@@ -34,6 +34,12 @@ int arq_le(const char *nome, void *d, uint32_t max) {
     int32_t r = NtReadFile(h, 0, 0, 0, &e, d, max, &pos); NtClose(h);
     return r < 0 ? -1 : (int)e.info;
 }
+int arq_parte(const char *nome, uint32_t de, void *d, uint32_t max) {
+    uint32_t h; int64_t pos = de; EstadoIO e = {0, 0};
+    if (abre(&h, nome, 0x80100000, 1)) return -1;
+    int32_t r = NtReadFile(h, 0, 0, 0, &e, d, max, &pos); NtClose(h);
+    return r < 0 ? (uint32_t)r == 0xC0000011 /* fim do arquivo */ ? 0 : -1 : (int)e.info;
+}
 int arq_grava(const char *nome, const void *d, uint32_t n) {
     uint32_t h; int64_t pos = 0; EstadoIO e = {0, 0}, f;
     if (abre(&h, nome, 0x40100000, 5 /* cria ou substitui */)) return 1;

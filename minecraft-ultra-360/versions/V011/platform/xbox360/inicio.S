@@ -60,6 +60,45 @@ video_interrupcao:
     stw 8, g_mostra@l(9)
     blr
 
+/* o kernel chama a cada 5,33 ms, na linha de execução de som dele e na ABI dele: só registradores voláteis e inteiros.
+   Entrega o próximo quadro da fila, ou silêncio se o jogo se atrasou (audio.c). */
+.globl audio_volta
+audio_volta:
+    lis 9, g_audio_driver@ha
+    lwz 3, g_audio_driver@l(9)
+    cmplwi 3, 0         /* chamada antes de o registro terminar */
+    beqlr
+    mflr 12
+    stw 12, -8(1)
+    stwu 1, -112(1)
+    lis 9, g_audio_prontos@ha
+    lwz 10, g_audio_prontos@l(9)
+    lwsync
+    lis 8, g_audio_tomados@ha
+    lwz 11, g_audio_tomados@l(8)
+    lis 7, g_audio_quadros@ha
+    lwz 4, g_audio_quadros@l(7)
+    cmplw 10, 11
+    beq 1f
+    rlwinm 6, 11, 0, 27, 31   /* % 32 */
+    mulli 6, 6, 6144
+    add 4, 4, 6
+    addi 11, 11, 1
+    stw 11, g_audio_tomados@l(8)
+    b 2f
+1:  addis 4, 4, 3             /* 32 * 6144: o de silêncio */
+    lis 8, g_audio_mudos@ha
+    lwz 11, g_audio_mudos@l(8)
+    addi 11, 11, 1
+    stw 11, g_audio_mudos@l(8)
+2:  clrldi 3, 3, 32
+    clrldi 4, 4, 32
+    bl __thk_XAudioSubmitRenderDriverFrame
+    addi 1, 1, 112
+    lwz 12, -8(1)
+    mtlr 12
+    blr
+
 /* VdShutdownEngines chama esta; não há o que limpar */
 .globl video_nada
 video_nada:
@@ -133,5 +172,8 @@ PONTE VdSetSystemCommandBufferGpuIdentifierAddress, 1, 0x1D9
 PONTE VdCallGraphicsNotificationRoutines, 1, 0x1B1
 PONTE VdShutdownEngines, 1, 0x1DC
 PONTE VdSwap, 1, 0x25B
+PONTE XAudioRegisterRenderDriverClient, 1, 0x1F3
+PONTE XAudioUnregisterRenderDriverClient, 1, 0x1F4
+PONTE XAudioSubmitRenderDriverFrame, 1, 0x1F5
 VARIAVEL KeTimeStampBundle, 1, 0xAD
 .section .note.GNU-stack, "", @progbits

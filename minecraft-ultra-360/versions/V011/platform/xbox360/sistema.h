@@ -10,6 +10,7 @@ uint32_t plat_us_por_s(void);           /* confere o contador do processador con
 int pad_le(uint32_t i, void *estado);   /* 0 ligado */
 void pad_vibra(uint32_t i, uint32_t forte, uint32_t leve);
 int arq_le(const char *nome, void *, uint32_t max);          /* bytes lidos ou -1 */
+int arq_parte(const char *nome, uint32_t de, void *, uint32_t max); /* a partir de `de`; 0 no fim, -1 se não der */
 int arq_grava(const char *nome, const void *, uint32_t n);   /* 0 certo */
 void plat_registra(const char *);
 #endif

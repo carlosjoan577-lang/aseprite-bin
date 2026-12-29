@@ -37,7 +37,8 @@ pub fn linhas(s: &Sessao) -> Vec<(String, bool)> {
     }
 }
 impl Sessao {
-    pub fn vai(&mut self, p: Pagina) { self.solta(); if p != self.pagina { self.eventos.push(format!("tela {}", p.nome())); } self.pagina = p; self.selecao = 0; if p == Pagina::Mundos { self.selecao = self.mundos.iter().position(Option::is_some).unwrap_or(0); } if p == Pagina::Skins { self.selecao = self.pele as usize; } }
+    fn clique(&mut self) { self.jogo.sons.push(crate::som::Pedido { nome: "clique".into(), pos: None, vol: 0.25, tom: 1.0 }); }
+    pub fn vai(&mut self, p: Pagina) { if p != self.pagina { self.clique(); } self.solta(); if p != self.pagina { self.eventos.push(format!("tela {}", p.nome())); } self.pagina = p; self.selecao = 0; if p == Pagina::Mundos { self.selecao = self.mundos.iter().position(Option::is_some).unwrap_or(0); } if p == Pagina::Skins { self.selecao = self.pele as usize; } }
     pub fn volta(&mut self) {
         let p = match self.pagina { Pagina::Titulo => return, Pagina::Pausa => Pagina::Mover, Pagina::Criar | Pagina::Apagar => Pagina::Mundos, Pagina::Ajustes | Pagina::Controle | Pagina::Testes => Pagina::Opcoes, _ if self.no_mundo => Pagina::Pausa, _ => Pagina::Titulo };
         let de = self.pagina; self.vai(p); let q = match (de, p) { (Pagina::Servidores, Pagina::Titulo) => 1, (Pagina::Mods, Pagina::Titulo) => 2, (Pagina::Conquistas, Pagina::Titulo) => 3, (Pagina::Opcoes, Pagina::Titulo) => 4, (Pagina::Amigos, Pagina::Titulo) => 5, (Pagina::Skins, Pagina::Titulo) => 7, (Pagina::Conquistas, _) => 1, (Pagina::Opcoes, _) => 2, (Pagina::Controle, _) => 1, (Pagina::Testes, _) => 2, _ => return }; self.selecao = q;
@@ -132,10 +133,10 @@ pub fn desenha(t: &mut Tela, s: &Sessao) {
 pub fn pele(n: u8) -> u8 { if n == 0 { corpo::PELE } else { corpo::PELES + n.min(3) - 1 } }
 fn ajustes(t: &mut Tela, s: &Sessao) {
     let c = &s.config; let pc = |v: f32| format!("{:.0}%", v * 100.0); let sn = |v: bool| if v { "sim".to_string() } else { "não".to_string() };
-    let v = [(pc(c.look_sensitivity * 2.0), Some(c.look_sensitivity)), (sn(c.invert_x), None), (sn(c.invert_y), None), (pc(c.move_deadzone), Some(c.move_deadzone / crate::horizon::pad::DEADZONE_MAX)), (pc(c.look_deadzone), Some(c.look_deadzone / crate::horizon::pad::DEADZONE_MAX)), (sn(c.vibration), None), (pc(c.vibration_strength), Some(c.vibration_strength)), (String::from(if c.toggle_sneak { "aperta uma vez" } else { "segura" }), None), (format!("{}%", s.claridade), Some(f32::from(s.claridade - 50) / 50.0)), (String::new(), None)];
+    let v = [(pc(c.look_sensitivity * 2.0), Some(c.look_sensitivity)), (sn(c.invert_x), None), (sn(c.invert_y), None), (pc(c.move_deadzone), Some(c.move_deadzone / crate::horizon::pad::DEADZONE_MAX)), (pc(c.look_deadzone), Some(c.look_deadzone / crate::horizon::pad::DEADZONE_MAX)), (sn(c.vibration), None), (pc(c.vibration_strength), Some(c.vibration_strength)), (String::from(if c.toggle_sneak { "aperta uma vez" } else { "segura" }), None), (format!("{}%", s.claridade), Some(f32::from(s.claridade - 50) / 50.0)), (format!("{}%", s.volumes[0]), Some(f32::from(s.volumes[0]) / 100.0)), (format!("{}%", s.volumes[1]), Some(f32::from(s.volumes[1]) / 100.0)), (String::new(), None)];
     for (i, (n, (v, barra))) in crate::sessao::AJUSTES.into_iter().zip(v).enumerate() {
-        let r = [290.0, 112.0 + 52.0 * i as f32, 700.0, 46.0]; botao(t, r, &if v.is_empty() { n.to_string() } else { format!("{n}: {v}") }, s.selecao == i, true);
-        if let Some(b) = barra { let x = r[0] + 4.0 + b.clamp(0.0, 1.0) * (r[2] - 20.0); t.g.vidro(x as i32, r[1] as i32 + 2, 12, 42, 0xB0FF_FFFF); }
+        let r = [290.0, 100.0 + 46.0 * i as f32, 700.0, 42.0]; botao(t, r, &if v.is_empty() { n.to_string() } else { format!("{n}: {v}") }, s.selecao == i, true);
+        if let Some(b) = barra { let x = r[0] + 4.0 + b.clamp(0.0, 1.0) * (r[2] - 20.0); t.g.vidro(x as i32, r[1] as i32 + 2, 12, 38, 0xB0FF_FFFF); }
     }
 }
 /// Aviso de conquista no canto, como no Java. `k` de 0 a 1 é o quanto já entrou na tela.

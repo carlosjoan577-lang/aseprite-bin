@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as d:
                 b = io.BytesIO(); Image.new("RGBA", (16, 48), (i % 251, 7, 9, 255)).save(b, "PNG"); c = "assets/minecraft/textures/%s%s/%s.png" % (op[qual][0], pl, op[qual][1])
                 if c not in z.namelist(): z.writestr(c, b.getvalue())
         r = subprocess.run([sys.executable, R + "/tools/pacote_texturas.py", d + "/j.jar", d + "/p.bin"], capture_output=True, text=True); a = open(d + "/p.bin", "rb").read()
-        ve(nome + ": todas achadas", r.returncode == 0); m, n, s, c = struct.unpack(">4sIII", a[:16]); ve(nome + ": cabeçalho", (m, n, s, c, len(a)) == (b"UTX3", len(texturas.T), texturas.assinatura(), zlib.crc32(a[16:]), 16 + 512 * 512 * 4 + 2 * 512 * 256 * 4 + 8192))
+        ve(nome + ": todas achadas", r.returncode == 0); m, n, s, c = struct.unpack(">4sIII", a[:16]); ve(nome + ": cabeçalho", (m, n, s, c, len(a)) == (b"UTX4", len(texturas.T), texturas.assinatura(), zlib.crc32(a[16:]), 16 + 512 * 512 * 4 + 2 * 512 * 256 * 4 + 8192 + 196 * 1024))
         o = list(P.N).index("graveto"); i = list(texturas.T).index("graveto"); ve(nome + ": lugar e cor certos", a[16 + (i // 32 * 16 * 512 + i % 32 * 16) * 4:][:4] == bytes([255, o % 251, 7, 9]))
     with zipfile.ZipFile(d + "/v.jar", "w") as z: z.writestr("x", "y")
     ve("jar sem texturas é recusado", subprocess.run([sys.executable, R + "/tools/pacote_texturas.py", d + "/v.jar", d + "/q.bin"], capture_output=True).returncode == 1 and not os.path.exists(d + "/q.bin"))

@@ -6,6 +6,7 @@ use core::cmp::Reverse;
 pub enum Tipo { Ovelha, Vaca, Porco, Galinha, Zumbi, Esqueleto, Creeper, Aranha }
 pub const TIPOS: [Tipo; 8] = [Tipo::Ovelha, Tipo::Vaca, Tipo::Porco, Tipo::Galinha, Tipo::Zumbi, Tipo::Esqueleto, Tipo::Creeper, Tipo::Aranha];
 impl Tipo {
+    pub fn som(self) -> &'static str { ["ovelha", "vaca", "porco", "galinha", "zumbi", "esqueleto", "creeper", "aranha"][self as usize] }
     pub fn hostil(self) -> bool { self as u8 >= Tipo::Zumbi as u8 }
     pub fn nome(self) -> &'static str { ["Ovelha", "Vaca", "Porco", "Galinha", "Zumbi", "Esqueleto", "Creeper", "Aranha"][self as usize] }
     /// Largura, altura, vida, velocidade.
@@ -19,7 +20,7 @@ pub struct Bicho {
     pub olha: [f32; 2], pub vida: f32, pub golpe: i32, pub morte: u32, pub idade: u32, /// Passada das pernas e o quanto balançam
     pub anda: f32, pub quanto: f32, pub no_chao: bool, /// Menor que zero é filhote; maior que zero espera para namorar de novo
     pub cresce: i32, pub amor: u32, pub tosada: bool, pub cor: u8, /// Pavio do creeper, de 0 a 30
-    pub pavio: i32, pub fogo: i32, pub braco: i32, caminho: Vec<BlockPos>, pressa: f64, medo: u32, ve: bool, espera: i32, longe: u32, queda: f64, preso: u32,
+    pub pavio: i32, pub fogo: i32, pub braco: i32, caminho: Vec<BlockPos>, pressa: f64, medo: u32, ve: bool, espera: i32, voz: i32, longe: u32, queda: f64, preso: u32,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Flecha { pub pos: [f64; 3], pub antes: [f64; 3], pub vel: [f64; 3], pub dir: [f64; 3], pub dano: f64, pub minha: bool, pub presa: u32, pub idade: u32, pub critica: bool, /// 262 flecha, 332 bola de neve, 344 ovo, 368 pérola
@@ -28,7 +29,7 @@ pub struct Flecha { pub pos: [f64; 3], pub antes: [f64; 3], pub vel: [f64; 3], p
 pub struct Pavio { pub pos: [f64; 3], pub antes: [f64; 3], pub vel: [f64; 3], pub resta: i32 }
 #[derive(Clone, Copy, Debug)]
 pub struct Parte { pub pos: [f64; 3], pub antes: [f64; 3], pub vel: [f64; 3], pub resta: u8, pub tex: u16, pub uv: [u8; 2], pub cor: u32, pub tam: f32, pub cai: bool }
-pub fn novo(tipo: Tipo, pos: [f64; 3], yaw: f32) -> Bicho { Bicho { tipo, pos, antes: pos, vel: [0.0; 3], yaw, yaw_antes: yaw, olha: [yaw, 0.0], vida: tipo.medidas().2, golpe: 0, morte: 0, idade: 0, anda: 0.0, quanto: 0.0, no_chao: false, cresce: 0, amor: 0, tosada: false, cor: 0, pavio: 0, fogo: 0, braco: 0, caminho: Vec::new(), pressa: 1.0, medo: 0, ve: false, espera: 0, longe: 0, queda: 0.0, preso: 0 } }
+pub fn novo(tipo: Tipo, pos: [f64; 3], yaw: f32) -> Bicho { Bicho { tipo, pos, antes: pos, vel: [0.0; 3], yaw, yaw_antes: yaw, olha: [yaw, 0.0], vida: tipo.medidas().2, golpe: 0, morte: 0, idade: 0, anda: 0.0, quanto: 0.0, no_chao: false, cresce: 0, amor: 0, tosada: false, cor: 0, pavio: 0, fogo: 0, braco: 0, caminho: Vec::new(), pressa: 1.0, medo: 0, ve: false, voz: 0, espera: 0, longe: 0, queda: 0.0, preso: 0 } }
 impl Bicho {
     pub fn tamanho(&self) -> (f64, f64) { let (l, a, _, _) = self.tipo.medidas(); if self.cresce < 0 { (l / 2.0, a / 2.0) } else { (l, a) } }
     pub fn caixa(&self) -> [f64; 6] { let (l, a) = self.tamanho(); let p = self.pos; [p[0] - l / 2.0, p[1], p[2] - l / 2.0, p[0] + l / 2.0, p[1] + a, p[2] + l / 2.0] }
@@ -99,10 +100,12 @@ impl Jogo {
         let m = &self.mundo;
         self.partes.retain_mut(|p| { p.antes = p.pos; p.resta = p.resta.saturating_sub(1); if p.cai { p.vel[1] -= 0.04; let d = p.vel; let mut q = p.pos; for i in 0..3 { let mut t = q; t[i] += d[i]; if m.reg.tapa(m.bloco(bloco_em(t))) { p.vel[i] = 0.0; if i == 1 { p.vel[0] *= 0.7; p.vel[2] *= 0.7; } } else { q = t; } } p.pos = q; } else { for i in 0..3 { p.pos[i] += p.vel[i]; } } p.vel = p.vel.map(|v| v * 0.98); p.resta > 0 });
     }
+    fn sons_bicho(&mut self, nome: &str, fim: &str, q: [f64; 3], bebe: bool) { if self.sons.len() < 64 { let t = (self.quebrado() - self.quebrado()) as f32 * 0.2 + if bebe { 1.5 } else { 1.0 }; self.sons.push(crate::som::Pedido { nome: alloc::format!("{nome}{fim}"), pos: Some(q), vol: 1.0, tom: t }); } }
     /// Machuca uma criatura. `de` é de onde veio o golpe, para empurrar.
     pub fn fere(&mut self, n: usize, dano: f32, de: Option<([f64; 3], f64)>, meu: bool) -> bool {
         let quem = self.jogador.pos; let b = &mut self.bichos[n]; if b.vida <= 0.0 || b.golpe > 0 { return false; } let armadura = if b.tipo == Tipo::Zumbi { 2.0f32 } else { 0.0 }; let dano = dano * (1.0 - (armadura - dano / 2.0).clamp(armadura * 0.2, 20.0) / 25.0);
         b.vida -= dano; b.golpe = 10; if !b.tipo.hostil() { b.medo = 100; b.caminho.clear(); } else if meu { b.ve = true; b.longe = 0; } b.amor = 0;
+        let (morreu, q) = (b.vida <= 0.0, b.pos); let nome = b.tipo.som(); let bebe = b.cresce < 0; b.voz = -80; let _ = quem; self.sons_bicho(nome, if morreu { "_morre" } else { "_dor" }, q, bebe); let b = &mut self.bichos[n];
         if let Some((o, f)) = de { let (x, z) = (o[0] - b.pos[0], o[2] - b.pos[2]); let l = libm::sqrt(x * x + z * z).max(0.01); b.vel = [b.vel[0] / 2.0 - x / l * f, if b.no_chao { (b.vel[1] / 2.0 + f).min(0.4) } else { b.vel[1] }, b.vel[2] / 2.0 - z / l * f]; }
         if b.vida <= 0.0 { b.morte = 1; b.olha = [b.yaw, 0.0]; let b = b.clone(); let s = solta(&b, &mut |n| self.acaso(n)); for i in s { let v = [(self.quebrado() - 0.5) * 0.2, 0.2, (self.quebrado() - 0.5) * 0.2]; self.solta_item([b.pos[0], b.pos[1] + 0.3, b.pos[2]], v, i, 10); } if meu && b.cresce >= 0 && dist2(b.pos, quem) < 4096.0 { let x = if b.tipo.hostil() { 5 } else { 1 + self.acaso(3) }; self.vida.ganha(x as f32); self.feitos |= if b.tipo.hostil() { crate::menu::FEITO_MONSTRO } else { 0 }; } }
         true
@@ -123,7 +126,7 @@ impl Jogo {
     pub fn trata(&mut self, n: usize, mao: usize) -> bool {
         let i = self.posse.inv[mao]; let b = &mut self.bichos[n];
         if b.tipo.comida(i) { if b.cresce < 0 { b.cresce = (b.cresce + b.cresce.abs() / 10).min(0); } else if b.cresce == 0 && b.amor == 0 { b.amor = 600; } else { return false; } let q = b.pos; self.consome(mao); self.coracoes(q); return true; }
-        if b.tipo == Tipo::Ovelha && i.id == 359 && !b.tosada && b.cresce >= 0 { b.tosada = true; let (q, c) = (b.pos, b.cor); let n = 1 + self.acaso(3); for _ in 0..n { let v = [(self.quebrado() - 0.5) * 0.2, 0.2, (self.quebrado() - 0.5) * 0.2]; self.solta_item([q[0], q[1] + 1.0, q[2]], v, pilha(LA, c.into(), 1), 10); } self.gasta(mao, 1); return true; }
+        if b.tipo == Tipo::Ovelha && i.id == 359 && !b.tosada && b.cresce >= 0 { b.tosada = true; let q = b.pos; self.toca_em("tosa", q, 1.0); let b = &mut self.bichos[n]; let (q, c) = (b.pos, b.cor); let n = 1 + self.acaso(3); for _ in 0..n { let v = [(self.quebrado() - 0.5) * 0.2, 0.2, (self.quebrado() - 0.5) * 0.2]; self.solta_item([q[0], q[1] + 1.0, q[2]], v, pilha(LA, c.into(), 1), 10); } self.gasta(mao, 1); return true; }
         if b.tipo == Tipo::Vaca && i.id == 325 && b.cresce >= 0 { if !self.criativo { self.posse.inv[mao].tira(1); let c = pilha(335, 0, 1); if self.posse.inv[mao].vazia() { self.posse.inv[mao] = c; } else { let r = self.posse.guarda(c); self.joga(r); } } return true; }
         false
     }
@@ -148,7 +151,7 @@ impl Jogo {
         v.retain_mut(|f| {
             f.antes = f.pos; f.idade += 1; if !self.mundo.carregado(bloco_em(f.pos)) || f.idade > 1200 { return false; }
             let perto = { let c = self.jogador.caixa(); let k = f.pos; (0..3).all(|i| k[i] > c[i] - 0.7 && k[i] < c[i + 3] + 0.7) };
-            if f.presa > 0 { f.presa += 1; let l = libm::sqrt(dist2(f.dir, [0.0; 3])).max(0.01); let q: [f64; 3] = core::array::from_fn(|i| f.pos[i] + f.dir[i] / l * 0.2); if self.mundo.bloco(bloco_em(q)) == 0 { f.presa = 0; f.vel = [0.0; 3]; } return !(f.minha && f.presa > 7 && perto && !self.vida.morto && self.posse.guarda(pilha(262, 0, 1)).vazia()); }
+            if f.presa > 0 { f.presa += 1; let l = libm::sqrt(dist2(f.dir, [0.0; 3])).max(0.01); let q: [f64; 3] = core::array::from_fn(|i| f.pos[i] + f.dir[i] / l * 0.2); if self.mundo.bloco(bloco_em(q)) == 0 { f.presa = 0; f.vel = [0.0; 3]; } return !(f.minha && f.presa > 7 && perto && !self.vida.morto && (self.criativo || self.posse.guarda(pilha(262, 0, 1)).vazia())); }
             let l = libm::sqrt(dist2(f.vel, [0.0; 3])); if l > 1e-6 {
                 let d = f.vel.map(|v| v / l); let bloco = self.mundo.mira(f.pos, d, l).filter(|b| self.mundo.reg.solido(self.mundo.bloco(b.0))); let max = bloco.map_or(l, |b| libm::sqrt(dist2(b.2, f.pos))); let mut forte = libm::ceil(l * f.dano) as f32; if f.critica { forte += self.acaso(forte as u32 / 2 + 2) as f32; } let bola = f.i != 262;
                 if f.minha || f.idade > 5 { if let Some(n) = self.bichos.iter().enumerate().filter(|(_, b)| b.vida > 0.0 && (f.minha || f.idade > 5)).filter_map(|(n, b)| { let c = b.caixa(); raio_caixa(f.pos, d, core::array::from_fn(|i| c[i] + if i < 3 { -0.3 } else { 0.3 })).filter(|t| *t <= max).map(|t| (n, t)) }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|a| a.0) { if bola { let q = f.pos; self.estoura(f, q, Some(n)); return false; } let o = core::array::from_fn(|i| f.pos[i] - d[i]); let q = f.pos; self.toca_em("flecha", q, 0.8); self.fere(n, forte, Some((o, 0.4)), f.minha); return false; } }
@@ -167,9 +170,10 @@ impl Jogo {
     }
     fn empurra(&mut self, de: [f64; 3], f: f64) { let j = &mut self.jogador; let (x, z) = (de[0] - j.pos[0], de[2] - j.pos[2]); let l = libm::sqrt(x * x + z * z).max(0.01); j.vel[0] = j.vel[0] / 2.0 - x / l * f; j.vel[2] = j.vel[2] / 2.0 - z / l * f; if j.no_chao { j.vel[1] = (j.vel[1] / 2.0 + f).min(0.4); } }
     /// TNT acesa no lugar do bloco.
-    pub fn acende(&mut self, p: BlockPos, resta: i32) { self.mundo.poe(p, 0); let a = self.quebrado() * core::f64::consts::TAU; let q = [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]; self.pavios.push(Pavio { pos: q, antes: q, vel: [-libm::sin(a) * 0.02, 0.2, -libm::cos(a) * 0.02], resta }); }
+    pub fn acende(&mut self, p: BlockPos, resta: i32) { self.mundo.poe(p, 0); self.toca("pavio", p); let a = self.quebrado() * core::f64::consts::TAU; let q = [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]; self.pavios.push(Pavio { pos: q, antes: q, vel: [-libm::sin(a) * 0.02, 0.2, -libm::cos(a) * 0.02], resta }); }
     /// Explosão pela conta de raios da 1.12.2.
     pub fn explode(&mut self, c: [f64; 3], forca: f64) {
+        if self.sons.len() < 64 { let t = (1.0 + (self.quebrado() - self.quebrado()) as f32 * 0.2) * 0.7; self.sons.push(crate::som::Pedido { nome: "explosao".into(), pos: Some(c), vol: 4.0, tom: t }); }
         let mut some: BTreeMap<(i32, i32, i32), Estado> = BTreeMap::new();
         for x in 0..16 { for y in 0..16 { for z in 0..16 { if ![x, y, z].iter().any(|v| *v == 0 || *v == 15) { continue; }
             let d = [x, y, z].map(|v| f64::from(v) / 15.0 * 2.0 - 1.0); let l = libm::sqrt(dist2(d, [0.0; 3])); let d = d.map(|v| v / l * 0.3); let mut p = c; let mut f = forca * (0.7 + self.quebrado() * 0.6);
@@ -223,6 +227,8 @@ impl Jogo {
         let j = self.jogador.pos; let d2 = dist2(b.pos, j); let hostil = b.tipo.hostil(); if b.pos[1] < -40.0 { return false; }
         if hostil { if d2 > 16384.0 { return false; } b.longe = if d2 > 1024.0 { b.longe + 1 } else { 0 }; if b.longe > 600 && self.acaso(800) == 0 { return false; } }
         b.cresce -= b.cresce.signum(); b.amor = b.amor.saturating_sub(1); b.medo = b.medo.saturating_sub(1); b.espera = (b.espera - 1).max(0); b.braco = (b.braco - 1).max(0); if b.amor % 20 == 1 { self.coracoes(b.pos); }
+        // voz: quanto mais tempo calada, mais provável
+        b.voz += 1; if self.acaso(1000) as i32 <= b.voz - 1 { b.voz = if hostil { -80 } else { -120 }; self.sons_bicho(b.tipo.som(), "", b.pos, b.cresce < 0); }
         // fogo e luz do sol
         let luz = self.mundo.luz(aqui); let claro = i32::from(luz >> 4).max(i32::from(luz & 15) - self.escuro()); let dentro = id(self.mundo.bloco(aqui)); let agua = matches!(dentro, AGUA | AGUA_CORRE);
         if matches!(b.tipo, Tipo::Zumbi | Tipo::Esqueleto) && luz & 15 == 15 && claro >= 12 && !agua && self.acaso(30) == 0 { b.fogo = 160; } if agua { b.fogo = 0; }
@@ -237,7 +243,7 @@ impl Jogo {
             if b.ve && podia {
                 let l = b.tamanho().0; let perto = d2 < (l * 2.0) * (l * 2.0) + 0.6; b.olha = [rumo(b.pos, j), -(libm::atan2(olho[1] - b.olho()[1], libm::sqrt(d2)).to_degrees()) as f32]; b.pressa = 1.0;
                 match b.tipo {
-                    Tipo::Creeper => { let v = d2 < if b.pavio > 0 { 49.0 } else { 9.0 } && ve(&self.mundo, b.olho(), olho); b.pavio = (b.pavio + if v { 1 } else { -1 }).max(0); if b.pavio >= 30 { boom.push([b.pos[0], b.pos[1] + 0.5, b.pos[2]]); return false; } }
+                    Tipo::Creeper => { let v = d2 < if b.pavio > 0 { 49.0 } else { 9.0 } && ve(&self.mundo, b.olho(), olho); b.pavio = (b.pavio + if v { 1 } else { -1 }).max(0); if b.pavio == 1 && v { let q = b.pos; self.toca_em("pavio", q, 1.0); } if b.pavio >= 30 { boom.push([b.pos[0], b.pos[1] + 0.5, b.pos[2]]); return false; } }
                     Tipo::Esqueleto => if d2 < 225.0 && b.medo == 0 { b.caminho.clear(); b.yaw = gira_ate(b.yaw, b.olha[0], 20.0); if b.espera == 0 { b.espera = 40; b.braco = 10; let o = b.olho(); let h = libm::sqrt((j[0] - o[0]) * (j[0] - o[0]) + (j[2] - o[2]) * (j[2] - o[2])); let e = 6.0; self.lanca(o, [j[0] - o[0], j[1] + 0.6 - o[1] + h * 0.2, j[2] - o[2]], 1.6, e, 2.0, false, 262); self.toca_em("arco", o, 1.0); } },
                     t => { if perto && b.espera == 0 { b.espera = 20; b.braco = 6; self.atinge(if t == Tipo::Zumbi { 3.0 } else { 2.0 }, b.pos); } else if t == Tipo::Aranha && b.no_chao && (4.0..16.0).contains(&d2) && self.acaso(5) == 0 { let h = libm::sqrt(d2).max(0.1); b.vel = [(j[0] - b.pos[0]) / h * 0.4 + b.vel[0] * 0.2, 0.4, (j[2] - b.pos[2]) / h * 0.4 + b.vel[2] * 0.2]; } }
                 }
@@ -298,6 +304,10 @@ mod testes {
     #[test]
     fn tnt_abre_buraco_e_acende_a_vizinha() {
         let mut g = com(Tipo::Porco, [30.0, 4.0, 30.0]); g.jogador.pos = [12.5, 4.0, 12.5]; g.mundo.poe(p(0, 4, 0), e(TNT, 0)); g.mundo.poe(p(2, 4, 0), e(TNT, 0)); g.mundo.poe(p(0, 3, 3), e(OBSIDIANA, 0)); g.acende(p(0, 4, 0), 80); passa(&mut g, 78); assert_eq!(id(g.mundo.bloco(p(2, 4, 0))), TNT); passa(&mut g, 4); assert_eq!((g.pavios.len(), g.mundo.bloco(p(0, 3, 0))), (1, 0)); passa(&mut g, 40); assert!(g.pavios.is_empty()); assert_eq!(id(g.mundo.bloco(p(0, 3, 3))), OBSIDIANA); assert_eq!(id(g.mundo.bloco(p(0, 0, 0))), id(plano().mundo.bloco(p(0, 0, 0))));
+    }
+    #[test]
+    fn flecha_recolhida_no_criativo_nao_vira_item() {
+        for criativo in [false, true] { let mut g = plano(); g.criativo = criativo; let q = g.jogador.pos; g.lanca([q[0], q[1] + 0.5, q[2] + 0.5], [0.0, -1.0, 0.0], 0.5, 0.0, 2.0, true, 262); for _ in 0..40 { g.flechas_tick(); } assert!(g.flechas.is_empty()); assert_eq!(g.posse.inv.iter().filter(|i| i.id == 262).count(), usize::from(!criativo)); }
     }
     #[test]
     fn flecha_do_jogador_acerta_longe() {
