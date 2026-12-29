@@ -148,3 +148,11 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** jogo 87/87 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Novo `tests/lista_gpu.c`: V009T2 930 erros, V009T3 0. Console: NÃO TESTADO.
 **XEX:** `versions/V009T3/out/ultra360_v009t3.xex`, SHA-256 `6b663211ea41573ffb9842f67e0c7d9c217c3e6e1e39684691b3d04032d6e561`.
 **Próxima tarefa:** abrir a V009T3 no console e ler o registro.
+
+## V009T3 no console e V010 — 29/12/2026
+**Console:** a V009T3 rodou no Xbox 360 a 60 quadros por segundo (REAL_XBOX_TESTED). Registro em `versions/V009T3/results/console/`.
+**Feito na V010:** gerador, biomas e árvores refeitos; inventário criativo com abas e busca; regra de queda das folhas; tronco separado da cabeça; cor da cana; ajuste de claridade; blocos e texturas novos; volta ao título mais rápida.
+**Encontrado no caminho:** um bosque de cerejeiras enchia os 48 MiB de malhas. Agora o fundo das copas não é montado, e a reserva tenta 96, 72 e 48 MiB.
+**Testes:** jogo 96/96 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
+**XEX:** `versions/V010/out/ultra360_v010.xex`, SHA-256 `0a449ea4be224bfa8b34efdd5884c1c894e2529ed9a67ab3b41ed828c9a774c1`.
+**Próxima tarefa:** V011 — som, e o que o teste da V010 no console mostrar.
