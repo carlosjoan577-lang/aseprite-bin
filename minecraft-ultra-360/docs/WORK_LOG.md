@@ -164,3 +164,9 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** jogo 118/118 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
 **XEX:** `versions/V011/out/ultra360_v011.xex`, SHA-256 `4185d2137962e52f1e61ea167a80c392c388ea109088a636c4d3f519e4b06b70`.
 **Próxima tarefa:** o que o teste da V011 no console mostrar; depois V012.
+
+## Texturas que faltavam — 29/12/2026
+**Fonte:** mcasset.cloud, versão 26.4.1, indicada pelo dono do projeto. Uso pessoal: nada dela entra no repositório.
+**Comparação com o pacote da V011:** 760 texturas conferidas. Faltavam os 16 concretos; seis células estavam erradas (batata madura, topo e lado da magnetita, pepita de ferro, tufo talhado e quartzo talhado); cinco mudaram na 26.x (toca-discos, topo do toca-discos, folhas de bétula, topo do abeto descascado e lado do feno).
+**Resultado:** pacote UTX4 novo, com o mesmo tamanho e a mesma lista de nomes, visto no Xenia com o XEX da V011. Console: NÃO TESTADO.
+**V012:** levar as seis células certas e a opção de completar pela fonte acima para `pacote_texturas.py`; usar as texturas e os modelos da 26.4.1 nos blocos que ainda não existem.
