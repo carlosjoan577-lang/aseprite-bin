@@ -70,7 +70,7 @@ void LoadAll(void) {
     i32 i, m, nb = 0, ni = 0, nc = 0, used[2] = {0, 0};
     *S_FRAMEFN = 0; scan();
     for (i = 0; i < g_nFound; i++) {
-        i32 h; if (g_nMods == MAXMODS) g_found[i].on = 0; Ccm *c = g_found[i].on ? open_mod(g_found[i].file, &h) : NULL;
+        i32 h; if (g_nMods == MAXMODS) g_found[i].on = 0; Ccm *c = g_found[i].on && tables_init() ? open_mod(g_found[i].file, &h) : NULL;
         if (!c) { g_found[i].on = g_found[i].was = 0; continue; }
         Mod *d = g_mod + g_nMods++; cc_strcpy(d->file, g_found[i].file, 40); d->c = c; d->h = h; d->baseModel = g_nMods > 1 ? d[-1].baseModel + d[-1].c->nModels : 0; nb += c->nBlocks; ni += c->nItems;
     }

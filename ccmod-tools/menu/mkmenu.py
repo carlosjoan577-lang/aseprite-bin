@@ -2,7 +2,10 @@ import sys
 from PIL import Image, ImageFilter
 import numpy as np
 R=Image.open(sys.argv[1]).convert('RGB'); s=R.size[0]/1280
-im=R.resize((1280,720),Image.LANCZOS); a=np.asarray(im).astype('f4')
+im=R.resize((1280,720),Image.LANCZOS); a=np.asarray(im).astype('f4').copy(); # a legenda dos botoes quem escreve e o jogo: cobre a da imagem com a textura abaixo e acima, sem emenda visivel
+w=np.zeros((720,1280,1),'f4'); w[644:690,46:218]=1; w=np.asarray(Image.fromarray((w[...,0]*255).astype('u1')).filter(ImageFilter.GaussianBlur(3))).astype('f4')[...,None]/255; w=np.clip(w*2,0,1)
+q=a.copy(); q[636:698,36:228]=a[574:636,36:228]; lo=lambda v:np.asarray(Image.fromarray(np.clip(v,0,255).astype('u1')).filter(ImageFilter.GaussianBlur(14))).astype('f4')
+e=np.concatenate([a[634:636,36:228],a[698:700,36:228]]).mean((0,1)); q[636:698,36:228]*=e/np.maximum(q[636:698,36:228].mean((0,1)),1); a=a*(1-w)+np.clip(q,0,255)*w
 B=[(408,254+round(48.85*i),871,299+round(48.85*i)) for i in range(7)]+[(893,498,1024,542)]
 def rec(c,to):  # troca lilas<->cinza e amarelo<->branco mantendo luz e textura
     r,g,b=c[...,0],c[...,1],c[...,2]; h,w=r.shape

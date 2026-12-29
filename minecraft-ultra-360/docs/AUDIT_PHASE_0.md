@@ -35,7 +35,7 @@ Mensagem no console (vídeo): *"Erro de carregamento — "Minecraft: Xbox 360 Ed
 | Dano medido | 88.629 palavras do recurso sobrescritas |
 | Reprodução | No Xenia, o original abre; o defeituoso mostra o mesmo aviso |
 | Prova da correção | O XEX corrigido (`84be2147f2a3edb112ad75ef78ad31a0d555c46a2ce43f09266140aafa184adc`) abre até o menu e entra em um mundo no mesmo Xenia |
-| Regressão | O montador corrigido recusa qualquer alteração em recurso do XEX; aplicado ao executável defeituoso, ele o recusa. Essa correção do `ccmod-tools` não está neste commit |
+| Regressão | O montador corrigido recusa qualquer alteração em recurso do XEX; aplicado ao executável defeituoso, ele o recusa. Essa correção está em `ccmod-tools/` |
 
 O vídeo também mostra que o console aceitou e executou o arquivo, então assinatura e conversão não eram o problema.
 

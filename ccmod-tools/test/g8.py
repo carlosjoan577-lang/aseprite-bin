@@ -1,6 +1,6 @@
 from g2 import *; from fake import *
 from collections import Counter
-e=start(); F=lambda n:e.sy[n]; S=0x83d64218
+e=start(); F=lambda n:e.sy[n]; S=0x85ba4218
 ovo=e.alloc(8); cc=e.alloc(32)
 # nome do ovo
 for i in (0,52):

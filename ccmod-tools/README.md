@@ -31,12 +31,12 @@ só abre em console destravado, devkit ou emulador.
 
 ## Injeção
 
-Código em `0x83d10000` e dados em `0x83d40000`, dentro de `.reloc`, que uma imagem de base fixa não usa. Os ganchos são
-declarados no topo de cada `.c` com `//@`. A tabela de criaturas do jogo (48 vagas) foi movida para `0x83d64218` com 56.
+Código em `0x83b44000` (fim de `.text`) e dados em `0x83cea400` (fim de `.data`), em folgas zeradas. Não use `.reloc`: ali o XEX guarda o recurso `media`, e alterá-lo impede o jogo de abrir. Os ganchos são
+declarados no topo de cada `.c` com `//@`. A tabela de criaturas do jogo (48 vagas) foi movida para `0x85ba4218` com 56.
 Todos os endereços valem só para o build recebido; `build.py` confere os pontos de `bl` e da tabela de criaturas antes de trocar.
 
 ## O que os testes cobrem
 
 `test/` roda com o diretório de trabalho apontando para uma pasta com `new.pe`, `pdb/`, `obj/`, `ccm/`, `gui/` e `disco/`.
 Verificam registro, colisão, colocação, desenho comparado ao conversor, criação das criaturas, regra de dia/noite, sons, aba
-criativa e menu. Não simulam GPU, áudio nem uma partida inteira. **Nada foi executado em console real ou no Xenia.**
+criativa e menu. Não simulam GPU, áudio nem uma partida inteira. No Xenia, o XEX com este layout abriu o menu e entrou em um mundo com o FNaF ligado; blocos e criaturas do mod não foram vistos na tela. g8, g9 e g10 não foram refeitos com este layout. **Nada deste layout foi executado em console real.** Trabalho parado.

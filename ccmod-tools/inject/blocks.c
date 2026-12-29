@@ -36,7 +36,7 @@ void t_placedBy(void *t, void *lv, i32 x, i32 y, i32 z, u32 *by, u32 *item) {
 }
 
 /* ---- pecas colocadas no mundo: cada chunk reconstruido se anuncia por getJavaModel ---- */
-Prop g_prop[MAXPROP]; static volatile u32 g_lock;
+Prop *g_prop; static volatile u32 g_lock;
 static void lock(void) { u32 v; do __asm__ volatile("1: lwarx %0,0,%1\n cmpwi %0,0\n bne- 1b\n stwcx. %2,0,%1\n bne- 1b\n isync" : "=&r"(v) : "r"(&g_lock), "r"(1) : "cr0", "memory"); while (0); }
 static void unlock(void) { sync_w(); g_lock = 0; }
 i32 g_nProp;

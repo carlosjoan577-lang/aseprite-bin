@@ -1,5 +1,5 @@
 from g2 import *
-e=start(); print('RunStaticCtors',round(e.t,2)); S=0x83d64218
+e=start(); print('RunStaticCtors',round(e.t,2)); S=0x85ba4218
 u=[i for i in range(56) if e.rd(S+248*i,1)!=b'\0']; print('vagas',len(u))
 for i in (0,5,47,48,52):
     s=S+248*i; print(i,'handle',e.i32(s+4),e.string(s+8),'|',e.string(s+36,True),'|',e.string(s+64,True),'| tipo %x'%e.u32(s+240),'hostil',e.rd(s+244,1)[0],'w,h',e.f32(s+96+88),e.f32(s+96+92),'hp',struct.unpack('>d',e.rd(s+96+104,8))[0])

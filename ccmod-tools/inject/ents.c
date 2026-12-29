@@ -1,6 +1,6 @@
 /* Entidades: preenche ModInfo para o RegisterAll nativo, amplia as vagas de 48 para 56 e liga modelo, som, IA e ovos. */
 #include "cc.h"
-//@ slots 83d64218
+//@ slots 85ba4218
 /* limites 48 -> 56 e tipos 501 -> 509 */
 //@ w 8379a960 2f0a0038
 //@ w 8379a9a4 2b0b01fd

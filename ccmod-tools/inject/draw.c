@@ -30,7 +30,7 @@ typedef struct { volatile u32 state; u8 *raw; u32 off, len; i32 tex; i32 *lists;
 #define MAXMODEL 512
 #define SOFT (14 << 20)
 #define HARD (28 << 20)
-static Slot g_s[MAXMODEL]; static volatile u32 g_queued[MAXMODEL]; static volatile u32 g_qw, g_qr, g_busy; static u32 g_frame = 1, g_bytes, g_upload;
+static Slot *g_s; static volatile u32 g_queued[MAXMODEL]; static volatile u32 g_qw, g_qr, g_busy; static u32 g_frame = 1, g_bytes, g_upload;
 
 static CModel *model_of(i32 gid, Mod **mo) { i32 m; for (m = g_nMods - 1; m >= 0; m--) if (gid >= g_mod[m].baseModel) { i32 k = gid - g_mod[m].baseModel; if (k >= g_mod[m].c->nModels) return NULL; if (mo) *mo = g_mod + m; return g_mod[m].c->models + k; } return NULL; }
 i32 disk_thread(void *a) {
@@ -73,6 +73,10 @@ int model_ready(i32 gid) {
     if (s->state == 1) { if (!g_busy) { g_busy = 1; sync_w(); i32 h = CreateThread(NULL, 0x8000, disk_thread_g, NULL, 0, NULL); if (h) CloseHandle(h); else { g_busy = 0; disk_thread(NULL); } } return 0; }
     if (s->state == 2 && g_upload != g_frame) { sync_w(); g_upload = g_frame; upload(s, m); return s->state == 3; }
     return 0;
+}
+int tables_init(void) { /* no heap e so com mod ligado: nao ha 80 KB livres na imagem */
+    if (g_prop) return 1; Prop *p = op_new(MAXPROP * sizeof(Prop)); Slot *s = op_new(MAXMODEL * sizeof(Slot)); if (!p || !s) { if (p) op_delete(p); if (s) op_delete(s); return 0; }
+    memset(p, 0, MAXPROP * sizeof(Prop)); memset(s, 0, MAXMODEL * sizeof(Slot)); g_s = s; g_prop = p; return 1;
 }
 u32 model_tex(i32 gid) { return g_s[gid].tex; }
 void model_bind(i32 gid) { R_TexBind(R, g_s[gid].tex); }

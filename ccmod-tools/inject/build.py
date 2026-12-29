@@ -2,7 +2,8 @@
 """Compila o codigo injetado, aplica os ganchos e grava a imagem PE corrigida.
 uso: build.py entrada.pe saida.pe [--dir objetos]   (precisa de clang-18, ld.lld-18 e llvm-objcopy-18)"""
 import argparse, glob, os, re, struct, subprocess, json
-BASE = 0x82000000; CODE = 0x83d10000; DATA = 0x83d40000; SLOTS = 0x83d64000; END = 0x83d68000  # dentro de .reloc, que uma imagem de base fixa nao usa
+BASE = 0x82000000; CODE, CODE_END = 0x83b44000, 0x83b50000; DATA, DATA_END = 0x83cea400, 0x83cf0000; SLOTS, SLOTS_END = 0x85ba4218, 0x85ba7858
+# folgas zeradas: fim de .text, fim de .data e cauda da ultima pagina. NAO usar .reloc (83d00200): nesse endereco o XEX guarda o recurso 'media'
 H = os.path.dirname(os.path.abspath(__file__))
 def run(*a): subprocess.run(a, check=True)
 def tool(n):
@@ -43,15 +44,18 @@ def main():
     for f in src:
         ob = o(os.path.basename(f)[:-1] + 'o'); objs.append(ob); procs.append(subprocess.Popen([cc, *T, '-O2', '-ffreestanding', '-fno-builtin', '-fno-pic', '-fno-strict-aliasing', '-fshort-wchar', '-fno-asynchronous-unwind-tables', '-ffast-math', '-Wall', '-Wno-unused-function', '-I', a.dir, '-c', f, '-o', ob]))
     if any([q.wait() for q in procs]): raise SystemExit('falha ao compilar')
-    open(o('ld.txt'), 'w').write('SECTIONS { . = 0x%x; .text : { *(.text*) *(.rodata*) *(.sdata2*) } _tend = .; . = 0x%x; .data : { *(.data*) *(.sdata*) } .bss : { _bss = .; *(.sbss*) *(.bss*) *(COMMON) } _end = .; /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.gnu*) } }' % (CODE, DATA))
+    open(o('ld.txt'), 'w').write('PHDRS { t PT_LOAD; d PT_LOAD; } SECTIONS { . = 0x%x; .text : { *(.text*) *(.rodata*) *(.sdata2*) } :t _tend = .; . = 0x%x; .data : { *(.data*) *(.sdata*) } :d .bss : { _bss = .; *(.sbss*) *(.bss*) *(COMMON) } _end = .; /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.gnu*) } }' % (CODE, DATA))
     run(tool('ld.lld'), '-T', o('ld.txt'), '-nostdlib', '--no-dynamic-linker', '-e', '0', '-o', o('cc.elf'), o('thunks.o'), *objs); e = open(o('cc.elf'), 'rb').read(); sy = symbols(e)
-    if sy['_tend'] > DATA or sy['_end'] > SLOTS: raise SystemExit('nao cabe: codigo ate %x, dados ate %x' % (sy['_tend'], sy['_end']))
-    img[CODE - BASE:END - BASE] = bytes(END - CODE)  # apaga as relocacoes antigas: os dados precisam nascer zerados
+    if sy['_tend'] > CODE_END or sy['_end'] > DATA_END: raise SystemExit('nao cabe: codigo ate %x, dados ate %x' % (sy['_tend'], sy['_end']))
+    for x, y in ((CODE, CODE_END), (DATA, DATA_END), (SLOTS, SLOTS_END)):
+        if any(img[x - BASE:y - BASE]): raise SystemExit('a folga %x-%x nao esta livre' % (x, y))
     phoff, = struct.unpack_from('>I', e, 28); n, = struct.unpack_from('>H', e, 44)
     for i in range(n):
         t, off, va, _, fz, mz = struct.unpack_from('>6I', e, phoff + 32 * i)
-        if t == 1 and fz: img[va - BASE:va - BASE + fz] = e[off:off + fz]
-    log = []
+        if t != 1 or not fz: continue
+        if not (CODE <= va and va + fz <= CODE_END or DATA <= va and va + fz <= DATA_END): raise SystemExit('segmento %x+%x fora das folgas' % (va, fz))
+        img[va - BASE:va - BASE + fz] = e[off:off + fz]
+    log = []; assert slots == SLOTS
     for site in json.load(open(H + '/slots.json')):  # lis que apontam so para s_slots (achados por slotscan.py)
         old, = struct.unpack_from('>I', img, site - BASE)
         if old & 0xfc1fffff != 0x3c0083c3: raise SystemExit('%x nao e o lis esperado' % site)
@@ -60,6 +64,9 @@ def main():
         old, = struct.unpack_from('>I', img, site - BASE); v = to if k == 'w' else (old & 0xffff0000) | (sy[to] + 0x8000 >> 16 if k == 'hi' else sy[to] & 0xffff) if k in ('hi', 'lo') else sy[to + '_g'] if k == 'ptr' else bl(site, sy[to + '_g'], k in ('bl', 'call'))
         if k == 'bl' and (old >> 26 != 18 or not old & 1): raise SystemExit('%x nao e um bl (%08x)' % (site, old))
         struct.pack_into('>I', img, site - BASE, v); log.append((site, old, v))
+    orig = open(a.pe, 'rb').read(); ok = {x[1] - BASE for x in hooks}
+    extra = [i for i in range(0, len(orig), 4) if orig[i:i + 4] != img[i:i + 4] and i not in ok and not any(x <= i + BASE < y for x, y in ((CODE, CODE_END), (DATA, DATA_END)))]
+    if extra: raise SystemExit('%d palavras alteradas fora do previsto, a partir de %x' % (len(extra), extra[0] + BASE))
     open(a.out, 'wb').write(img); json.dump(dict(code=[CODE, sy['_tend']], data=[DATA, sy['_end']], hooks=log, syms={k: v for k, v in sy.items()}), open(o('map.json'), 'w'))
     print('codigo %d B, dados+bss %d B, %d ganchos, %d chamadas ao jogo' % (sy['_tend'] - CODE, sy['_end'] - DATA, len(hooks), len(game)))
 def symbols(e):
