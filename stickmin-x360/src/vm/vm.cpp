@@ -32,9 +32,6 @@ uint32_t since = 0;
 void (*rooter)(void (*)(uint32_t)) = nullptr;
 std::vector<uint32_t> work;
 
-bool keeping = false;                                             // a checkpoint exists
-uint8_t ever[kPages];                                             // written at least once: only these image pages can point into the heap
-std::vector<std::pair<uint32_t, std::unique_ptr<uint8_t[]>>> old_pages;  // as they were at the checkpoint
 
 struct Jump { void* buf[5]; };
 Jump* jump = nullptr;
@@ -70,14 +67,6 @@ void scan(uint32_t from, uint32_t to) {
 }
 
 }  // namespace
-
-void first_write(uint32_t page) {
-    written[page] = ever[page] = 1;
-    if (!keeping) return;
-    std::unique_ptr<uint8_t[]> copy(new uint8_t[1u << kPageBits]);
-    std::memcpy(copy.get(), pages[page], 1u << kPageBits);
-    old_pages.push_back({page, std::move(copy)});
-}
 
 uint32_t Row::operator[](int i) const { return be(p + i * 4); }
 float Row::f(int i) const { return asf(be(p + i * 4)); }
@@ -223,7 +212,7 @@ void collect_if_needed() {
     std::fill(mark_.begin(), mark_.end(), 0);
     for (uint32_t i = 0; i < tables[kPage].rows; ++i) {  // as exported, the image does not point into the dynamic heap
         uint32_t pg = tables[kPage][i][0];
-        if (ever[pg]) scan(pg << kPageBits, (pg + 1) << kPageBits);
+        if (written[pg]) scan(pg << kPageBits, (pg + 1) << kPageBits);
     }
     if (rooter) rooter(mark);
     auto extent = [](uint32_t g) {
@@ -254,30 +243,6 @@ void collect_if_needed() {
         holes.pop_back();
     }
     holes.erase(std::remove_if(holes.begin(), holes.end(), [](const std::pair<uint32_t, uint32_t>& h) { return h.second < 64; }), holes.end());
-}
-
-namespace {
-struct Kept {
-    std::vector<uint8_t> start;
-    std::vector<std::pair<uint32_t, uint32_t>> holes;
-    uint32_t top = 0, since = 0;
-    Cpu cpu;
-} kept;
-}  // namespace
-
-void checkpoint() {
-    old_pages.clear();
-    std::memset(written, 0, sizeof written);
-    keeping = true;
-    kept.start = start; kept.holes = holes; kept.top = top; kept.since = since; kept.cpu = cpu;
-}
-
-void rewind() {
-    if (!keeping) return;
-    for (const auto& p : old_pages) std::memcpy(pages[p.first], p.second.get(), 1u << kPageBits);
-    old_pages.clear();
-    std::memset(written, 0, sizeof written);
-    start = kept.start; holes = kept.holes; top = kept.top; since = kept.since; cpu = kept.cpu;
 }
 
 uint32_t object(uint32_t k, uint32_t size) { uint32_t p = alloc(size); w64(p, k); return p; }

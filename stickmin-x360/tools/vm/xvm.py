@@ -84,6 +84,7 @@ def main():
             i=len(ob)+1; ob[i]=o_; DB[(K,i)]=('Sprite',{'m_Name':o_.read().m_Name}); loaders.append(p)
     A.files[K]=type('F',(),dict(objects=ob))(); addr_tab.append((K,len(ob)))
     mus=next(v[1] for k,v in DB.items() if k[0]==e.F and v and v[0]=='musicManagAdress')['music']; music=[resolve(r['m_AssetGUID'],'','AudioClip') for r in mus]
+    import copy; clean={k:copy.deepcopy(v) for k,v in DB.items() if k[0]==e.F}; first=[e.s.tr[r]['m_GameObject']['m_PathID'] for r in e.s.roots]; seen_=list(ext[e.F])
     with contextlib.redirect_stdout(io.StringIO()): e.boot(); e.step(1/30)
     # prefabs that game code can instantiate become inactive roots
     tmpl={}
@@ -92,7 +93,9 @@ def main():
         if k[0]!=e.F and v and v[0]=='GameObject' and not any(s_ in v[1]['m_Name'] for s_ in('Wifi','Network','Map','Player','Match','WIfi')) or k[0]!=e.F and v and v[0]=='GameObject' and v[1]['m_Name']=='PlayerData':
             n=len(e.log); g,_=e.clone(e.obj[k]); e.go[g]['m_Name']=v[1]['m_Name']; e.go[g]['prefab']=1; tmpl[e.obj[k]]=g
     log.info('prefabs %d: %s',len(tmpl),[e.go[g]['m_Name'] for g in tmpl.values()])
-    wd=world.World(e); wd.bring()
+    wd=world.World(e)
+    # the menu as it is before anything ran, for every time its scene is loaded
+    DB.update({('menu',k[1]):v for k,v in clean.items()}); ext['menu']=seen_; wd.roots_menu=wd.clone('menu',first,3); wd.bring()
     for n in RUNTIME: e.kl(('t',tname[n]))
     for n in('GradientColorKey','GradientAlphaKey'): e.kl(('arr',n,tname['UnityEngine.'+n]))
     A.packs=UnityPy.load(*[W_+'apk/assets/aa/Android/'+n for n in os.listdir(W_+'apk/assets/aa/Android') if any(x in n for x in('mapgroup','weapongroup','skingroup','skinassets','mappreview','builtinsh','music'))])
@@ -364,7 +367,7 @@ def main():
     for p,g in tmpl.items(): ass.append((p,3,index[g]))
     tab('asset',ass)
     import pickle; pickle.dump((dict(index),dict(out.image_ids)),open(args.o+'/ids.pkl','wb'))
-    tab('addr',[(['addr:weapon','addr:skin','addr:map','addr:survival','addr:minigame','addr:battlemode','','addr:loader'].index(K),e.mo(loaders[i]) if K=='addr:loader' else i,e.mo(i+1,K)) for K,n in addr_tab for i in range(n)]+[(6,i,mbase+i) for i in range(len(music))])
+    tab('addr',[(['addr:weapon','addr:skin','addr:map','addr:survival','addr:minigame','addr:battlemode','','addr:loader'].index(K),e.mo(loaders[i]) if K=='addr:loader' else i,e.mo(i+1,K)) for K,n in addr_tab for i in range(n)]+[(7,e.mo(wd.map[('menu',loaders[i])]),e.mo(i+1,'addr:loader')) for i in range(len(loaders)) if ('menu',loaders[i]) in wd.map]+[(6,i,mbase+i) for i in range(len(music))])
     tab('guid',[(st(k),T,e.mo(q[1],q[0])) for k,l in wd.guid.items() for T,q in l if e.mo(q[1],q[0])])
     late={}
     for F_,f_ in A.files.items():

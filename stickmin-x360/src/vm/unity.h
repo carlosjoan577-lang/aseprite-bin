@@ -38,7 +38,7 @@ struct Object {  // what ui::Node does not know about a GameObject
     std::vector<int> comps, kids;
     int layout = -1;
     bool prefab = false, rect = false, dead = false;
-    bool fight = false, stays = false, shown = false;  // root of the fight scene; DontDestroyOnLoad; active in the prefab
+    int scene = 0; bool stays = false, shown = false;  // build index of the scene it is a root of; DontDestroyOnLoad; active in the prefab
     uint32_t layer = 0;
     Quat q;                            // local rotation
 };
@@ -61,7 +61,7 @@ bool fighting();
 void buttons();  // reports what press() can reach
 bool poke(const char* klass, uint32_t offset, uint32_t value);  // a field of the first live component; tests
 bool peek(const char* klass, uint32_t offset, uint32_t& value);
-void resume();                 // forget the request and go on with the menu
+void resume();                 // load the menu scene
 
 struct Fight {                 // what the player chose; names as tools/xpack.py writes them
     const char* arena;         // null: random, or an arena the pack does not have

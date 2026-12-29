@@ -57,9 +57,6 @@ bool is_a(uint32_t klass, uint32_t base);
 void root(void (*visit)(void (*mark)(uint32_t)));
 void collect_if_needed();  // only between frames: guest registers are not scanned
 
-// Guest memory as it is now, and back to it. Only between calls; one state is kept.
-void checkpoint();
-void rewind();
 
 // Calls guest code. Must run inside guard(): faults and guest exceptions unwind to the innermost one.
 uint64_t call(uint32_t target, std::initializer_list<uint64_t> args, std::initializer_list<float> fargs = {});

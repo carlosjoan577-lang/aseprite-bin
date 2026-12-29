@@ -67,7 +67,6 @@ std::vector<Sequence> sequences;
 struct Pref { std::string key; uint32_t type, value; std::string text; };  // 0 int, 1 float, 2 string
 std::vector<Pref> prefs;
 bool prefs_dirty = false;
-float iris = 1;  // scale of the open transition mask
 
 std::vector<Voice> voices;
 int music_clip = -1;
@@ -651,7 +650,7 @@ int copy_tree(int n, int parent, Pairs& map) {
     objs[c] = objs[n];
     objs[c].comps.clear(); objs[c].kids.clear();
     if (objs[c].prefab) { objs[c].prefab = false; d.flags = (d.flags & ~ui::kActive) | (objs[c].shown ? ui::kActive : 0u); }
-    objs[c].fight = objs[c].stays = false;
+    objs[c].scene = 0; objs[c].stays = false;
     objs[c].go = duplicate(objs[n].go);
     map.add(objs[n].go, objs[c].go);
     bind(objs[c].go, kNodeRef, c);
@@ -731,11 +730,12 @@ uint32_t source_of(uint32_t p) {
 }
 
 void adopt(Pairs& map) {
+    static uint32_t loader = klass("imageLoader");
     const Table& t = tables[kPersist];
     std::vector<std::pair<uint32_t, uint32_t>> kinds;
     for (const auto& e : map.all) if (look(e.second).type == kCompRef) {
         uint32_t k = comps[look(e.second).index].kind;
-        if (k == kButton || k == kEventTrigger || k == kScrollbar || k == kToggle || k == kScrollRect || k == kDropdown) kinds.push_back(e);
+        if (k == kButton || (k == kScript && comps[look(e.second).index].klass == loader) || k == kEventTrigger || k == kScrollbar || k == kToggle || k == kScrollRect || k == kDropdown) kinds.push_back(e);
     }
     for (const auto& e : kinds) {
         Origin was{e.first, e.first, {}}, now;
@@ -2252,6 +2252,7 @@ const Entry kEntries[] = {
 
 // ---------- startup
 
+namespace { void open_scene(int which, bool fresh); }
 const char* start(ui::Menu& m) {
     menu = &m;
     if (tables[kNode].rows != m.nodes.size()) return "menu and code files do not match";
@@ -2264,8 +2265,6 @@ const char* start(ui::Menu& m) {
     special_entry = h::special;
     fixed_delta = asf(constant("fixed")); fixed_rest = asf(constant("fixed.rest"));
     tween_class = klass("System.Object");
-    int eye = m.find("Main Camera/transition 3(1)");
-    if (eye >= 0) iris = m.nodes[eye].sx;
     size_t n = m.nodes.size();
     objs.resize(n);
     comps.resize(tables[kComp].rows);
@@ -2289,7 +2288,7 @@ const char* start(ui::Menu& m) {
         for (int k = 0; k < 2; ++k) { o.a0[k] = r.f(3 + k); o.a1[k] = r.f(5 + k); o.pivot[k] = r.f(7 + k); }
         if (r[9] > comps.size() || r[10] > comps.size() - r[9] || int(r[11]) >= int(groups.size())) return "bad object";
         for (uint32_t k = 0; k < r[10]; ++k) o.comps.push_back(int(r[9] + k));
-        o.layout = int(r[11]); o.prefab = r[12]; o.fight = r[12] == 2; o.rect = r[13]; o.layer = r[14] & 31;
+        o.layout = int(r[11]); o.prefab = r[12]; o.scene = r[12] == 2 ? 2 : r[12] == 3 ? 1 : 0; o.rect = r[13]; o.layer = r[14] & 31;
         o.q = {r.f(15), r.f(16), r.f(17), r.f(18)};
         o.shown = m.nodes[i].flags & ui::kActive;
         for (int k : o.comps) for (const char* name : {"GameManager", "S_RewardWeapon", "SURVIVAL_DATA", "FirebaseManager", "ScreenshotShareRunner"}) if (!std::strcmp(class_name(comps[k].klass), name)) o.stays = true;
@@ -2328,6 +2327,7 @@ const char* start(ui::Menu& m) {
         for (const Load& l : loads) { mark(l.delegate); mark(l.asset); }
         mark(h::walker); mark(h::walker_slots); mark(h::generic_method);
     });
+    open_scene(1, true);
     return nullptr;
 }
 
@@ -2440,27 +2440,6 @@ int scroller(int n) {
     return -1;
 }
 
-// Everything that changes while the menu runs, besides guest memory and the nodes.
-auto state() {
-    return std::tie(objs, comps, free_nodes, free_comps, free_draws, order, starting, clock_, delta, fixed_rest, frame, invokes, routines, listeners,
-                    tweens, sequences, prefs, voices, music_clip, refs, ref_count, groups, origins, h::renderer_sprites, seed, real_, scale_, fixed_delta, bodies, colliders, joints, effectors, constants, systems, lines, slides, eyes,
-                    doomed, loads, held, unchanged, gradients, tones);
-}
-template <class T> struct Copied;
-template <class... T> struct Copied<std::tuple<T&...>> { using type = std::tuple<T...>; };
-std::unique_ptr<Copied<decltype(state())>::type> kept;
-std::vector<ui::Node> kept_nodes;
-std::vector<ui::Draw> kept_draws;
-
-void keep() {
-    int eye = menu->find("Main Camera/transition 3(1)");
-    if (eye >= 0 && menu->nodes[eye].sx != iris) return;  // already on the way out
-    if (!kept) kept.reset(new Copied<decltype(state())>::type(state()));
-    else *kept = state();
-    kept_nodes = menu->nodes;
-    kept_draws = menu->draws;
-    checkpoint();
-}
 
 void touch_ui() {
     if (finger.down && !finger.was) {
@@ -2490,7 +2469,6 @@ void touch_ui() {
             }
         }
     } else if (finger.was) {
-        if (!menu->live) keep();
         trigger(press_node, 3);
         int n = menu->hit(finger.x, finger.y, blocks, nullptr);
         if (pressed >= 0 && comps[pressed].node >= 0 && handler(n) == pressed && !(moved && scroll >= 0)) click(pressed);
@@ -2550,7 +2528,7 @@ bool press(const char* suffix) {
         if ((c.kind != kButton && c.kind != kCollider) || c.node < 0 || !menu->visible(c.node) || !(c.flags & kEnabled)) continue;
         std::string p = "/" + path(c.node);
         if (p.size() <= want.size() || p.compare(p.size() - want.size(), want.size(), want) || p[p.size() - want.size() - 1] != '/') continue;
-        if (c.kind == kButton) { int n = c.node; trigger(n, 2); step(1.0f / 30); if (!menu->live) keep(); trigger(n, 3); click(int(i)); return true; }
+        if (c.kind == kButton) { int n = c.node; trigger(n, 2); step(1.0f / 30); trigger(n, 3); click(int(i)); return true; }
         ui::Affine m = menu->world(c.node);
         float x = m.px(asf(c.aux[0]), asf(c.aux[1])), y = m.py(asf(c.aux[0]), asf(c.aux[1]));
         trace("TAP", c.node);
@@ -2636,24 +2614,30 @@ void run_doomed() {
     }
 }
 
-void open_fight() {
-    trace("open", -1, "fight1");
-    for (size_t i = 0; i < objs.size(); ++i) if (!objs[i].dead && !objs[i].prefab && !objs[i].stays && menu->nodes[i].parent < 0) destroy_node(int(i));
+void open_scene(int which, bool fresh) {
+    trace("open", -1, which == 2 ? "fight1" : "men");
+    next_scene.clear();
+    want_scene = 0;
+    for (size_t i = 0; i < objs.size(); ++i) if (!objs[i].dead && !objs[i].prefab && (fresh || !objs[i].stays) && menu->nodes[i].parent < 0) destroy_node(int(i));
     physics_stop();
     listeners.clear(); loads.clear(); held.clear(); doomed.clear(); unchanged.clear(); origins.clear(); tones.clear(); h::renderer_sprites.clear();
     for (Stick& k : sticks) k.held = false;
     fingers.clear();
     std::vector<int> from, to;
-    for (size_t i = 0; i < objs.size(); ++i) if (objs[i].fight && menu->nodes[i].parent < 0) from.push_back(int(i));
+    for (size_t i = 0; i < objs.size(); ++i) if (objs[i].scene == which && menu->nodes[i].parent < 0) from.push_back(int(i));
     Pairs map, data;
     for (int i : from) to.push_back(copy_tree(i, -1, map));
     for (int i : to) settle(i, map, data);
     adopt(map);
     main_eye = -1;
     for (int i : to) walk(i, [&](int k) { for (int c : objs[k].comps) if (comps[c].kind == kCamera && !std::strcmp(objs[k].tag, "MainCamera")) main_eye = c; });
-    menu->live = true;
+    menu->live = which == 2;
+    menu->camera = ui::Camera{};
+    menu->meshes.clear();
     menu->dirty = true;
-    physics_start();
+    finger = {};
+    pressed = press_node = scroll = -1;
+    if (menu->live) physics_start();
     std::vector<int> on;
     for (int i : to) if (menu->nodes[i].active()) on.push_back(i);
     wake(on);
@@ -2695,8 +2679,7 @@ bool fighting() { return menu && menu->live; }
 // ---------- frame
 
 void step(float dt) {
-    if (want_scene == 2) { want_scene = 0; open_fight(); }
-    else if (want_scene == 1) resume();
+    if (want_scene) open_scene(want_scene, false);
     run_starts();
     if (!loads.empty()) {
         std::vector<Load> now;
@@ -2835,30 +2818,7 @@ int music(float& volume) {
     return music_clip;
 }
 
-// The original loads the menu scene again. Its start-up is part of the exported image and cannot be repeated with the
-// player's choices, so the menu goes back to the moment before the press that led to the fight.
-void resume() {
-    next_scene.clear();
-    want_scene = 0;
-    if (!kept) return;
-    physics_stop();
-    menu->live = false;
-    menu->camera = ui::Camera{};
-    menu->meshes.clear();
-    main_eye = -1;
-    fingers.clear();
-    const std::vector<Pref> now = prefs;  // what was won stays
-    voices.clear();
-    state() = *kept;
-    prefs = now;
-    voices.push_back({-1, 0, 1, false, true, 0});  // silence everything
-    menu->nodes = kept_nodes;
-    menu->draws = kept_draws;
-    rewind();
-    finger = {};
-    pressed = press_node = scroll = -1;
-    menu->dirty = true;
-}
+void resume() { open_scene(1, false); }
 
 Fight fight() {
     auto name = [](const char* kind, int index) -> const char* {

@@ -33,12 +33,11 @@ inline uint8_t* at(uint64_t a) {
     return pages[p] + (a & 0xFFFF);
 }
 
-// Pages written since the last checkpoint(); the first write to one goes through first_write().
+// Pages written so far: only these pages of the image can point into the heap.
 extern uint8_t written[kPages];
-void first_write(uint32_t page);
 inline uint8_t* to(uint64_t a) {
     uint8_t* p = at(a);
-    if (__builtin_expect(!written[a >> kPageBits], 0)) first_write(uint32_t(a >> kPageBits));
+    written[a >> kPageBits] = 1;
     return p;
 }
 
