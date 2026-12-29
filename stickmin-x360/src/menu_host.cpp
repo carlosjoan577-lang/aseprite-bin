@@ -1,0 +1,70 @@
+// Host driver of the recompiled menu: menu_host menu.xpk code.xpk [+seconds | path | shot:file.ppm | hash:name | verify:seconds | dump | fight | targets]...
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+
+#include "vm/unity.h"
+
+static std::vector<uint8_t> file(const char* p) {
+    std::ifstream f(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), {}};
+}
+
+int main(int argc, char** argv) {
+    if (argc < 3) { std::fprintf(stderr, "usage: %s menu.xpk code.xpk [+seconds | object path | shot:out.ppm | dump | fight | targets]...\n", argv[0]); return 2; }
+    auto a = file(argv[1]), b = file(argv[2]);
+    ui::Menu menu;
+    vm::report = [](const char* s) { std::puts(s); };
+    const char* e = menu.parse(a.data(), a.size());
+    if (!e) e = vm::load(b.data(), b.size());
+    if (!e) { unity::fixed_random = true; e = unity::start(menu); }
+    if (e) { std::fprintf(stderr, "%s\n", e); return 1; }
+    draw::Target t;
+    int bad = 0;
+    for (int i = 3; i < argc; ++i) {
+        const char* s = argv[i];
+        if (*s == '+') { for (int n = int(std::atof(s + 1) * 30 + 0.5); n > 0; --n) unity::step(1.0f / 30); }
+        else if (!std::strcmp(s, "fight")) {  // what GO asked for; then back to the menu
+            if (!unity::scene()) { std::puts("no fight requested"); bad = 1; continue; }
+            unity::Fight f = unity::fight();
+            std::printf("fight arena=%s left=%s:%d right=%s:%d\n", f.arena ? f.arena : "?", f.weapon[0] ? f.weapon[0] : "?", f.human[0], f.weapon[1] ? f.weapon[1] : "?", f.human[1]);
+            unity::resume();
+        }
+        else if (!std::strcmp(s, "dump")) unity::dump();
+        else if (!std::strcmp(s, "targets")) { std::vector<std::pair<float, float>> v; unity::targets(v); for (auto& p : v) std::printf("target %.0f %.0f\n", double(p.first), double(p.second)); }
+        else if (!std::strncmp(s, "hash:", 5)) {  // of the current frame, as the self test of the XEX prints it
+            menu.render(t);
+            uint32_t h = 2166136261u;
+            for (uint32_t v : t.px) h = (h ^ v) * 16777619u;
+            std::printf("menu=%s hash=%08x\n", s + 5, unsigned(h));
+        }
+        else if (!std::strncmp(s, "verify:", 7)) {  // partial redraws against full ones; prints how much was repainted
+            long area = 0, frames = 0, wrong = 0;
+            menu.render(t);
+            for (int n = int(std::atof(s + 7) * 30 + 0.5); n > 0; --n, ++frames) {
+                unity::step(1.0f / 30);
+                ui::Surface work;
+                for (int i = 0, jobs = menu.begin(t); i < jobs; ++i) { menu.run(t, i, work); area += menu.pixels(i); }
+                draw::Target whole{};
+                menu.render(whole);
+                if (whole.px != t.px) ++wrong;
+            }
+            std::printf("verify %ld frames, %ld wrong, %.1f%% repainted\n", frames, wrong, double(area) / double(frames) / 9216);
+            bad |= wrong != 0;
+        }
+        else if (!std::strncmp(s, "shot:", 5)) {
+            auto t0 = std::chrono::steady_clock::now();
+            menu.render(t);
+            std::fprintf(stderr, "render %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            std::FILE* f = std::fopen(s + 5, "wb");
+            if (!f) return 1;
+            std::fprintf(f, "P6\n%d %d\n255\n", t.w, t.h);
+            for (uint32_t p : t.px) { std::fputc(p >> 8 & 255, f); std::fputc(p >> 16 & 255, f); std::fputc(p >> 24, f); }
+            std::fclose(f);
+        } else if (!unity::press(s)) { std::printf("NOT FOUND %s\n", s); bad = 1; }
+    }
+    return bad;
+}

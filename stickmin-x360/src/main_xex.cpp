@@ -1,9 +1,13 @@
-// Xbox 360 title front end: runs on the console's own kernel (xboxkrnl/xam imports), loads game:\stick.xpk.
+// Xbox 360 title front end: runs on the console's own kernel (xboxkrnl/xam imports), loads game:\menu.xpk,
+// game:\code.xpk and game:\stick.xpk. The menu is the game's own code (src/vm); GO starts the port's fight (src/sim).
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "draw.h"
 #include "mixer.h"
+#include "vm/unity.h"
 #include "xex/kernel.h"
 #include "xex/rt.h"
 
@@ -15,7 +19,7 @@ Semaphore audio_ready;
 
 namespace {
 
-constexpr uint32_t kHeap = 48u << 20;
+constexpr uint32_t kHeap = 96u << 20;
 
 uint64_t ticks() {
     uint32_t hi, lo, again;
@@ -29,28 +33,33 @@ void sleep_ms(int ms) {
     KeDelayExecutionThread(1, 0, &t);
 }
 
-const char* load_pack(uint8_t*& data, size_t& size) {
-    static const char path[] = "game:\\stick.xpk";
-    AnsiString name{sizeof path - 1, sizeof path, path};
+// Reads a file that sits next to the XEX. Any failure ends the title: nothing works without its data.
+uint8_t* load_file(const char* path, size_t& size) {
+    auto check = [&](bool ok, const char* what) {
+        if (ok) return;
+        DbgPrint("stickmin: %s\n", path);
+        rt::fatal(what);
+    };
+    uint16_t length = uint16_t(std::strlen(path));
+    AnsiString name{length, uint16_t(length + 1), path};
     ObjectAttributes oa{kDosDevices, &name, 0x40};  // case insensitive
     IoStatus io{};
     uint32_t h;
     // GENERIC_READ | SYNCHRONIZE, share read, FILE_OPEN, synchronous non-directory file
-    if (NtCreateFile(&h, 0x80100000, &oa, &io, nullptr, 0, 1, 1, 0x60) < 0) return "game:\\stick.xpk not found";
+    check(NtCreateFile(&h, 0x80100000, &oa, &io, nullptr, 0, 1, 1, 0x60) >= 0, "file not found");
     FileNetworkOpenInfo info{};
-    if (NtQueryInformationFile(h, &io, &info, sizeof info, kFileNetworkOpenInfo) < 0) return "cannot stat stick.xpk";
-    if (!info.size || info.size > (400u << 20)) return "stick.xpk has an impossible size";
+    check(NtQueryInformationFile(h, &io, &info, sizeof info, kFileNetworkOpenInfo) >= 0, "cannot stat the file");
+    check(info.size && info.size <= (400u << 20), "impossible file size");
     size = size_t(info.size);
-    data = static_cast<uint8_t*>(rt::reserve(size));
-    if (!data) return "not enough memory for stick.xpk";
+    uint8_t* data = static_cast<uint8_t*>(rt::reserve(size));
+    check(data, "not enough memory for the file");
     for (uint64_t at = 0; at < size; at += io.information) {
         io.information = 0;
         uint32_t want = uint32_t(std::min<uint64_t>(size - at, 1 << 20));
-        if (NtReadFile(h, 0, nullptr, nullptr, &io, data + at, want, &at) < 0 || !io.information)
-            return "read error on stick.xpk";
+        check(NtReadFile(h, 0, nullptr, nullptr, &io, data + at, want, &at) >= 0 && io.information, "read error");
     }
     NtClose(h);
-    return nullptr;
+    return data;
 }
 
 // --- video ---------------------------------------------------------------------------------------------------------
@@ -158,17 +167,27 @@ private:
 // --- audio ---------------------------------------------------------------------------------------------------------
 
 uint32_t audio_driver;
-volatile int pending_sound = -1;
+Mixer* volatile playing;  // the menu and the fight have one each
+// Sounds on their way to the audio thread: one writer, one reader.
+struct { volatile int id, gain; } sounds[16];
+volatile uint32_t sounds_in, sounds_out;
+
+void play(int id, int gain = 256) {
+    if (id < 0 || sounds_in - sounds_out >= 16) return;
+    sounds[sounds_in % 16].id = id;
+    sounds[sounds_in % 16].gain = gain;
+    asm volatile("lwsync" ::: "memory");
+    sounds_in = sounds_in + 1;
+}
 
 // The driver asks for 256 frames at a time: six planar float channels at 48 kHz, front left and right first.
-void audio_main(void* arg) {
-    Mixer& mixer = *static_cast<Mixer*>(arg);
+void audio_main(void*) {
     static uint8_t pcm[256 * 4];
     static float out[6 * 256] __attribute__((aligned(128)));
     for (;;) {
         KeWaitForSingleObject(&audio_ready, 3, 1, 0, nullptr);
-        int s = pending_sound;
-        if (s >= 0) { pending_sound = -1; mixer.play(s); }
+        Mixer& mixer = *playing;
+        for (; sounds_out != sounds_in; sounds_out = sounds_out + 1) mixer.play(sounds[sounds_out % 16].id, sounds[sounds_out % 16].gain);
         mixer.mix(pcm, 256);
         for (int i = 0; i < 256; ++i)
             for (int ch = 0; ch < 2; ++ch) {
@@ -179,10 +198,10 @@ void audio_main(void* arg) {
     }
 }
 
-void audio_start(Mixer& mixer) {
+void audio_start() {
     KeInitializeSemaphore(&audio_ready, 0, 0x7FFFFFFF);
     uint32_t handle, id;
-    if (ExCreateThread(&handle, 0x10000, &id, nullptr, audio_main, &mixer, 0x10000000 /* hardware thread 4 */) < 0) return;
+    if (ExCreateThread(&handle, 0x10000, &id, nullptr, audio_main, nullptr, 0x20000000 /* hardware thread 5 */) < 0) return;
     void* client[2] = {reinterpret_cast<void*>(audio_callback), nullptr};
     if (XAudioRegisterRenderDriverClient(client, &audio_driver) < 0) DbgPrint("stickmin: no audio\n");
 }
@@ -191,6 +210,102 @@ float axis(int16_t v) {
     float f = float(v) / 32767.0f;
     return f > -0.25f && f < 0.25f ? 0.0f : f;
 }
+
+// --- pads ----------------------------------------------------------------------------------------------------------
+
+struct Pads {
+    Gamepad now[2] = {}, old[2] = {};
+    void read() {
+        for (int i = 0; i < 2; ++i) {
+            InputState st{};
+            old[i] = now[i];
+            now[i] = XamInputGetState(uint32_t(i), 0, &st) == 0 ? st.pad : Gamepad{};
+        }
+        if ((now[0].buttons & kStart) && (now[0].buttons & kBack)) XamLoaderTerminateTitle();
+    }
+    bool down(int i, uint16_t b) const { return (now[i].buttons & b) && !(old[i].buttons & b); }
+};
+
+// --- painting ------------------------------------------------------------------------------------------------------
+
+struct Painting { ui::Menu* menu; draw::Target* t; int jobs; volatile int next, seats; };
+ui::Surface surfaces[3];
+
+void paint(void* p) {
+    Painting& w = *static_cast<Painting*>(p);
+    ui::Surface& s = surfaces[__atomic_fetch_add(&w.seats, 1, __ATOMIC_RELAXED)];
+    for (int i; (i = __atomic_fetch_add(&w.next, 1, __ATOMIC_RELAXED)) < w.jobs;) w.menu->run(*w.t, i, s);
+}
+
+void paint(ui::Menu& menu, draw::Target& t) {
+    Painting w{&menu, &t, menu.begin(t), 0, 0};
+    if (w.jobs) rt::parallel(paint, &w);
+}
+
+// The original is played with a finger. Here the left stick moves an arrow, the d-pad jumps between the things that
+// can be pressed, A is the finger, and the right stick drags whatever is under the arrow.
+class Cursor {
+public:
+    void update(const Pads& p, float dt) {
+        const Gamepad& g = p.now[0];
+        float dx = axis(g.lx), dy = axis(g.ly);
+        x_ = std::min(1279.0f, std::max(0.0f, x_ + dx * std::fabs(dx) * 1100 * dt));
+        y_ = std::min(719.0f, std::max(0.0f, y_ - dy * std::fabs(dy) * 1100 * dt));
+        if (p.down(0, kUp)) jump(0, -1);
+        if (p.down(0, kDown)) jump(0, 1);
+        if (p.down(0, kLeft)) jump(-1, 0);
+        if (p.down(0, kRight)) jump(1, 0);
+        float rx = axis(g.rx), ry = axis(g.ry);
+        bool drag = !(g.buttons & kA) && (rx != 0 || ry != 0);
+        if (drag) { drag_x_ -= rx * 900 * dt; drag_y_ += ry * 900 * dt; }
+        else drag_x_ = drag_y_ = 0;
+        unity::pointer(x_ + drag_x_, y_ + drag_y_, drag || (g.buttons & kA));
+    }
+
+    // Drawn over the finished frame, which gets its pixels back after it has been shown.
+    void draw(draw::Target& t) { each(t, true); }
+    void undo(draw::Target& t) { each(t, false); }
+
+private:
+    static constexpr int kSide = 26;
+
+    void jump(int dx, int dy) {
+        unity::targets(all_);
+        float best = 1e9f, bx = x_, by = y_;
+        for (const auto& q : all_) {
+            if (q.first < 0 || q.second < 0 || q.first >= 1280 || q.second >= 720) continue;
+            float cx, cy;
+            if (!unity::hot(q.first, q.second, cx, cy) || std::fabs(cx - q.first) + std::fabs(cy - q.second) > 2) continue;  // covered
+            float u = (q.first - x_) * float(dx) + (q.second - y_) * float(dy);
+            float v = std::fabs((q.first - x_) * float(dy)) + std::fabs((q.second - y_) * float(dx));
+            if (u > 4 && u + 1.5f * v < best) { best = u + 1.5f * v; bx = q.first; by = q.second; }
+        }
+        x_ = bx; y_ = by;
+    }
+
+    static int shade(int x, int y) {  // 0 outside, 1 edge, 2 inside of an arrow with its tip at the origin
+        auto in = [](int a, int b) { return a >= 0 && a * 5 <= b * 4 && a * 3 + b * 8 <= 192; };
+        if (!in(x, y)) return 0;
+        return in(x - 2, y) && in(x + 2, y) && in(x, y + 2) && in(x, y - 2) ? 2 : 1;
+    }
+
+    void each(draw::Target& t, bool on) {
+        int x0 = int(x_), y0 = int(y_);
+        for (int y = 0; y < kSide && y0 + y < t.h; ++y)
+            for (int x = 0; x < kSide && x0 + x < t.w; ++x) {
+                int s = shade(x, y);
+                if (!s) continue;
+                uint32_t& px = t.px[size_t(y0 + y) * t.w + x0 + x];
+                uint32_t& old = under_[y * kSide + x];
+                if (on) { old = px; px = s == 1 ? 0 : 0xFFFFFF00u; }
+                else px = old;
+            }
+    }
+
+    float x_ = 640, y_ = 360, drag_x_ = 0, drag_y_ = 0;
+    uint32_t under_[kSide * kSide];
+    std::vector<std::pair<float, float>> all_;
+};
 
 #ifdef STICK_SELFTEST
 // Same runs as tools/check.sh does with the host build, so the lines can be compared.
@@ -208,52 +323,57 @@ void selftest(const pack::Pack& p) {
                  g.fighter(1).wins, unsigned(g.hash()));
     }
 }
+
+// Same walk as tools/check_xex.sh asks of the host build.
+void selftest(ui::Menu& menu) {
+    unity::fixed_random = true;
+    draw::Target t{};
+    static const char* const walk[] = {nullptr, "Canvas/CloseBtn", "1Player", "weapon_G/weapon_G"};
+    for (const char* press : walk) {
+        if (press && !unity::press(press)) rt::fatal(press);
+        for (int i = 0; i < 30; ++i) unity::step(1.0f / 30);
+        paint(menu, t);
+        uint32_t h = 2166136261u;
+        for (uint32_t v : t.px) h = (h ^ v) * 16777619u;
+        DbgPrint("menu=%s hash=%08x\n", press ? press : "start", unsigned(h));
+    }
+}
 #endif
 
-}  // namespace
+pack::Pack data, menu_sounds;
+Video video;
+draw::Target screen{};
 
-extern "C" [[noreturn]] void xex_main() {
-    if (!rt::heap_init(kHeap)) rt::fatal("no memory for the heap");
-    for (auto f = __init_begin; f != __init_end; ++f) (*f)();
+int index_of(const char* name, uint32_t dice) {
+    for (size_t i = 0; name && i < data.weapons.size(); ++i)
+        if (!std::strcmp(data.weapons[i].name, name)) return int(i);
+    return int(dice % data.weapons.size());
+}
 
-    uint8_t* data = nullptr;
-    size_t size = 0;
-    static pack::Pack p;
-    if (const char* err = load_pack(data, size)) rt::fatal(err);
-    if (const char* err = pack::parse(data, size, p)) rt::fatal(err);
-#ifdef STICK_SELFTEST
-    selftest(p);
-    XamLoaderTerminateTitle();
-#endif
-
-    static Video video;
-    if (const char* err = video.init()) rt::fatal(err);
-    static sim::Game g(p, uint32_t(ticks()));
-    int arena = 0, weapon[2] = {0, 1};
+// Until Start or Back on the first pad.
+void fight(Pads& pads, const unity::Fight& f) {
+    static sim::Game g(data, uint32_t(ticks()));
+    static Mixer mixer(data);
+    uint32_t dice = uint32_t(ticks());
+    int arena = int(dice / 7 % data.arenas.size()), weapon[2] = {index_of(f.weapon[0], dice / 11), index_of(f.weapon[1], dice / 13)};
+    for (size_t i = 0; f.arena && i < data.arenas.size(); ++i)
+        if (!std::strcmp(data.arenas[i].name, f.arena)) arena = int(i);
     g.load(arena, weapon[0], weapon[1]);
-    static Mixer mixer(p);
-    audio_start(mixer);
+    playing = &mixer;
 
-    static draw::Target t{};
-    Gamepad pad[2] = {}, old[2] = {};
-    bool human[2] = {true, false};
+    bool human[2] = {f.human[0], f.human[1]};
     const uint64_t tick = KeQueryPerformanceFrequency() / 50;
     uint64_t next = ticks();
     for (;;) {
-        for (int i = 0; i < 2; ++i) {
-            InputState st{};
-            old[i] = pad[i];
-            pad[i] = XamInputGetState(uint32_t(i), 0, &st) == 0 ? st.pad : Gamepad{};
-        }
-        auto down = [&](int i, uint16_t b) { return (pad[i].buttons & b) && !(old[i].buttons & b); };
-        if (pad[1].buttons & kStart) human[1] = true;  // player 2 joins; until then the AI plays
-        if ((pad[0].buttons & kStart) && (pad[0].buttons & kBack)) XamLoaderTerminateTitle();
+        pads.read();
+        if (pads.down(0, kStart) || pads.down(0, kBack)) return;
+        if (pads.now[1].buttons & kStart) human[1] = true;  // player 2 joins; until then the AI plays
 
         bool reload = false;
-        if (down(0, kRB)) { ++arena; reload = true; }
-        if (down(0, kLB)) { --arena; reload = true; }
+        if (pads.down(0, kRB)) { ++arena; reload = true; }
+        if (pads.down(0, kLB)) { --arena; reload = true; }
         for (int i = 0; i < 2; ++i)
-            if (down(i, kY)) {
+            if (pads.down(i, kY)) {
                 weapon[0] = g.fighter(0).weapon_id;
                 weapon[1] = g.fighter(1).weapon_id;
                 ++weapon[i];
@@ -268,17 +388,84 @@ extern "C" [[noreturn]] void xex_main() {
             sim::Input in[2];
             for (int i = 0; i < 2; ++i) {
                 if (!human[i]) { in[i] = g.ai(i); continue; }
-                in[i].move = axis(pad[i].lx);
-                in[i].aim_x = axis(pad[i].rx);
-                in[i].aim_y = axis(pad[i].ry);
-                in[i].jump = (pad[i].buttons & kA) != 0;
+                const Gamepad& p = pads.now[i];
+                in[i].move = axis(p.lx);
+                in[i].aim_x = axis(p.rx);
+                in[i].aim_y = axis(p.ry);
+                in[i].jump = (p.buttons & kA) != 0;
             }
             g.step(in);
-            int s = g.take_sound();
-            if (s >= 0) pending_sound = s;
+            play(g.take_sound());
             next += tick;
         }
-        draw::frame(t, g, p);
-        video.present(t);
+        draw::frame(screen, g, data);
+        video.present(screen);
+    }
+}
+
+// Until the game asks for its fight scene.
+void menu_loop(ui::Menu& menu, Pads& pads) {
+    static Mixer mixer(menu_sounds);
+    static Cursor cursor;
+    const uint32_t second = KeQueryPerformanceFrequency();
+    const uint64_t frame = second / 30;
+    uint64_t next = ticks(), last = next - frame;
+    screen.px.clear();  // the fight painted over it
+    playing = &mixer;
+    while (!unity::scene()) {
+        pads.read();
+        uint64_t now = ticks();
+        while (now < next) { sleep_ms(1); now = ticks(); }
+        next = std::max(next + frame, now);
+        float dt = std::min(0.1f, float(uint32_t(now - last)) / float(second));
+        last = now;
+        cursor.update(pads, dt);
+        unity::step(dt);
+        for (const unity::Voice& v : unity::sounds()) play(v.clip, int(v.volume * 256));
+        unity::sounds().clear();
+        float volume;
+        int track = unity::music(volume);
+        mixer.music(track, int(volume * 256));
+        paint(menu, screen);
+        cursor.draw(screen);
+        video.present(screen);
+        cursor.undo(screen);
+    }
+}
+
+}  // namespace
+
+extern "C" [[noreturn]] void xex_main() {
+    if (!rt::heap_init(kHeap)) rt::fatal("no memory for the heap");
+    for (auto f = __init_begin; f != __init_end; ++f) (*f)();
+    if (!rt::start_workers()) DbgPrint("stickmin: painting on one core\n");
+
+    size_t size = 0;
+    uint8_t* file = load_file("game:\\stick.xpk", size);
+    if (const char* err = pack::parse(file, size, data)) rt::fatal(err);
+    static ui::Menu menu;
+    file = load_file("game:\\menu.xpk", size);
+    if (const char* err = menu.parse(file, size)) rt::fatal(err);
+    file = load_file("game:\\code.xpk", size);
+    if (const char* err = vm::load(file, size)) rt::fatal(err);
+    if (const char* err = unity::start(menu)) rt::fatal(err);
+#ifdef STICK_SELFTEST
+    vm::report = [](const char* line) { if (!std::strncmp(line, "bad access", 10) || !std::strncmp(line, "exception", 9)) DbgPrint("%s\n", line); };
+    selftest(menu);
+    selftest(data);
+    XamLoaderTerminateTitle();
+#endif
+    const vm::Table& clips = vm::tables[vm::kAudio];
+    for (uint32_t i = 0; i < clips.rows; ++i) menu_sounds.sounds.push_back({{}, vm::pcm + clips[i][0], clips[i][1]});
+
+    if (const char* err = video.init()) rt::fatal(err);
+    static Pads pads;
+    bool audio = false;
+    for (;;) {
+        static Mixer silence(menu_sounds);
+        if (!audio) { playing = &silence; audio_start(); audio = true; }
+        menu_loop(menu, pads);
+        fight(pads, unity::fight());
+        unity::resume();
     }
 }

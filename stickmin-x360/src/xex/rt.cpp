@@ -24,7 +24,48 @@ float round_with(float x, bool up) {
     return t == 0 ? __builtin_copysignf(0.0f, x) : t;
 }
 
+// The heap is shared with the painting threads.
+volatile int heap_busy;
+struct HeapLock {
+    HeapLock() { while (__atomic_exchange_n(&heap_busy, 1, __ATOMIC_ACQUIRE)) {} }
+    ~HeapLock() { __atomic_store_n(&heap_busy, 0, __ATOMIC_RELEASE); }
+};
+
+constexpr int kWorkers = 2;
+Semaphore work_ready[kWorkers], work_done;
+void (*work_body)(void*);
+void* work_arg;
+bool workers;
+
+void worker(void* arg) {
+    for (;;) {
+        KeWaitForSingleObject(arg, 3, 1, 0, nullptr);
+        work_body(work_arg);
+        KeReleaseSemaphore(&work_done, 0, 1, 0);
+    }
+}
+
 }  // namespace
+
+bool rt::start_workers() {
+    KeInitializeSemaphore(&work_done, 0, kWorkers);
+    for (int i = 0; i < kWorkers; ++i) {
+        KeInitializeSemaphore(&work_ready[i], 0, 1);
+        uint32_t handle, id;
+        // one per core besides the main thread's: hardware threads 2 and 4
+        if (ExCreateThread(&handle, 0x20000, &id, nullptr, worker, &work_ready[i], 0x04000000u << (2 * i)) < 0) return false;
+    }
+    return workers = true;
+}
+
+void rt::parallel(void (*body)(void*), void* arg) {
+    work_body = body;
+    work_arg = arg;
+    asm volatile("sync" ::: "memory");
+    for (int i = 0; workers && i < kWorkers; ++i) KeReleaseSemaphore(&work_ready[i], 0, 1, 0);
+    body(arg);
+    for (int i = 0; workers && i < kWorkers; ++i) KeWaitForSingleObject(&work_done, 3, 1, 0, nullptr);
+}
 
 void* rt::reserve(uint32_t size) {
     void* base = nullptr;
@@ -55,6 +96,7 @@ void __cxa_pure_virtual() { rt::fatal("pure virtual call"); }
 void* malloc(size_t n) {
     uint32_t need = uint32_t((n + sizeof(Block) + 15) & ~size_t(15));
     if (need < n) return nullptr;
+    HeapLock lock;
     for (Block** p = &free_list; *p; p = &(*p)->next) {
         Block* b = *p;
         if (b->size < need) continue;
@@ -74,6 +116,7 @@ void* malloc(size_t n) {
 
 void free(void* ptr) {
     if (!ptr) return;
+    HeapLock lock;
     Block* b = static_cast<Block*>(ptr) - 1;
     Block *prev = nullptr, *next = free_list;
     while (next && next < b) { prev = next; next = next->next; }
@@ -113,6 +156,40 @@ int strcmp(const char* a, const char* b) {
     while (*a && *a == *b) { ++a; ++b; }
     return uint8_t(*a) - uint8_t(*b);
 }
+int memcmp(const void* a, const void* b, size_t n) {
+    const uint8_t *p = static_cast<const uint8_t*>(a), *q = static_cast<const uint8_t*>(b);
+    for (; n; --n, ++p, ++q) if (*p != *q) return *p - *q;
+    return 0;
+}
+int strncmp(const char* a, const char* b, size_t n) {
+    for (; n && *a && *a == *b; --n) { ++a; ++b; }
+    return n ? uint8_t(*a) - uint8_t(*b) : 0;
+}
+size_t strlen(const char* s) {
+    const char* e = s;
+    while (*e) ++e;
+    return size_t(e - s);
+}
+void* memchr(const void* s, int c, size_t n) {
+    for (const uint8_t* p = static_cast<const uint8_t*>(s); n--; ++p) if (*p == uint8_t(c)) return const_cast<uint8_t*>(p);
+    return nullptr;
+}
+char* strchr(const char* s, int c) {
+    for (;; ++s) {
+        if (*s == char(c)) return const_cast<char*>(s);
+        if (!*s) return nullptr;
+    }
+}
+long strtol(const char* s, char** end, int) {  // decimal only
+    while (*s == ' ') ++s;
+    bool neg = *s == '-';
+    if (*s == '-' || *s == '+') ++s;
+    unsigned long v = 0;
+    for (; *s >= '0' && *s <= '9'; ++s) v = v * 10 + unsigned(*s - '0');
+    if (end) *end = const_cast<char*>(s);
+    return long(neg ? 0 - v : v);
+}
+long __isoc23_strtol(const char* s, char** end, int base) { return strtol(s, end, base); }
 char* strcpy(char* __restrict d, const char* __restrict s) {
     char* r = d;
     while ((*d++ = *s++)) {}
@@ -129,6 +206,13 @@ double sqrt(double x) {
 }
 float floorf(float x) { return round_with(x, false); }
 float ceilf(float x) { return round_with(x, true); }
+float truncf(float x) { return round_with(x, x < 0); }
+double floor(double x) {
+    if (!(x > -2147483648.0 && x < 2147483647.0)) return x;  // the menu stays far below this
+    double t = int32_t(x);
+    return t > x ? t - 1 : t;
+}
+double ceil(double x) { return -floor(-x); }
 
 // Referenced by Box2D's world dump and logging, which the game never calls.
 FILE* stdout;
@@ -143,9 +227,19 @@ void* operator new(size_t n) {
     if (!p) rt::fatal("out of heap");
     return p;
 }
+void* operator new[](size_t n) { return operator new(n); }
+void* operator new(size_t n, const std::nothrow_t&) noexcept { return malloc(n); }
+void operator delete[](void* p) noexcept { free(p); }
+void operator delete[](void* p, size_t) noexcept { free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { free(p); }
 void operator delete(void* p) noexcept { free(p); }
 void operator delete(void* p, size_t) noexcept { free(p); }
 
 namespace std {
+const nothrow_t nothrow{};
 void __throw_length_error(const char* s) { rt::fatal(s); }
+void __throw_logic_error(const char* s) { rt::fatal(s); }
+void __throw_out_of_range_fmt(const char* s, ...) { rt::fatal(s); }
+void __throw_bad_alloc() { rt::fatal("out of heap"); }
+void __throw_bad_array_new_length() { rt::fatal("impossible array size"); }
 }  // namespace std

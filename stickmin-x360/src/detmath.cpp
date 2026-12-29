@@ -37,6 +37,17 @@ extern "C" float __wrap_atan2f(float y, float x) {
     if (x < 0) a = kPi - a;
     return float(y < 0 ? -a : a);
 }
+extern "C" float __wrap_expf(float v) {
+    double x = v;
+    if (x > 88.8) return HUGE_VALF;
+    if (!(x > -104)) return x != x ? v : 0;
+    int n = int(x / 0.69314718055994530942 + (x < 0 ? -0.5 : 0.5));
+    double r = x - n * 0.69314718055994530942, t = 1, s = 1;
+    for (int k = 1; k < 14; ++k) { t *= r / k; s += t; }
+    for (; n > 0; --n) s *= 2;
+    for (; n < 0; ++n) s *= 0.5;
+    return float(s);
+}
 // GCC fuses sinf + cosf of the same argument into this one.
 extern "C" void __wrap_sincosf(float x, float* s, float* c) {
     *s = __wrap_sinf(x);

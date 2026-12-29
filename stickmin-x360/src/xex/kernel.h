@@ -20,7 +20,7 @@ enum : uint32_t {
     kPageReadWrite = 0x04,
     kPageWriteCombine = 0x400,
 };
-enum : uint16_t { kStart = 0x0010, kBack = 0x0020, kLB = 0x0100, kRB = 0x0200, kA = 0x1000, kY = 0x8000 };
+enum : uint16_t { kStart = 0x0010, kBack = 0x0020, kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kLB = 0x0100, kRB = 0x0200, kA = 0x1000, kY = 0x8000 };
 
 extern "C" {
 uint32_t XamInputGetState(uint32_t user, uint32_t flags, InputState* state);
@@ -31,6 +31,7 @@ int32_t ExCreateThread(uint32_t* handle, uint32_t stack, uint32_t* id, void* xap
 int32_t KeDelayExecutionThread(uint32_t mode, uint32_t alertable, const int64_t* interval);
 void KeInitializeSemaphore(Semaphore* s, int32_t count, int32_t limit);
 uint32_t KeQueryPerformanceFrequency();
+int32_t KeReleaseSemaphore(Semaphore* s, uint32_t increment, int32_t count, uint32_t wait);
 int32_t KeWaitForSingleObject(void* object, uint32_t reason, uint32_t mode, uint32_t alertable, const int64_t* timeout);
 void* MmAllocatePhysicalMemoryEx(uint32_t flags, uint32_t size, uint32_t protect, uint32_t min, uint32_t max,
                                  uint32_t alignment);

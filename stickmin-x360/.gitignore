@@ -3,3 +3,5 @@ third_party/
 *.xpk
 *.apk
 __pycache__/
+work/
+gen/

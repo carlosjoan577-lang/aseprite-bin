@@ -1,7 +1,7 @@
 // Test bench for the XEX: a big-endian PowerPC Linux program (run it under qemu-ppc) that maps the image at its real
 // address, resolves the imports to the host functions below and jumps to the entry point. It checks what the title
 // asks of the kernel; it does not model console timing, protection keys or the GPU.
-//   xexrun default.xex PACK [--frames N] [--dump PREFIX] [--scanout] [--wav FILE]
+//   xexrun default.xex DIR [--frames N] [--dump PREFIX [--every N]] [--pad FRAME:BUTTONS,...] [--scanout] [--wav FILE]
 // exit: 0 title returned to the dashboard or N frames shown, 1 failure, 2 usage
 #include <pthread.h>
 #include <semaphore.h>
@@ -11,6 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -22,13 +23,13 @@
 #include "xex/kernel.h"
 
 namespace {
-const char *pack_path, *dump, *wav_path;
+const char *pack_path, *dump, *wav_path, *pad;
+int every = 25;
 int frames_wanted = 60, frames;
 bool scanout;
 std::vector<uint8_t> xex;
 uint32_t* const kRegs = reinterpret_cast<uint32_t*>(0x7FC80000);
 uint32_t ring_phys;
-sem_t audio_sem;
 std::FILE* wav;
 
 [[noreturn]] void die(const char* what, unsigned v = 0) {
@@ -46,8 +47,8 @@ uint32_t tiled(uint32_t x, uint32_t y, uint32_t pitch) {
 }
 
 void show(const uint8_t* fb, uint32_t w, uint32_t h, uint32_t pitch) {
-    if (dump && frames % 25 == 0) {
-        std::string n = std::string(dump) + std::to_string(frames / 25) + ".ppm";
+    if (dump && frames % every == 0) {
+        std::string n = std::string(dump) + std::to_string(frames / every) + ".ppm";
         std::FILE* f = std::fopen(n.c_str(), "wb");
         if (!f) die("cannot write frame");
         std::fprintf(f, "P6 %u %u 255\n", w, h);
@@ -73,6 +74,16 @@ uint32_t input(uint32_t user, uint32_t, InputState* s) {
     if (user) return 0x48F;  // not connected
     std::memset(s, 0, sizeof *s);
     s->packet = frames;
+    if (pad) {  // "FRAME:BUTTONS,..." in decimal and hex; each is held for four frames
+        for (const char* p = pad; p;) {
+            int at = 0;
+            unsigned b = 0;
+            if (std::sscanf(p, "%d:%x", &at, &b) == 2 && frames >= at && frames < at + 4) s->pad.buttons |= uint16_t(b);
+            p = std::strchr(p, ',');
+            if (p) ++p;
+        }
+        return 0;
+    }
     s->pad.lx = frames / 40 % 2 ? 30000 : -30000;
     s->pad.rx = 30000;
     if (frames % 50 < 5) s->pad.buttons |= kA;
@@ -99,14 +110,19 @@ int32_t delay(uint32_t, uint32_t, const int64_t* t) {
     usleep(useconds_t(-*t / 10));
     return 0;
 }
-void sem_initialize(Semaphore* s, int32_t n, int32_t limit) { s->header[0] = 0x05000000; s->limit = limit; sem_init(&audio_sem, 0, n); }
+void sem_initialize(Semaphore* s, int32_t n, int32_t limit) { s->header[0] = 0x05000000; s->limit = limit;
+    sem_t* real = new sem_t;
+    sem_init(real, 0, unsigned(n));
+    s->header[2] = uint32_t(real);
+}
+sem_t* real(void* s) { return reinterpret_cast<sem_t*>(static_cast<Semaphore*>(s)->header[2]); }
 int32_t sem_release(Semaphore* s, uint32_t, int32_t n, uint32_t) {
     if (s->header[0] != 0x05000000 || n != 1) die("bad semaphore release");
-    return sem_post(&audio_sem);
+    return sem_post(real(s));
 }
 int32_t wait(void* o, uint32_t, uint32_t, uint32_t, const int64_t* t) {
     if (static_cast<Semaphore*>(o)->header[0] != 0x05000000 || t) die("bad wait");
-    return sem_wait(&audio_sem);
+    return sem_wait(real(o));
 }
 uint32_t frequency() {
     uint32_t a, b;
@@ -147,10 +163,10 @@ int32_t nt_create(uint32_t* h, uint32_t access, const ObjectAttributes* oa, IoSt
                   uint32_t share, uint32_t disposition) {
     uint32_t options;  // ninth argument, at 0x54 in the caller's frame
     asm("lwz %0,0(1); lwz %0,0x54(%0)" : "=b"(options));
-    if (oa->root != kDosDevices || std::strcmp(oa->name->text, "game:\\stick.xpk") || oa->name->length != 15)
+    if (oa->root != kDosDevices || std::strncmp(oa->name->text, "game:\\", 6) || oa->name->length != std::strlen(oa->name->text))
         die("unexpected file name");
     if (access != 0x80100000 || share != 1 || disposition != 1 || options != 0x60) die("NtCreateFile arguments", options);
-    int fd = open(pack_path, O_RDONLY);
+    int fd = open((std::string(pack_path) + "/" + (oa->name->text + 6)).c_str(), O_RDONLY);
     if (fd < 0) return int32_t(0xC0000034);
     *h = uint32_t(fd);
     io->status = 0;
@@ -222,13 +238,15 @@ int main(int argc, char** argv) {
         if (a == "--scanout") scanout = true;
         else if (a == "--frames" && i + 1 < argc) frames_wanted = std::atoi(argv[++i]);
         else if (a == "--dump" && i + 1 < argc) dump = argv[++i];
+        else if (a == "--every" && i + 1 < argc) every = std::max(1, std::atoi(argv[++i]));
+        else if (a == "--pad" && i + 1 < argc) pad = argv[++i];
         else if (a == "--wav" && i + 1 < argc) wav_path = argv[++i];
         else if (a[0] != '-' && !path) path = argv[i];
         else if (a[0] != '-' && !pack_path) pack_path = argv[i];
         else { path = nullptr; break; }
     }
     if (!path || !pack_path) {
-        std::fprintf(stderr, "usage: xexrun XEX PACK [--frames N (0 = run until the title exits)] [--dump PREFIX] [--scanout] [--wav FILE]\n");
+        std::fprintf(stderr, "usage: xexrun XEX DIR [--frames N (0 = run until the title exits)] [--dump PREFIX [--every N]] [--pad FRAME:BUTTONS,...] [--scanout] [--wav FILE]\n");
         return 2;
     }
     std::FILE* f = std::fopen(path, "rb");

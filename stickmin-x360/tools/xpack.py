@@ -391,9 +391,13 @@ def decode_clip(clip, limit):
     try:
         bank = fsb5.load(raw)
         data = bytes(bank.rebuild_sample(bank.samples[0]))
-    except Exception as e:
-        log.warning("audio %s: %s", clip.m_Name, e)
-        return None
+    except Exception as e:  # python-fsb5 knows a limited set of Vorbis setup headers; FMOD reads them all
+        log.debug("audio %s: %s", clip.m_Name, e)
+        try:
+            data = next(iter(clip.samples.values()))
+        except Exception as e:
+            log.warning("audio %s: %s", clip.m_Name, e)
+            return None
     p = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-t", str(limit), "-f", "s16be", "-ac", "2",
                         "-ar", str(RATE), "pipe:1"], input=data, capture_output=True)
     if p.returncode or not p.stdout:
