@@ -15,3 +15,6 @@
 | FNaF Universe, Bookworm | Dos respectivos autores | Usados só como entrada de teste local. Não incluídos nem redistribuídos. |
 
 Ao distribuir um XEX que contenha código do Horizon, a LGPL exige entregar o código-fonte da parte LGPL e permitir religar o programa com uma versão modificada dela. O repositório inclui os scripts de link para cumprir isso.
+
+## xsdk e libxenon
+A plataforma do console, a partir da V009T3, usa a sequência de vídeo do xsdk (MIT, Copyright (c) 2026 Mena) e da libxenon (BSD, Copyright (c) 2009 free60.org). Textos em `versions/V009T3/LICENCAS_TERCEIROS.md`.

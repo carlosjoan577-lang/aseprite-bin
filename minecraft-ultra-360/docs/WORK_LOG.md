@@ -141,3 +141,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** jogo, UMR, plataforma (com o redimensionador) e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
 **XEX:** `versions/V009T2/out/ultra360_v009t2.xex`, SHA-256 `18831f5738236a659eca8f867efce598e6aefc4bf9e8d3133715686a70f996b4`.
 **Próxima tarefa:** abrir a V009T2 no console e ler o registro.
+
+## V009T2 no console e V009T3 — 29/12/2026
+**Console:** a V009T2 deu o mesmo erro da V009T (relato, sem registro novo).
+**Feito na V009T3:** vídeo refeito na sequência do xsdk, testada por eles em console: constantes em grupos inteiros, sem os comandos 0x60 a 0x63, tabela de cores, troca de tela pelo controlador de vídeo, sem microcódigo em arquivo. Tabela em `versions/V009T3/docs/RESULTADO_CONSOLE.md`.
+**Testes:** jogo 87/87 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Novo `tests/lista_gpu.c`: V009T2 930 erros, V009T3 0. Console: NÃO TESTADO.
+**XEX:** `versions/V009T3/out/ultra360_v009t3.xex`, SHA-256 `6b663211ea41573ffb9842f67e0c7d9c217c3e6e1e39684691b3d04032d6e561`.
+**Próxima tarefa:** abrir a V009T3 no console e ler o registro.
