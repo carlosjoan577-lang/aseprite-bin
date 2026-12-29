@@ -9,6 +9,6 @@ A V010 abriu e entrou no mundo no console (fotos de 29/12/2026). Falta o registr
 - [ ] Texturas do projeto que ainda aparecem no lugar das do Minecraft: carneiro cru e assado (os originais estão no `JavaVanilla`, o conversor não achou a célula), cama, concreto, sol e lua. Conferir item por item.
 - [ ] Comidas que faltam: maçã dourada e encantada, cenoura dourada, batata venenosa, beterraba e sopa, coelho cru, assado e ensopado, bacalhau e salmão crus e assados, peixe tropical, baiacu, alga seca, bagas doces e luminosas, fruta do coro, frasco de mel, ensopado suspeito, torta de abóbora e bolo.
 - [ ] Água: espalha sem fim e rápido demais (foto numa ladeira de savana). Em `jogo.rs`, `corre` vai para os quatro lados sempre e sem espera. Fazer como no Java: procurar a descida mais próxima em até 4 blocos e correr só para lá; um passo a cada 5 ticks; no máximo 7 blocos no plano. Secar ao tirar a fonte.
-- [ ] Altura da água: a fonte aparece como degrau. Inclinar a superfície pela média dos cantos.
+- [ ] Altura da água: a fonte aparece como degrau, com parede escura. Causa achada em `malha.rs`, `liquido`: `(id + 1) / 2` dá 4 para a corrente (8) e 5 para a fonte (9), então as duas são tratadas como líquidos diferentes. O certo é `id / 2`. Vale também para a lava (10 e 11).
 - [ ] Lava: mesma revisão, com alcance de 3 blocos e um passo a cada 30 ticks. Teste no console em andamento.
 - [ ] Som.
