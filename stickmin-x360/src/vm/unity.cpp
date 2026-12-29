@@ -695,7 +695,7 @@ void settle(int c, Pairs& map, Pairs& data) {  // references of a fresh copy
     });
 }
 
-void adopt(const Pairs& map);
+void adopt(Pairs& map);
 
 int instantiate(int n, int parent, Pairs& map) {
     int c = copy_tree(n, -1, map);
@@ -718,7 +718,11 @@ int instantiate(int n, int parent, Pairs& map) {
 struct Doom { uint32_t p; double at; };
 std::vector<Doom> doomed;  // Object.Destroy takes effect at the end of the frame
 
-struct Origin { uint32_t copy, source; };
+struct Origin {
+    uint32_t copy, source;
+    std::vector<std::pair<uint32_t, uint32_t>> moved;  // objects its serialized calls name -> their copies
+    uint32_t now(uint32_t p) const { for (const auto& m : moved) if (m.first == p) return m.second; return p; }
+};
 std::vector<Origin> origins;  // clone component -> scene component whose serialized calls it shares
 
 uint32_t source_of(uint32_t p) {
@@ -726,10 +730,23 @@ uint32_t source_of(uint32_t p) {
     return p;
 }
 
-void adopt(const Pairs& map) {
+void adopt(Pairs& map) {
+    const Table& t = tables[kPersist];
+    std::vector<std::pair<uint32_t, uint32_t>> kinds;
     for (const auto& e : map.all) if (look(e.second).type == kCompRef) {
         uint32_t k = comps[look(e.second).index].kind;
-        if (k == kButton || k == kEventTrigger || k == kScrollbar || k == kToggle || k == kScrollRect || k == kDropdown) origins.push_back({e.second, source_of(e.first)});
+        if (k == kButton || k == kEventTrigger || k == kScrollbar || k == kToggle || k == kScrollRect || k == kDropdown) kinds.push_back(e);
+    }
+    for (const auto& e : kinds) {
+        Origin was{e.first, e.first, {}}, now;
+        for (const Origin& o : origins) if (o.copy == e.first) { was = o; break; }
+        now.copy = e.second; now.source = was.source;
+        for (uint32_t i = 0; i < t.rows; ++i) if (t[i][0] == now.source)
+            for (uint32_t w : {uint32_t(t[i][2]), uint32_t(t[i][5])}) {
+                uint32_t at = was.now(w), to = w ? map.find(at) : 0;
+                if (to || at != w) now.moved.push_back({w, to ? to : at});
+            }
+        origins.push_back(now);
     }
 }
 
@@ -1029,12 +1046,14 @@ void fire(uint32_t event) {
 }
 
 void persist(uint32_t owner, uint32_t which, uint64_t value = 0, float fvalue = 0) {
-    owner = source_of(owner);
+    Origin from{owner, owner, {}};
+    for (const Origin& o : origins) if (o.copy == owner) { from = o; break; }
+    owner = from.source;
     const Table& t = tables[kPersist];
     for (uint32_t i = 0; i < t.rows; ++i) {
         Row r = t[i];
         if (r[0] != owner || r[1] != which) continue;
-        uint32_t target = r[2], code = r[3], mode = r[4], arg = r[5];
+        uint32_t mode = r[4], target = from.now(r[2]), code = r[3], arg = mode == 2 ? from.now(r[5]) : uint32_t(r[5]);
         guarded([&] {
             if (mode == 0) call(code, {target, value}, {fvalue});
             else if (mode == 1) call(code, {target});
@@ -1651,6 +1670,7 @@ H(sys_language) { ret(c, language); }
 H(app_version) { ret(c, str("4.0.7")); }
 H(app_name) { ret(c, str("Supreme Duelist Stickman")); }
 H(app_id) { ret(c, str("com.Neurononfire.SupremeDuelist")); }
+H(reachable) { ret(c, 2); }  // coins and experience are only paid to a connected player
 H(app_company) { ret(c, str("Neron's Brother")); }
 H(app_unity) { ret(c, str("2022.3.62f3")); }
 H(app_data) { ret(c, str("game:")); }
@@ -2187,7 +2207,7 @@ const Entry kEntries[] = {
     {"G:ES3.Load<int>(string,T798)", es3_load_int}, {"G:ES3.Save<int>(string,T799)", es3_save_int}, {"G:ES3.Load<object>(string,T798)", es3_load_obj}, {"G:ES3.Save<object>(string,T799)", es3_save_obj}, {"ES3.KeyExists", es3_exists},
     {"Time.get_time", time}, {"Time.get_unscaledTime", time}, {"Time.get_realtimeSinceStartup", time}, {"Time.get_deltaTime", delta_time}, {"Time.get_unscaledDeltaTime", delta_time}, {"Time.get_timeScale", one_f}, {"Time.get_frameCount", frame_count},
     {"Time.set_timeScale", nothing}, {"Time.set_fixedDeltaTime", set_fixed}, {"Time.get_fixedDeltaTime", get_fixed}, {"Time.set_maximumDeltaTime", nothing}, {"Application.set_targetFrameRate", nothing}, {"Screen.set_sleepTimeout", nothing},
-    {"Application.get_systemLanguage", sys_language}, {"Application.get_isPlaying", one}, {"Application.get_platform", number<11>}, {"Application.get_version", app_version}, {"Application.get_internetReachability", zero},
+    {"Application.get_systemLanguage", sys_language}, {"Application.get_isPlaying", one}, {"Application.get_platform", number<11>}, {"Application.get_version", app_version}, {"Application.get_internetReachability", reachable},
     {"Application.get_productName", app_name}, {"Application.get_identifier", app_id}, {"Application.get_companyName", app_company}, {"Application.get_unityVersion", app_unity}, {"Application.get_persistentDataPath", app_data},
     {"Application.get_isEditor", zero}, {"Application.get_genuineCheckAvailable", zero}, {"Application.get_genuine", one}, {"Application.OpenURL", nothing}, {"Application.Quit", nothing},
     {"Screen.get_width", number<1280>}, {"Screen.get_height", number<720>}, {"Screen.get_safeArea", safe_area}, {"SystemInfo.get_systemMemorySize", number<4096>}, {"SceneManager.get_sceneCountInBuildSettings", number<4>},
@@ -2517,6 +2537,10 @@ void targets(std::vector<std::pair<float, float>>& out) {
         else { int n = menu->hit(x, y, blocks, nullptr); if (handler(n) != int(i)) continue; }
         out.push_back({x, y});
     }
+}
+
+void buttons() {
+    for (const Comp& c : comps) if ((c.kind == kButton || c.kind == kCollider) && c.node >= 0 && menu->visible(c.node) && c.flags & kEnabled && (c.kind == kButton || !menu->live)) report(("button " + path(c.node)).c_str());
 }
 
 bool press(const char* suffix) {

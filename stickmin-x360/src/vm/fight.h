@@ -736,6 +736,7 @@ H(do_elapsed) { Tween* t = find_tween(c.x[0]); Sequence* s = t ? nullptr : seq(c
 
 uint32_t loading() { static uint32_t k = klass("UnityEngine.AsyncOperation"); return k ? object(k, 32) : 0; }
 H(go_scene) { std::string s = str(c.x[0]); trace("scene", -1, s); if (s == "fight1") want_scene = 2; else if (s == "men") want_scene = 1; else next_scene = s; ret(c, loading()); }
+H(load_done) { ret(c, menu->live && !want_scene); }
 H(go_scene_i) { int i = i32(c, 0); trace("scene", -1, dec(i)); if (i == 1 || i == 2) want_scene = i; else next_scene = "level" + dec(i); ret(c, loading()); }
 
 // ---------- touches
@@ -812,7 +813,7 @@ const WorldEntry kWorldEntries[] = {
     {"G:List<float>.set_Item", list_set}, {"G:List<int>.set_Item", list_set}, {"G:List<object>.set_Item", list_set}, {"G:List<int>.Clear", list_clear}, {"G:List<float>.Clear", list_clear},
     {"String.CompareTo(string)", str_compare}, {"Single.CompareTo(float)", float_compare}, {"Single.ToString(string,IFormatProvider)", float_str_c}, {"Path.Combine(string,string)", path_join}, {"Path.Combine(string,string,string)", path_join3}, {"Application.get_temporaryCachePath", app_data},
     {"libc:acos", m_acos}, {"libc:atan2f", m_atan2}, {"libc:cosf", m_cos}, {"libc:sinf", m_sin}, {"libc:sincosf", m_sincos}, {"libc:powf", m_pow}, {"libc:log10f", m_log10}, {"libc:modf", m_modf},
-    {"Input.get_touchCount", in_count}, {"Input.GetTouch", in_touch}, {"Touch.get_phase", word_at<36>}, {"Touch.get_fingerId", word_at<0>}, {"Touch.get_position", pair_at<4>}, {"AsyncOperation.get_isDone", zero},
+    {"Input.get_touchCount", in_count}, {"Input.GetTouch", in_touch}, {"Touch.get_phase", word_at<36>}, {"Touch.get_fingerId", word_at<0>}, {"Touch.get_position", pair_at<4>}, {"AsyncOperation.get_isDone", load_done},
     {"Scene.get_name", scene_name}, {"Application.get_loadedLevelName", scene_name}, {"SceneManager.LoadScene(int)", go_scene_i}, {"SceneManager.LoadSceneAsync(int)", go_scene_i}, {"SceneManager.LoadScene(string)", go_scene}, {"SceneManager.LoadSceneAsync(string)", go_scene}, {"SceneManager.LoadSceneAsync(string,LoadSceneMode)", go_scene}, {"Application.LoadLevel(string)", go_scene},
     {"rt:1957a30", nothing}, {"rt:1772094", rt_throw}, {"rt:17721e4", rt_throw}, {"rt:17366c0", rt_throw}, {"rt:1818994", rt_throw}, {"rt:153cb48", nothing}, {"rt:1771f84", rt_metadata}, {"rt:1754fe8", rt_context}, {"rt:1754f8c", self}, {"rt:17720b0", rt_unbox}, {"rt:17725ec", zero},
     {"rt:18f9ce0", rt_empty}, {"rt:18dc660", rt_empty}, {"rt:198f5dc", rt_empty}, {"rt:19ba7dc", sync_float}, {"libc:__cxa_allocate_exception", zero}, {"libc:__cxa_begin_catch", zero}, {"libc:__cxa_end_catch", nothing},
