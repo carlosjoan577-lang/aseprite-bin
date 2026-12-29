@@ -53,4 +53,16 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 - O Xenia recusava o XEX até a assinatura "MZ" ficar completa.
 - Um valor velho na pilha mantinha viva uma lista já solta; o teste agora limpa a pilha antes de contar.
 
-**Próxima tarefa:** abrir `ultra360_v001.xex` no console. Com a tela aparecendo, V002 (plataforma e controle completos); se não aparecer, corrigir a V001 pela etapa em que parou.
+**Console:** em 29/12/2026 Ele confirmou que a V001 funcionou no Xbox 360.
+
+**Próxima tarefa na época:** abrir `ultra360_v001.xex` no console. Com a tela aparecendo, V002 (plataforma e controle completos); se não aparecer, corrigir a V001 pela etapa em que parou.
+
+## 29/12/2026 — V002
+
+**Feito:** quatro controles com troca e perda de controle, vibração, ticks fixos, ajustes salvos em duas vagas, memória do jogo e quatro telas. O jogo passa a ser escrito em Rust e usa os primeiros trechos do Horizon.
+
+**Estado:** XENIA_TESTED. Não testada no console.
+
+**Decisão d'Ele (29/12):** seguir até uma versão de teste completa, com o FNaF, e só então entregar um XEX. As versões intermediárias continuam registradas aqui, com imagens.
+
+**Risco assumido com isso:** o 3D pela GPU (V003) só será visto no console no fim. Como redução, cada etapa grava registro e mostra na tela até onde chegou.

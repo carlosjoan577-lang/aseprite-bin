@@ -2,9 +2,10 @@
 
 Projeto de um jogo no estilo Minecraft para Xbox 360, com base no [Horizon](https://github.com/horizon-rust/horizon) e um sistema próprio para mods Java e mods do Horizon.
 
-**Estado: V001 aprovada no Xenia, sem teste em console.** É a fundação: XEX próprio com interface de teste, controle e programa Java convertido. Ainda não existe jogo.
+**Estado: V001 confirmada no console; V002 aprovada no Xenia.** Ainda não existe jogo.
 
-- [V001](versions/V001/README.md)
+- [V001](versions/V001/README.md): fundação
+- [V002](versions/V002/README.md): plataforma, controle e primeiros trechos do Horizon
 - [Auditoria](docs/AUDIT_PHASE_0.md)
 - [Comparação das bases](docs/BASELINE_COMPARISON.md)
 - [Proposta de arquitetura](ARCHITECTURE_PROPOSAL.md)
@@ -13,7 +14,7 @@ Projeto de um jogo no estilo Minecraft para Xbox 360, com base no [Horizon](http
 
 ## Conversor de mods
 
-`mod_runtime/` é o protótipo aprovado na Fase 0 e fica congelado. A versão em uso está em `versions/V001/umr/`.
+`mod_runtime/` é o protótipo aprovado na Fase 0 e fica congelado. A versão em uso está na pasta `umr/` da versão mais nova.
 
 ```sh
 cd mod_runtime
