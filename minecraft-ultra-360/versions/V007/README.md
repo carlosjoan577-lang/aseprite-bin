@@ -2,7 +2,7 @@
 
 É a V006 com a aparência das árvores corrigida. **Estado: XENIA_TESTED e REGRESSION_PASSED. Não testada no console.**
 
-XEX: `out/ultra360_v006.xex`, SHA-256 `7225990c3f70a843a74f8681aac4c4b07b53e4311148b3ed516faa5b3b532c22`.
+XEX: `out/ultra360_v007.xex`, SHA-256 `7225990c3f70a843a74f8681aac4c4b07b53e4311148b3ed516faa5b3b532c22`.
 
 ![Floresta com as texturas do projeto](results/xenia/movimento.png)
 

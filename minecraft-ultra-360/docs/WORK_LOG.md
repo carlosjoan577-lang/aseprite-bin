@@ -100,3 +100,15 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Estado:** XENIA_TESTED, REGRESSION_PASSED. Não testada no console.
 
 **Próxima tarefa:** V009 — itens, inventário, fabricação, vida e fome, criaturas e menu.
+
+## 29/12/2026 — V008
+
+**Feito:** barra e janelas como no Java (pedido d'Ele), itens, fabricação, fornalha, baú, itens no chão, sobrevivência, crescimento de plantas, mão e nuvens.
+
+**Testes:** 74 do jogo em x86-64 e em PowerPC emulado; runtime, plataforma e pacote sem falha; 13 verificações no Xenia.
+
+**Problema encontrado e corrigido:** o relógio do jogo começava antes de carregar as texturas; com a carga maior, os primeiros ticks se perdiam.
+
+**Estado:** XENIA_TESTED, REGRESSION_PASSED. Não testada no console.
+
+**Próxima tarefa:** V009 — criaturas, pele do jogador, explosões e o menu da imagem com a aba de mods.
