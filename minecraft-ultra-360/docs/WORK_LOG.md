@@ -90,3 +90,13 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Problema encontrado e corrigido:** o fundo das plantas aparecia pintado porque a opção de recorte não estava ligada.
 
 **Próxima tarefa:** V009 — itens, inventário, fabricação, fornalha, baú, vida e fome, criaturas e o menu da imagem com a aba de mods.
+
+## 29/12/2026 — V007
+
+**Feito:** folhas e sombra como no Java, a partir de duas comparações que Ele mandou.
+
+**Causa:** a malha pulava faces entre folhas e só bloco maciço fazia sombra.
+
+**Estado:** XENIA_TESTED, REGRESSION_PASSED. Não testada no console.
+
+**Próxima tarefa:** V009 — itens, inventário, fabricação, vida e fome, criaturas e menu.
