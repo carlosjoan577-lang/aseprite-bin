@@ -1,0 +1,15 @@
+7 classes, 24 métodos, 0 sem suporte, 15 funções externas
+pico de memoria 2784 bytes
+pico de memoria 2432 bytes
+PASSOU Java 8 -> x86: 300 resultados iguais
+PASSOU Java 8 -> ppc: 300 resultados iguais
+7 classes, 24 métodos, 0 sem suporte, 9 funções externas
+pico de memoria 2640 bytes
+pico de memoria 2304 bytes
+PASSOU Java 17 -> x86: 300 resultados iguais
+PASSOU Java 17 -> ppc: 300 resultados iguais
+7 classes, 24 métodos, 0 sem suporte, 9 funções externas
+pico de memoria 2640 bytes
+pico de memoria 2304 bytes
+PASSOU Java 21 -> x86: 300 resultados iguais
+PASSOU Java 21 -> ppc: 300 resultados iguais

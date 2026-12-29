@@ -1,0 +1,8 @@
+PASSOU abriu e desenhou pela fila da GPU
+PASSOU nenhum teste interno falhou
+PASSOU 300 resultados do registro iguais ao Java real, comparados fora do XEX
+PASSOU analogico, direcional e botao A chegaram
+PASSOU botao A repetiu os testes
+PASSOU BACK + START saiu
+PASSOU registro gravado em arquivo
+PASSOU resistencia: 37 rodadas, para antes de encher o heap e segue rodando

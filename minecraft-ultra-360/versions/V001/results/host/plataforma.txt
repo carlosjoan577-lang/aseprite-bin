@@ -1,0 +1,3 @@
+PASSOU floor e fmod iguais a glibc (0 diferencas)
+PASSOU cada ponto da tela tem um lugar so (0 erros)
+PASSOU memmove e memset (0 erros)
