@@ -170,3 +170,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Comparação com o pacote da V011:** 760 texturas conferidas. Faltavam os 16 concretos; seis células estavam erradas (batata madura, topo e lado da magnetita, pepita de ferro, tufo talhado e quartzo talhado); cinco mudaram na 26.x (toca-discos, topo do toca-discos, folhas de bétula, topo do abeto descascado e lado do feno).
 **Resultado:** pacote UTX4 novo, com o mesmo tamanho e a mesma lista de nomes, visto no Xenia com o XEX da V011. Console: NÃO TESTADO.
 **V012:** levar as seis células certas e a opção de completar pela fonte acima para `pacote_texturas.py`; usar as texturas e os modelos da 26.4.1 nos blocos que ainda não existem.
+
+## V011 no console e V012 — 29/12/2026
+**Console:** a V011 rodou no Xbox 360 (relato e fotos, sem registro). Lista em `docs/V012_LISTA.md`.
+**Feito na V012:** líquidos, neblina, partículas, abertura e menus, sistema de skins, blocos da 26.4.1, rachaduras. Tabela em `versions/V012/README.md`.
+**Testes:** jogo 126/126 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
+**XEX:** `versions/V012/out/ultra360_v012.xex`, SHA-256 `6626ef12b4cce9df8aa147e310a04119b19d33d1046f453796bbde45d91c0d4c`.
+**Próxima tarefa:** o que o teste da V012 no console mostrar; depois V013, começo da runtime de mods.
