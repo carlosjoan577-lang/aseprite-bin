@@ -156,6 +156,16 @@ static void TestSubtitles(const std::string& baked) {  // every language loads t
   }
 }
 
+static void TestArt(const std::string& baked) {  // words drawn as shapes follow the language, and go with the subtitles
+  Ctm g(baked, "/tmp/hstest_art", nullptr, nullptr); Player& p = g.fe->player(); size_t ru = 0; while (ru < p.languages().size() && p.languages()[ru].code != "ru") ++ru;
+  if (ru == p.languages().size() || !g.fs.Exists(baked + "/lang/ru/art/HenryCtM.hvg")) { std::puts("no redrawn shapes: skipped"); return; }
+  Lib* l = p.FindLib("HenryCtM"); std::vector<DrawCmd> list; auto from = [&](const ShapePack* k) { p.ShowSprite("HenryCtM", 8122, 1); p.BuildDrawList(1, &list); for (auto& d : list) if (d.op == DrawCmd::Shape && d.id == 8117) return d.pack == k && d.pack->Get(d.id) != nullptr; return false; };
+  p.SetLanguage(0); CHECK(!l->alt); CHECK(from(&l->shapes)); p.SetLanguage(ru); CHECK(l->alt != nullptr); const ShapePack* art = l->alt; CHECK(from(art)); CHECK(!art->GetImage(1)); CHECK(art->GetImage(37990) != nullptr);
+  p.SetSubtitles(false); CHECK(from(&l->shapes)); p.SetSubtitles(true); CHECK(from(art));
+  const Value m = p.Launcher(); if (m.IsObj()) { p.vm().Set(m, p.vm().Intern("subs"), p.vm().Str("none")); for (int i = 0; i < 12; ++i) p.Tick(); CHECK(!l->alt); }  // the title screen's own switch
+  p.SetLanguage(0); CHECK(!l->alt); CHECK(g.errors == 0);
+}
+
 static void TestMenu(const std::string& baked) {  // the language menu: before the game, and over it with R3
   HostFs fs; PlayerConfig cfg; cfg.root = baked; cfg.saveDir = "/tmp/hstest_menu"; int errors = 0; cfg.log = [&](const std::string& s) { ++errors; std::printf("player: %s\n", s.c_str()); };
   for (auto& f : fs.List(cfg.saveDir)) fs.Remove(fs.Join(cfg.saveDir, f));
@@ -226,6 +236,6 @@ static void TestReadAhead(const std::string& baked) {  // reading ahead changes 
 }
 
 int main(int argc, char** argv) {
-  TestIma(); TestPackedShapes(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestMenu(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
+  TestIma(); TestPackedShapes(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestArt(argv[1]); TestMenu(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
   std::printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

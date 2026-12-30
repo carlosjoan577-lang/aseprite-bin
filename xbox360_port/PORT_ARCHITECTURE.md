@@ -164,6 +164,7 @@ done
 python3 tools/bake_fallback_font.py LiberationSans-Regular.ttf LiberationSans-Bold.ttf baked/common
 python3 tools/bake_pointer.py baked/common
 python3 tools/bake_lang.py <inglês> baked "es=Español=<pasta>" ...   # legendas; ver o topo do script
+python3 tools/bake_art.py Henry.rpatch Henry.swf baked/lang/ru/art/Henry --skip 32315   # fracassos e bios; 32315 é o céu do título
 tools/pack_data.sh henry_data.7z     # antes, tools/pack_shapes.py encolhe shapes.hvg e timeline.htl
 ```
 
@@ -209,4 +210,9 @@ e `lang/menu/` tem as letras de todos os idiomas ao mesmo tempo. "Sem legendas" 
 Ao trocar, a fala que está na tela muda junto. `tools/lang_extra/<código>.txt` tem as falas escritas para este port, usadas só onde a
 tradução não tem a linha ou a deixou em inglês; com elas, os dez idiomas têm as 1492 falas.
 
-As traduções são de fãs e não ficam neste repositório: `tools/bake_lang.py` as converte e recusa as incompletas.
+**Textos desenhados.** Frases de fracasso, bios e panfletos não são legenda: são formas dentro dos SWFs. `baked/lang/<código>/art/<SWF>.hvg` traz as
+formas refeitas de um idioma, com os mesmos ids; `Lib::For(id)` entrega a refeita quando existe e as legendas estão ligadas. O clique continua a usar a
+forma original. `tools/bake_art.py` as tira de um mod `.rpatch` (que troca cada texto por um bitmap) e contorna as letras de volta em polígonos: 1210
+bitmaps de 750 Mpixels viram 7,6 MB de formas; só 8 desenhos coloridos ficam em PNG (`art/<SWF>/`). Hoje só o russo tem; `HenryCtM2` não tem.
+
+As traduções são de fãs e não ficam neste repositório: `tools/bake_lang.py` e `tools/bake_art.py` as convertem; o primeiro recusa as incompletas.

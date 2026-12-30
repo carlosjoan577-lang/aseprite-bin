@@ -92,6 +92,13 @@ bool Player::ParseCode(Lib& l, std::string* err) {
 Lib* Player::FindLib(const std::string& name) { for (auto& l : libs_) if (l->name == name) return l.get(); return nullptr; }
 // Notices that come up over a running scene, with nothing on any timeline to announce them: their art stays in memory.
 static const char* const kPopups[] = {"BioUnlock", "AchievementUnlocked", "CrewmatesMainbar"};
+static void LoadImages(IFileSystem& fs, const std::string& dir, ShapePack* to) {
+  for (const std::string& f : fs.List(dir)) {
+    if (f.size() < 5 || f.substr(f.size() - 4) != ".png") continue;
+    std::vector<uint8_t> png; Image img; if (fs.ReadAll(fs.Join(dir, f), &png) && DecodePng(png, &img)) to->AddImage(uint16_t(std::atoi(f.c_str())), std::move(img));
+  }
+}
+
 Lib* Player::LoadLib(const std::string& name, std::string* err) {
   if (Lib* l = FindLib(name)) return l;
   auto l = std::make_unique<Lib>(); l->name = name; l->dir = fs_.Join(cfg_.root, name); std::vector<uint8_t> b;
@@ -102,10 +109,7 @@ Lib* Player::LoadLib(const std::string& name, std::string* err) {
   if (!l->shapes.OpenFile(fs_, P("shapes.hvg"), err) || !fs_.ReadAll(P("glyphs.hvg"), &b) || !l->glyphs.Open(std::move(b), err)) return nullptr;
   l->shapes.SetLoader(cfg_.loader);
   if (!ParseCode(*l, err)) return nullptr;
-  for (const std::string& f : fs_.List(P("images"))) {
-    if (f.size() < 5 || f.substr(f.size() - 4) != ".png") continue;
-    std::vector<uint8_t> png; Image img; if (fs_.ReadAll(fs_.Join(P("images"), f), &png) && DecodePng(png, &img)) l->shapes.AddImage(uint16_t(std::atoi(f.c_str())), std::move(img));
-  }
+  LoadImages(fs_, P("images"), &l->shapes); UseArt(l.get());
   libs_.push_back(std::move(l)); Lib* r = libs_.back().get();
   if (cfg_.loader) { std::unordered_set<uint32_t> seen; for (const char* n : kPopups) { auto it = r->byClass.find(n); if (it != r->byClass.end()) WantChar(r, it->second, 0, &seen, 0, true); } }
   return r;
@@ -157,7 +161,7 @@ void Player::LoadLanguages() {
     }
   }
   if (fs_.ReadAll(fs_.Join(cfg_.saveDir, "language.txt"), &b)) { const std::string code(b.begin(), b.end()); for (size_t i = 0; i < langs_.size(); ++i) if (langs_[i].code == code) { use = i; chosen_ = true; } }
-  if (!langs_.empty()) UseLanguage(use);
+  if (!langs_.empty()) { UseLanguage(use); subsOn_ = chosen_ && SubtitlesOn(); }
 }
 std::unique_ptr<Lib> Player::LoadFont(const std::string& dir) {
   auto f = std::make_unique<Lib>(); f->name = "lang"; f->dir = fs_.Join(fs_.Join(cfg_.root, "lang"), dir); std::vector<uint8_t> b; std::string err;
@@ -167,6 +171,16 @@ std::unique_ptr<Lib> Player::LoadFont(const std::string& dir) {
   return nullptr;
 }
 void Player::UseLanguage(size_t i) { lang_ = i; if (!langFonts_[i]) langFonts_[i] = LoadFont(langs_[i].code); }
+void Player::UseArt(Lib* l) {
+  l->alt = nullptr; if (!subsOn_ || lang_ >= langs_.size()) return;
+  auto it = l->art.find(lang_);
+  if (it == l->art.end()) {
+    const std::string dir = fs_.Join(fs_.Join(fs_.Join(fs_.Join(cfg_.root, "lang"), langs_[lang_].code), "art"), l->name); std::unique_ptr<ShapePack> p; std::string err;
+    if (fs_.Exists(dir + ".hvg")) { p = std::make_unique<ShapePack>(); if (p->OpenFile(fs_, dir + ".hvg", &err)) { p->SetLoader(cfg_.loader); LoadImages(fs_, dir, p.get()); } else { if (cfg_.log) cfg_.log(dir + ".hvg unreadable " + err); p.reset(); } }
+    it = l->art.emplace(lang_, std::move(p)).first;
+  }
+  l->alt = it->second.get();
+}
 std::string Player::MapFile(const std::string& path) const {
   const size_t s = path.find_last_of("/\\:"), n = s == std::string::npos ? 0 : s + 1; if (langs_.empty() || path.size() < n + 8 || path[n + 3] != '_' || path.substr(path.size() - 4) != ".txt" || path.substr(n + 4) == "none.txt") return path;
   std::string g = path.substr(n, 3); for (const char* k : kGames) { std::string l = k; for (char& c : l) if (c < 'a') c = char(c + 32); if (g == l) return fs_.Join(fs_.Join(fs_.Join(cfg_.root, "lang"), langs_[lang_].code), g + ".txt"); }
@@ -190,6 +204,7 @@ void Player::SetSubtitles(bool on) {
     keep = std::string("subs=") + (on ? "english" : "none") + "\r\n" + keep; fs_.WriteAtomic(fs_.Join(cfg_.saveDir, "settings.txt"), std::vector<uint8_t>(keep.begin(), keep.end()));
   }
   chosen_ = true; if (lang_ < langs_.size()) { const std::string& code = langs_[lang_].code; fs_.WriteAtomic(fs_.Join(cfg_.saveDir, "language.txt"), std::vector<uint8_t>(code.begin(), code.end())); }
+  subsOn_ = on; for (auto& l : libs_) UseArt(l.get());
   LoadGameSubs(on);
 }
 void Player::SetLanguage(size_t i) {
@@ -524,6 +539,9 @@ void Player::Targets(std::vector<ClickTarget>* out) {
 // ---------------------------------------------------------------- frame
 void Player::Tick() {
   ++tick_; const double dt = 1.0 / fps_; time_ += dt;
+  if (tick_ % 12 == 0 && !langs_.empty()) {  // the title screen has its own switch for subtitles
+    const Value m = Launcher(); if (m.IsObj()) { const std::string s = vm_.ToStr(vm_.Get(m, "subs")); if ((s == "none" && subsOn_) || (s == "english" && !subsOn_)) { subsOn_ = !subsOn_; for (auto& l : libs_) UseArt(l.get()); } }
+  }
   if (!loads_.empty()) {  // one SWF per frame
     Node* n = loads_.back(); loads_.pop_back();  // last request first: Main adds a title screen per COMPLETE once FtC and CtM are in
      std::string err, url = vm_.ToStr(n->content); n->content = Value::Null();
@@ -554,7 +572,7 @@ static constexpr int kAhead = 24, kAheadInside = 12;
 void Player::WantChar(Lib* l, uint16_t ch, uint16_t ratio, std::unordered_set<uint32_t>* seen, int depth, bool pin) {  // pin: every frame, kept for good
   const CharType t = l->tl.TypeOf(ch); auto want = [&](uint16_t id) { if (pin) l->shapes.Pin(id); else l->shapes.Prefetch(id); };
   if (t == kCharMorph) { if (const uint16_t id = l->shapes.MorphShape(ch, ratio)) want(id); return; }
-  if (t == kCharShape || t == kCharText || t == kCharBitmap) { want(ch); return; }
+  if (t == kCharShape || t == kCharText || t == kCharBitmap) { if (l->alt && l->alt->Has(ch)) { if (pin) l->alt->Pin(ch); else l->alt->Prefetch(ch); } else want(ch); return; }
   size_t li = 0; while (li < libs_.size() && libs_[li].get() != l) ++li;
   if (depth > 12 || !seen->insert(ch | uint32_t(li) << 16).second) return;
   if (t == kCharButton) { auto b = l->buttons.find(ch); if (b != l->buttons.end()) for (auto& r : b->second.recs) WantChar(l, r.ch, 0, seen, depth + 1, pin); return; }
@@ -592,7 +610,7 @@ void Player::RestartStream() {
   Voice* m = audio_ ? Lead() : nullptr; if (!m) return;
   audio_->Stop(m->handle); m->base = time_ - m->start; m->handle = audio_->Play(m->path, m->offset + m->base, 1, m->volume);
 }
-void Player::Trim(size_t b) { for (auto& l : libs_) l->shapes.Trim(b); }
+void Player::Trim(size_t b) { for (auto& l : libs_) { l->shapes.Trim(b); for (auto& a : l->art) if (a.second) a.second->Trim(b / 8); } }
 
 std::string Player::Describe(const Node* n) const {
   std::string s; for (; n && !n->isStage; n = n->parent) { std::string e = n->cls ? n->cls->name : "?"; if (!n->name.empty()) e += "(" + n->name + ")"; if (n->def && n->def->frames > 1) e += "@" + std::to_string(n->frame); s = s.empty() ? e : e + "/" + s; }
@@ -603,7 +621,7 @@ bool Player::Bounds(const Node* n, const Xf& pm, float out[4], bool ha) {
   const Xf m = pm * X(n->m); float b[4]; bool any = false;
   auto add = [&](const float* q) { for (int c = 0; c < 4; ++c) { float x = (c & 1) ? q[2] : q[0], y = (c & 2) ? q[3] : q[1], u = m.a * x + m.c * y + m.tx, v = m.b * x + m.d * y + m.ty; if (!any) { out[0] = out[2] = u; out[1] = out[3] = v; any = true; } out[0] = std::min(out[0], u); out[1] = std::min(out[1], v); out[2] = std::max(out[2], u); out[3] = std::max(out[3], v); } };
   if (n->type == kCharEdit) { if (n->tx) add(n->tx->fmt.box); return any; }
-  if (n->type != kCharSprite && n->type != kCharButton) { if (n->lib && n->lib->shapes.BoundsOf(n->type == kCharMorph ? n->lib->shapes.MorphShape(n->ch, n->ratio) : n->ch, b) && b[2] > b[0]) add(b); return any; }
+  if (n->type != kCharSprite && n->type != kCharButton) { if (n->lib && (n->type == kCharMorph ? n->lib->shapes.BoundsOf(n->lib->shapes.MorphShape(n->ch, n->ratio), b) : n->lib->For(n->ch).BoundsOf(n->ch, b)) && b[2] > b[0]) add(b); return any; }
   for (const Node* k : ha && n->btn ? n->hit : n->kids) { if (!k->visible) continue; float q[4]; if (!Bounds(k, m, q, ha)) continue; if (!any) { std::memcpy(out, q, sizeof q); any = true; } else { out[0] = std::min(out[0], q[0]); out[1] = std::min(out[1], q[1]); out[2] = std::max(out[2], q[2]); out[3] = std::max(out[3], q[3]); } }
   return any;
 }
@@ -636,7 +654,7 @@ void Player::Emit(Node* n, const Xf& pm, const float pcx[8], std::vector<DrawCmd
   }
   if (n->type == kCharEdit) EmitText(n, m, cx, out);
   else if (n->type == kCharSprite || n->type == kCharButton) EmitKids(n, m, cx, out);
-  else if (n->lib) { DrawCmd c; c.pack = &n->lib->shapes; c.id = n->type == kCharMorph ? c.pack->MorphShape(n->ch, n->ratio) : n->ch; c.m = m; std::memcpy(c.cx, cx, sizeof cx); if (c.id) out->push_back(c); }
+  else if (n->lib) { DrawCmd c; const bool morph = n->type == kCharMorph; c.pack = morph ? &n->lib->shapes : &n->lib->For(n->ch); c.id = morph ? c.pack->MorphShape(n->ch, n->ratio) : n->ch; c.m = m; std::memcpy(c.cx, cx, sizeof cx); if (c.id) out->push_back(c); }
   if (layer != SIZE_MAX) { DrawCmd c = (*out)[layer]; if (out->size() == layer + 1) out->pop_back(); else { c.op = DrawCmd::LayerEnd; c.filters = &n->filters; out->push_back(c); } }
 }
 

@@ -1,6 +1,7 @@
 // flashplayer.h - display list, events, sound, files and text for the AVM2 interpreter: enough of the Flash/AIR runtime to boot
 // Henry.swf's own document class. Output is a flat draw list, consumed by the software rasteriser (desktop) or a GPU back-end.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -37,6 +38,9 @@ struct StreamDef { uint16_t first = 1, frames = 0; float seconds = 0; };
 struct Lib {  // one SWF
   std::string name, dir;
   ShapePack shapes, glyphs;
+  std::map<size_t, std::unique_ptr<ShapePack>> art;  // by language: shapes with words, redrawn in it (tools/bake_art.py); null: has none. Kept, the GPU knows them by address
+  ShapePack* alt = nullptr;                          // the one in use
+  ShapePack& For(uint16_t id) { return alt && alt->Has(id) ? *alt : shapes; }
   TimelinePack tl;
   std::vector<uint8_t> code;
   std::unordered_map<uint16_t, std::string> symbols;
@@ -133,6 +137,7 @@ class Player {
   struct Language { std::string code, name; std::string title, off, choose, ok, back, hint, sample; };  // the rest from lang/menu.txt: the language menu's words
   const std::vector<Language>& languages() const { return langs_; }
   size_t language() const { return lang_; }
+  av::Value Launcher();                      // MainScene.instance, or not an object before the title screen
   bool languageChosen() const { return chosen_; }  // false until the player first picks one, or none
   bool SubtitlesOn();                        // before the launcher exists, what its settings.txt says
   void SetSubtitles(bool on);                // the launcher's own option, on a running game too
@@ -182,10 +187,10 @@ class Player {
   void Collect();
   void LoadLanguages();
   void UseLanguage(size_t i);
+  void UseArt(Lib* l);
   void LoadGameSubs(bool on);
   bool chosen_ = false;
   std::unique_ptr<Lib> LoadFont(const std::string& dir);  // null: no such font
-  av::Value Launcher();                      // MainScene.instance, or not an object before the title screen
   std::string MapFile(const std::string& path) const;  // <root>/btb_english.txt -> <root>/lang/<code>/btb.txt
   Voice* Lead();
   void Prefetch(Node* n, std::unordered_set<uint32_t>* seen);
@@ -200,6 +205,7 @@ class Player {
   std::unique_ptr<Lib> common_;
   std::vector<Language> langs_; size_t lang_ = 0;
   std::unique_ptr<Lib> menuFont_;            // what the menu shows of every language at once
+  bool subsOn_ = false;                          // subtitles as last set: the redrawn shapes go with them
   std::vector<std::unique_ptr<Lib>> langFonts_;  // per language, null until used or when common_ has every glyph; kept, the GPU cache knows them by address
   Node* stage_ = nullptr;
   Node *hover_ = nullptr, *down_ = nullptr, *rdown_ = nullptr;

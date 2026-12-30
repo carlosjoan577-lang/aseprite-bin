@@ -57,6 +57,7 @@ class ShapePack {
   void SetResident(uint16_t id, bool on) { if (on) resident_.insert(id); else resident_.erase(id); }  // the GPU holds its mesh: no need to read it again
   bool BoundsOf(uint16_t id, float out[4]) const { auto it = index_.find(id); if (it == index_.end()) return false; for (int i = 0; i < 4; ++i) out[i] = it->second.bounds[i]; return true; }  // no decode
   const Paint& GetPaint(uint16_t i) const { return paints_[i]; }
+  bool Has(uint16_t id) const { return index_.count(id) != 0; }
   size_t ShapeCount() const { return index_.size(); }
   void AddImage(uint16_t id, Image img) { images_[id] = std::move(img); }
   const Image* GetImage(uint16_t id) const { auto it = images_.find(id); return it == images_.end() ? nullptr : &it->second; }
