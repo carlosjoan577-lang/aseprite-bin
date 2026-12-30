@@ -1834,6 +1834,15 @@ H(long_str) { ret(c, str(dec(int64_t(r64(c.x[0]))))); }
 H(byte_str) { ret(c, str(dec(r8(c.x[0])))); }
 H(float_str) { ret(c, str(general(asf(r32(c.x[0]))))); }
 H(float_str_f) { ret(c, str(format(asf(r32(c.x[0])), str(c.x[1])))); }
+H(text_str) { ret(c, c.x[0]); }
+H(object_str) {
+    uint32_t p = uint32_t(c.x[0]);
+    std::string k = class_name(r32(p));
+    Ref r = look(p);
+    int n = r.type == kNodeRef ? r.index : r.type == kCompRef ? comps[r.index].node : -1;
+    ret(c, str(n >= 0 ? std::string(menu->nodes[n].name) + " (" + k + ")" : k));
+}
+H(object_hash) { ret(c, uint32_t(c.x[0]) >> 3); }
 H(bool_str) { ret(c, str(r8(c.x[0]) ? "True" : "False")); }
 H(char_str) { uint32_t p = str(" "); w16(p + 20, r16(c.x[0])); ret(c, p); }
 bool number_of(const std::string& s, int64_t& v) {
@@ -2225,7 +2234,7 @@ const Entry kEntries[] = {
     {"String.ToUpperInvariant", str_upper}, {"String.ToUpper", str_upper}, {"String.ToLower", str_lower}, {"String.Trim()", str_trim},
     {"String.Format(string,object)", str_format<1>}, {"String.Format(string,object,object)", str_format<2>}, {"String.Format(string,object,object,object)", str_format<3>}, {"String.Format(string,object[])", str_format_n},
     {"Int32.ToString()", int_str}, {"Int32.ToString(string)", int_str_f}, {"Int64.ToString()", long_str}, {"UInt64.ToString()", long_str}, {"Byte.ToString()", byte_str}, {"Single.ToString()", float_str}, {"Single.ToString(string)", float_str_f},
-    {"Boolean.ToString", bool_str}, {"Char.ToString()", char_str}, {"Int32.Parse(string)", parse_int}, {"UInt64.Parse(string)", parse_long}, {"Int64.Parse(string)", parse_long}, {"Int32.TryParse(string,int)", try_int}, {"UInt64.TryParse(string,ulong)", try_long},
+    {"Boolean.ToString", bool_str}, {"String.ToString()", text_str}, {"Object.ToString()", object_str}, {"Object.Equals(object)", op_eq}, {"Object.GetHashCode()", object_hash}, {"Char.ToString()", char_str}, {"Int32.Parse(string)", parse_int}, {"UInt64.Parse(string)", parse_long}, {"Int64.Parse(string)", parse_long}, {"Int32.TryParse(string,int)", try_int}, {"UInt64.TryParse(string,ulong)", try_long},
     {"Path.GetFileNameWithoutExtension", file_stem},
     {"DateTime.get_Now", now}, {"DateTime.get_UtcNow", now}, {"DateTime.get_Ticks", ticks}, {"DateTime.op_Subtraction(DateTime,DateTime)", date_minus}, {"DateTime.AddHours", add_hours}, {"DateTime.AddSeconds", add_seconds}, {"TimeSpan.get_Days", span_part<86400, 100000000>}, {"TimeSpan.get_Hours", span_part<3600, 24>},
     {"TimeSpan.get_Minutes", span_part<60, 60>}, {"TimeSpan.get_Seconds", span_part<1, 60>}, {"Selectable.IsInteractable", get_interactable}, {"DateTime.ToString(string)", date_str}, {"DateTime.ParseExact", date_parse},
@@ -2796,7 +2805,9 @@ bool restore(const uint8_t* d, size_t size) {
 
 void dump() {
     for (size_t i = 0; i < objs.size(); ++i) {
-        if (objs[i].dead || objs[i].prefab) continue;
+        int top = int(i);
+        while (menu->nodes[top].parent >= 0) top = menu->nodes[top].parent;
+        if (objs[i].dead || objs[top].prefab) continue;
         const ui::Node& n = menu->nodes[i];
         std::string s = "= " + dec(int64_t(i)) + "|" + path(int(i)) + "|" + (n.active() ? "1|" : "0|") + fixed(n.x, 2) + "|" + fixed(n.y, 2) + "|" + fixed(n.sx, 3) + "|" + fixed(n.sy, 3);
         if (n.draw >= 0) {

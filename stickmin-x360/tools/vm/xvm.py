@@ -205,6 +205,8 @@ def main():
             v=e.q(p)
             if v in e.H: ind.add(v)
     ind.add(byname[('UnityEngine.EventSystems.PointerEventData','get_position')][0]['a'])
+    for c_,n_ in(('System.String','ToString'),('System.Object','ToString'),('System.Object','Equals'),('System.Object','GetHashCode'),('UnityEngine.Object','ToString'),('UnityEngine.Object','Equals'),('UnityEngine.Object','GetHashCode'),('System.Int32','ToString'),('System.Single','ToString'),('System.Boolean','ToString')):   # only reached through the table of an object
+        ind|={m['a'] for m in byname.get((c_,n_),[]) if m['pc']==(1 if n_=='Equals' else 0) and m['a'] and not m['static']}
     ind|={m['a'] for n in LIFE for m in byname.get(('imageLoader',n),[]) if m['a'] in e.H}   # called by the engine
     for a in ind: imps.setdefault(a,len(imps))
     def nm(a):
@@ -316,7 +318,9 @@ def main():
                     L_=len(lay); pd=x['m_Padding']; gr=cn[0]=='G'; sp=x['m_Spacing']
                     lay.append((int(gr),pd['m_Left'],pd['m_Right'],pd['m_Top'],pd['m_Bottom'],x['m_ChildAlignment'],fl(sp['x'] if gr else sp),fl(sp['y'] if gr else 0),fl(x['m_CellSize']['x'] if gr else 0),fl(x['m_CellSize']['y'] if gr else 0),x['m_Constraint'] if gr else x['m_ChildForceExpandWidth'],x['m_ConstraintCount'] if gr else 0,x['m_StartAxis'] if gr else 0,x['m_StartCorner'] if gr else 0))
             gid_=lambda v:v[1]['m_GameObject']['m_PathID'] if v[1] and 'm_GameObject' in v[1] else None
-            k=e.q(p); fls=int(bool(v[1].get('m_Enabled',1)) if v[1] else 1)|(2 if pid in e.awoken else 0)|(4 if pid in e.started else 0)|(8 if v[1] and v[1].get('m_RaycastTarget') else 0)|(16 if gid_(v) in e.seen else 0)
+            k=e.q(p)
+            if k not in e.kinfo: k=e.kl(('t',tname.get(v[0],tname.get('UnityEngine.'+v[0])))); log.warning('class of a %s restored',v[0]); e.wq(p,k)   # a field of a generic base has no offset here
+            fls=int(bool(v[1].get('m_Enabled',1)) if v[1] else 1)|(2 if pid in e.awoken else 0)|(4 if pid in e.started else 0)|(8 if v[1] and v[1].get('m_RaycastTarget') else 0)|(16 if gid_(v) in e.seen else 0)
             comps.append([p,k,n,kd,fls,dr]+[a&0xffffffff for a in aux]+[props.of(g,cn,v[1]) if v[1] and cn in world.WORLD else 0])
             if game and k not in meth and kd==SCRIPT:
                 r=meth[k]=[]; ti=tname[v[0]]; have=set()
