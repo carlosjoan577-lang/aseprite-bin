@@ -225,3 +225,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Fontes:** dados oficiais da 26.4.1, código do Horizon e Minecraft Wiki. Onde divergem, valem nesta ordem.
 **Conferência:** tabelas, remissões internas, nomes oficiais e ortografia verificados por script. Nada foi medido rodando o jogo oficial.
 **Próxima tarefa:** V017 só com mecânicas fiéis, seguindo este documento, quando for autorizada.
+
+## V017 — 30/12/2026
+**V016 no X360 Mobile:** rodou com o modo 2, a 43–56 quadros por segundo nas fotos.
+**Feito:** primeira parte da fidelidade, seguindo `docs/MECANICAS.md`: efeitos, combate, corpo, clima, orbes, sono, nascimento e fornalhas. Nomes oficiais lidos de um arquivo externo. Detalhes em `versions/V017/README.md`.
+**Testes:** 184 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14.
+**XEX:** SHA-256 `03873c72d785394772f0d04d4a71e672d0976b61d5fd1da0b281f69aec5347f7`. Console: não testado.
+**Próxima tarefa:** V018: dados extras por item e escudo (base para encantamentos e poções), vida nos oceanos, barcos, chat e comandos. Depois estruturas, Nether e Fim; então, os mods.
