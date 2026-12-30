@@ -1,0 +1,35 @@
+Minecraft Ultra 360 V015T, runtime 0.1
+video: memoria do fundo
+video: memoria das telas
+1/3 tela reservada
+video: VdInitializeEngines
+video: anel
+video: estado inicial da GPU
+video: TV largura, altura, entrelacado, 16:9, HD; area, tela 00000500 000002D0 00000000 00000001 00000001 050002D0 00000000
+video: tabela de cores nao respondeu
+video: tela no ar 1F900000 00000500 050002D0 00000000 01000000 01000000 00002FD0
+2/3 fila da GPU, codigo 0
+video: primeira troca; tela, esperada, retornos 1F560000 1F560000 00000003
+3/3 runtime de mods iniciada
+PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 1195 ms
+PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+PASSOU Relógio - 996930 us do processador em 1 s do sistema
+PASSOU Registro em arquivo - GAME:\ultra360_v015t.log
+FIM rodada 1, falhas 0
+teste de imagem: comecou
+teste de imagem: 60 quadros prontos
+teste de imagem: fechado
+abertura 3, dados salvos lidos
+mundos salvos: 0
+gravacao conferida
+texturas proprias
+sem ultra360_mobs.bin: so as oito criaturas basicas
+skin do pacote de texturas
+sem ultra360_sons.bin: jogo mudo
+cena pronta
+sem perfil do Xbox
+controle 1 ligado
+jogador no controle 1
+titulo pronto em 2521 ms: 465 malhas, 19386 KiB na GPU

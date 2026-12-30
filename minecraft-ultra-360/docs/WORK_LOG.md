@@ -200,3 +200,9 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** 163 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14. No Xenia também: mundo antigo convertido e reaberto, falha de gravação provocada, teclado devolvendo o texto.
 **XEX:** `versions/V015/out/ultra360_v015.xex`, SHA-256 `58ed4a1f0faadba5c62a3bbb3eb774465f13491749217dadf2f81a8e5a1b10f9`. Console: não testado.
 **Próxima tarefa:** o que os testes da V014 e da V015 no console mostrarem; depois coletor de lixo da UMR e otimização.
+
+## V015T — 30/12/2026
+**V015 no X360 Mobile (Android):** roda sem erros no registro, com tela preta. Não se repete no Xenia do PC, nem escondendo dele os recursos que faltam em GPUs de celular.
+**Feito:** tela de teste que mostra em qual etapa a imagem se perde; espera pela GPU de 10 s. Detalhes em `versions/V015T/README.md`.
+**XEX:** SHA-256 `3da1edadfba6fdeabd8ed29ff3f2f5cc7d8857852cfd15f76441f6b0ee42454c`.
+**Próxima tarefa:** ler a foto do teste no celular e corrigir a etapa que falhar.
