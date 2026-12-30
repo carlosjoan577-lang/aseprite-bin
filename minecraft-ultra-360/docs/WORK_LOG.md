@@ -238,3 +238,11 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** 213 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14, fotos dos blocos novos.
 **XEX:** SHA-256 `16ccd7706374264e95e7a4cc3b38698e58f0f34a89afd46b8516abd126c3e4d7`. Console: não testado.
 **Próxima tarefa:** mesa de encantamentos, poções e bigorna. Depois estruturas e aldeias, Nether e Fim; então, os mods.
+
+## V019 — 30/12/2026
+**V018 no console:** rodou no Xbox 360 real a 39–40 quadros por segundo parado em planície, com 19 no pior momento; 21,7 a 22,3 ms de processador por quadro e nenhuma espera pela placa de vídeo. Ao andar, chunks perto do jogador ficavam com o visual do terreno distante; a animação de comer estava errada.
+**Feito:** E-LITE como primeiro shader, ligado em Mods; chunks, malhas e terreno distante em duas linhas de trabalho; corte do que fica atrás dos morros; animação de comer refeita. Detalhes em `versions/V019/README.md`.
+**Defeito corrigido no caminho:** as linhas de trabalho nasciam com a lista de blocos de antes do FNaF e não desenhavam os blocos dele; há teste para isso.
+**Testes:** 224 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14.
+**XEX:** SHA-256 `ca69d37d443af11419f0fa7b831d00da016b9fe8c43b44f7c1a712c2ad8351fa`. Console: não testado.
+**Próxima tarefa:** medidas da V019 no console, com e sem shader. Depois mesa de encantamentos, poções e bigorna; estruturas, Nether e Fim; então, os mods.

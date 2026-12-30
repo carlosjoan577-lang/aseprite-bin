@@ -2,7 +2,7 @@
 
 Projeto de um jogo no estilo Minecraft para Xbox 360, com base no [Horizon](https://github.com/horizon-rust/horizon) e um sistema próprio para mods Java e mods do Horizon.
 
-**Estado: a V009T3 e a V013 rodaram num Xbox 360 a 60 quadros por segundo. A versão atual é a V018, testada só no PC e no Xenia; o console ainda não a viu.** Já dá para minerar, fabricar, sobreviver, construir no criativo e enfrentar criaturas, com redstone e som; faltam os mods.
+**Estado: a V009T3 e a V013 rodaram num Xbox 360 a 60 quadros por segundo; a V018 rodou nele a 39–40, com queda a 19 com o terreno distante. A versão atual é a V019, testada só no PC e no Xenia; o console ainda não a viu.** Já dá para minerar, fabricar, sobreviver, construir no criativo e enfrentar criaturas, com redstone e som; faltam os mods.
 
 - [V001](versions/V001/README.md): fundação
 - [V002](versions/V002/README.md): plataforma, controle e primeiros trechos do Horizon
@@ -17,6 +17,7 @@ Projeto de um jogo no estilo Minecraft para Xbox 360, com base no [Horizon](http
 - [V016](versions/V016/README.md): subsolo atual, terreno distante corrigido e predefinições de gráficos
 - [V017](versions/V017/README.md): vida, combate, clima, orbes, sono e fornalhas como no Java
 - [V018](versions/V018/README.md): escudo, encantamentos, oceanos, botes, chat e comandos
+- [V019](versions/V019/README.md): shaders (E-LITE), trabalho em outras linhas e corte por morros
 - [Auditoria](docs/AUDIT_PHASE_0.md)
 - [Comparação das bases](docs/BASELINE_COMPARISON.md)
 - [Proposta de arquitetura](ARCHITECTURE_PROPOSAL.md)

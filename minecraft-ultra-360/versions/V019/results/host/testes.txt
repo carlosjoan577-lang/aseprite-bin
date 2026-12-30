@@ -1,0 +1,10 @@
+jogo x86-64: 224 passaram, 0 falharam, 10 medidas ou procuras ignoradas
+jogo PowerPC (qemu, 7447a): 224 passaram, 0 falharam (rodado em grupos)
+trechos do Horizon: iguais ao original
+UMR: 300 resultados iguais ao Java real; plataforma, pacotes e xex.py confere: passaram
+lista da GPU nas regras do console, agora também com sombra, água e cópia da tela: 30180 pacotes, 2672 desenhos, 0 erros
+
+Tick do jogo, x86-64 desta máquina, média de 1000 (antes do corte no empurrão entre criaturas):
+mar 157 us com 40 criaturas; floresta 231 us com 78; neve 276 us com 100
+
+Por chunk, x86-64, trabalho que saiu da linha que desenha: gerar 1,6 a 3,4 ms; montar 1,5 a 4 ms; copiar vizinhos cerca de 1 ms; iluminar cerca de 0,3 ms
