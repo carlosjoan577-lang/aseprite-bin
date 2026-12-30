@@ -212,3 +212,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Feito:** escolha do modo de imagem ao abrir, guardada em arquivo; o modo 2 desenha sem corte. Detalhes em `versions/V015U/README.md`.
 **XEX:** SHA-256 `eddf9deb11af7dde8f61e594f834df460ba279d518ad8eee614c1157862ffe18`.
 **Próxima tarefa:** resultado do modo 2 no celular; se servir, levar a escolha para as opções da próxima versão.
+
+## V016 — 30/12/2026
+**V015U no X360 Mobile:** o modo 2 ficou verde e o jogo rodou, a 39–43 quadros por segundo nas fotos.
+**Feito:** subsolo atual (-64 a 319), terreno distante corrigido, predefinições de gráficos, modo do console como padrão. Detalhes em `versions/V016/README.md`.
+**Testes:** 171 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14; mundo da V015 aberto.
+**XEX:** SHA-256 `42452d013cce482172b55cb395a85024e2e231d2c6e762108a025c1230fcd6b4`. Console: não testado.
+**Próxima tarefa:** resultado da V016 no console, sobretudo tropeços ao andar por terreno novo; se houver, gerar chunks em outra linha de execução. Depois, coletor de lixo da UMR.
