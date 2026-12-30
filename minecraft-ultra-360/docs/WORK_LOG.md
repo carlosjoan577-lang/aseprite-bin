@@ -184,3 +184,12 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** jogo 150/150 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. O teste do Xenia passou a esperar 2 s depois de o mundo abrir: na primeira vez o emulador pausa cerca de 1 s ali (na segunda entrada não pausa). Console: NÃO TESTADO.
 **XEX:** `versions/V013/out/ultra360_v013.xex`, SHA-256 `ba36f1b2a98a0c72297f2fd645e43f3ed1a089439d5dbca9d16568503b44bb4e`.
 **Próxima tarefa:** o que o teste da V013 no console mostrar; depois otimização e coletor de lixo da UMR.
+
+## V014 — 30/12/2026
+**V013 no console:** funcionou. As fotos do teste mostram 60 quadros por segundo, 3,5 a 6,6 ms de processador, 226 a 328 desenhos e até 538 mil vértices. Estado da V013: REAL_XBOX_TESTED.
+**Feito:** abas dos mods sempre visíveis, configurações de vídeo, névoa e distância, brilho dos itens, lula, pernas dos humanoides, ícones, posição e caixas dos móveis do FNaF, inspeção de todos os colocáveis. Detalhes em `versions/V014/README.md`.
+**Comandos:** `./montar.sh`, `tests/jogo.sh`, `tests/umr.sh`, `tests/plataforma.sh`, `tests/pacote.py`, `tests/xenia.sh`.
+**Resultados:** 155 testes do jogo em x86-64 e em PowerPC emulado, UMR, plataforma, pacote e as 14 verificações do Xenia passaram. Console: não testada.
+**Problemas que ficam:** só as cadeiras do FNaF têm função, porque é o que o mod tem; escada de mão sem colisão; desempenho acima de 8 chunks sem medida no console.
+**XEX:** `versions/V014/out/ultra360_v014.xex`, SHA-256 `5d27a46c880a45b63635e752402ba777dd7261aad22d82430acd31fd5527ff9e`.
+**Próxima tarefa:** o que o teste da V014 no console mostrar; depois coletor de lixo da UMR e otimização.
