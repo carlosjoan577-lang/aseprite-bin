@@ -1,44 +1,33 @@
 #include "video.h"
 
-#include <vulkan4xenon.h>
-
 #include <cstring>
 
+#include "../gpu/gpu.h"
 #include "platform.h"
 #include "xsdk/log.h"
 
-extern "C" {
-#include "screen_shaders.h"
-}
-
 namespace {
 
-constexpr uint32_t kWidth = 1280, kHeight = 720, kFrameBytes = kWidth * kHeight * 4;
-constexpr uint32_t kFrames = 2, kMaxImages = 4;
-constexpr VkFormat kFormat = VK_FORMAT_B8G8R8A8_UNORM;  // the byte order of a draw::Target word
+constexpr uint32_t kWidth = 1280, kHeight = 720;
+constexpr uint32_t kMaxImages = 4;
+constexpr VkFormat kFormat = VK_FORMAT_B8G8R8A8_UNORM;
 constexpr uint64_t kTimeout = 5000000000;               // the Guide can hold a frame up for seconds
 constexpr VkImageSubresourceRange kWhole{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
 VkInstance instance;
-VkPhysicalDevice gpu;
+VkPhysicalDevice physical;
 VkDevice device;
 VkQueue queue;
 VkSwapchainKHR swapchain;
 VkRenderPass pass;
 VkFramebuffer framebuffers[kMaxImages];
-VkPipelineLayout layout;
-VkPipeline pipeline;
-VkDescriptorSet set;
-VkBuffer quad;
-VkImage texture;
+VkCommandPool pool;
 VkSemaphore acquired, drawn;
 
-struct Frame {  // one is painted by the CPU while the GPU may still read the other
-    VkBuffer staging;
-    uint8_t* pixels;
+struct Frame {  // one is recorded while the GPU may still draw the other
     VkCommandBuffer commands;
     VkFence done;
-} frames[kFrames];
+} frames[gpu::kTurns];
 uint32_t turn;
 
 const char* failed;
@@ -58,30 +47,6 @@ T make(VkStructureType type) {
     std::memset(&info, 0, sizeof info);
     info.sType = type;
     return info;
-}
-
-bool allocate(const VkMemoryRequirements& need, VkDeviceMemory& memory) {
-    auto info = make<VkMemoryAllocateInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO);
-    info.allocationSize = need.size;
-    info.memoryTypeIndex = 0;  // device local and host visible; the copy below only runs on the GPU from this type
-    TRY(vkAllocateMemory, device, &info, nullptr, &memory);
-    return true;
-}
-
-bool make_buffer(VkBufferUsageFlags usage, uint32_t size, VkBuffer& buffer, uint8_t*& data) {
-    auto info = make<VkBufferCreateInfo>(VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO);
-    info.size = size;
-    info.usage = usage;
-    TRY(vkCreateBuffer, device, &info, nullptr, &buffer);
-    VkMemoryRequirements need;
-    vkGetBufferMemoryRequirements(device, buffer, &need);
-    VkDeviceMemory memory;
-    if (!allocate(need, memory)) return false;
-    TRY(vkBindBufferMemory, device, buffer, memory, 0);
-    void* mapped;
-    TRY(vkMapMemory, device, memory, 0, VK_WHOLE_SIZE, 0, &mapped);
-    data = static_cast<uint8_t*>(mapped);
-    return true;
 }
 
 bool make_view(VkImage image, VkImageView& view) {
@@ -105,7 +70,7 @@ bool make_device() {
     info.ppEnabledExtensionNames = surface_extensions;
     TRY(vkCreateInstance, &info, nullptr, &instance);
     uint32_t count = 1;
-    TRY(vkEnumeratePhysicalDevices, instance, &count, &gpu);
+    TRY(vkEnumeratePhysicalDevices, instance, &count, &physical);
 
     const float priority = 1;
     auto queue_info = make<VkDeviceQueueCreateInfo>(VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO);
@@ -117,7 +82,7 @@ bool make_device() {
     device_info.pQueueCreateInfos = &queue_info;
     device_info.enabledExtensionCount = 1;
     device_info.ppEnabledExtensionNames = &swapchain_extension;
-    TRY(vkCreateDevice, gpu, &device_info, nullptr, &device);
+    TRY(vkCreateDevice, physical, &device_info, nullptr, &device);
     vkGetDeviceQueue(device, 0, 0, &queue);
     return true;
 }
@@ -126,7 +91,7 @@ bool make_pass() {
     VkAttachmentDescription screen{};
     screen.format = kFormat;
     screen.samples = VK_SAMPLE_COUNT_1_BIT;
-    screen.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // the frame covers it
+    screen.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     screen.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     screen.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     screen.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -147,10 +112,10 @@ bool make_pass() {
 bool make_swapchain() {
     uint32_t count = 1;
     VkDisplayPropertiesKHR display;
-    TRY(vkGetPhysicalDeviceDisplayPropertiesKHR, gpu, &count, &display);
+    TRY(vkGetPhysicalDeviceDisplayPropertiesKHR, physical, &count, &display);
     count = 1;
     VkDisplayModePropertiesKHR mode;
-    TRY(vkGetDisplayModePropertiesKHR, gpu, display.display, &count, &mode);
+    TRY(vkGetDisplayModePropertiesKHR, physical, display.display, &count, &mode);
     auto surface_info = make<VkDisplaySurfaceCreateInfoKHR>(VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR);
     surface_info.displayMode = mode.displayMode;
     surface_info.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -191,144 +156,14 @@ bool make_swapchain() {
     return true;
 }
 
-bool make_texture() {
-    auto info = make<VkImageCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO);
-    info.imageType = VK_IMAGE_TYPE_2D;
-    info.format = kFormat;
-    info.extent = {kWidth, kHeight, 1};
-    info.mipLevels = 1;
-    info.arrayLayers = 1;
-    info.samples = VK_SAMPLE_COUNT_1_BIT;
-    info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    TRY(vkCreateImage, device, &info, nullptr, &texture);
-    VkMemoryRequirements need;
-    vkGetImageMemoryRequirements(device, texture, &need);
-    VkDeviceMemory memory;
-    if (!allocate(need, memory)) return false;
-    TRY(vkBindImageMemory, device, texture, memory, 0);
-    VkDescriptorImageInfo sampled{};
-    sampled.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    if (!make_view(texture, sampled.imageView)) return false;
-    auto sampler = make<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
-    sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    TRY(vkCreateSampler, device, &sampler, nullptr, &sampled.sampler);  // nearest: one texel is one pixel
-
-    VkDescriptorSetLayoutBinding binding{};
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    auto set_info = make<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
-    set_info.bindingCount = 1;
-    set_info.pBindings = &binding;
-    VkDescriptorSetLayout set_layout;
-    TRY(vkCreateDescriptorSetLayout, device, &set_info, nullptr, &set_layout);
-    auto layout_info = make<VkPipelineLayoutCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
-    layout_info.setLayoutCount = 1;
-    layout_info.pSetLayouts = &set_layout;
-    TRY(vkCreatePipelineLayout, device, &layout_info, nullptr, &layout);
-
-    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
-    auto pool_info = make<VkDescriptorPoolCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO);
-    pool_info.maxSets = 1;
-    pool_info.poolSizeCount = 1;
-    pool_info.pPoolSizes = &size;
-    VkDescriptorPool pool;
-    TRY(vkCreateDescriptorPool, device, &pool_info, nullptr, &pool);
-    auto set_allocate = make<VkDescriptorSetAllocateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO);
-    set_allocate.descriptorPool = pool;
-    set_allocate.descriptorSetCount = 1;
-    set_allocate.pSetLayouts = &set_layout;
-    TRY(vkAllocateDescriptorSets, device, &set_allocate, &set);
-    auto write = make<VkWriteDescriptorSet>(VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET);
-    write.dstSet = set;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &sampled;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
-    return true;
-}
-
-bool make_shader(const uint32_t* spirv, size_t size, VkShaderModule& module) {
-    auto info = make<VkShaderModuleCreateInfo>(VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO);
-    info.codeSize = size;
-    info.pCode = spirv;
-    TRY(vkCreateShaderModule, device, &info, nullptr, &module);
-    return true;
-}
-
-bool make_pipeline() {
-    static const float corners[6][6] = {
-        {-1, -1, 0, 1, 0, 0}, {1, -1, 0, 1, 1, 0}, {-1, 1, 0, 1, 0, 1},
-        {1, -1, 0, 1, 1, 0},  {1, 1, 0, 1, 1, 1},  {-1, 1, 0, 1, 0, 1},
-    };
-    uint8_t* vertices;
-    if (!make_buffer(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, sizeof corners, quad, vertices)) return false;
-    std::memcpy(vertices, corners, sizeof corners);
-
-    VkPipelineShaderStageCreateInfo stages[2] = {
-        make<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO),
-        make<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO)};
-    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[0].pName = stages[1].pName = "main";
-    if (!make_shader(screen_vert_spirv, SCREEN_VERT_SPIRV_BYTES, stages[0].module) ||
-        !make_shader(screen_frag_spirv, SCREEN_FRAG_SPIRV_BYTES, stages[1].module)) return false;
-
-    const VkVertexInputBindingDescription binding{0, sizeof corners[0], VK_VERTEX_INPUT_RATE_VERTEX};
-    const VkVertexInputAttributeDescription attributes[] = {{0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0},
-                                                            {1, 0, VK_FORMAT_R32G32_SFLOAT, 16}};
-    auto input = make<VkPipelineVertexInputStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
-    input.vertexBindingDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &binding;
-    input.vertexAttributeDescriptionCount = 2;
-    input.pVertexAttributeDescriptions = attributes;
-    auto assembly =
-        make<VkPipelineInputAssemblyStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO);
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    const VkViewport area{0, 0, float(kWidth), float(kHeight), 0, 1};
-    const VkRect2D scissor{{0, 0}, {kWidth, kHeight}};
-    auto viewport = make<VkPipelineViewportStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO);
-    viewport.viewportCount = viewport.scissorCount = 1;
-    viewport.pViewports = &area;
-    viewport.pScissors = &scissor;
-    auto raster = make<VkPipelineRasterizationStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO);
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_NONE;
-    raster.lineWidth = 1;
-    auto samples = make<VkPipelineMultisampleStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO);
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineColorBlendAttachmentState opaque{};
-    opaque.colorWriteMask = 0xF;
-    auto blend = make<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
-    blend.attachmentCount = 1;
-    blend.pAttachments = &opaque;
-
-    auto info = make<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
-    info.stageCount = 2;
-    info.pStages = stages;
-    info.pVertexInputState = &input;
-    info.pInputAssemblyState = &assembly;
-    info.pViewportState = &viewport;
-    info.pRasterizationState = &raster;
-    info.pMultisampleState = &samples;
-    info.pColorBlendState = &blend;
-    info.layout = layout;
-    info.renderPass = pass;
-    TRY(vkCreateGraphicsPipelines, device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline);
-    return true;
-}
-
 bool make_frames() {
     auto pool_info = make<VkCommandPoolCreateInfo>(VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO);
     pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    VkCommandPool pool;
     TRY(vkCreateCommandPool, device, &pool_info, nullptr, &pool);
     auto semaphore = make<VkSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
     TRY(vkCreateSemaphore, device, &semaphore, nullptr, &acquired);
     TRY(vkCreateSemaphore, device, &semaphore, nullptr, &drawn);
     for (Frame& f : frames) {
-        if (!make_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, kFrameBytes, f.staging, f.pixels)) return false;
         auto commands = make<VkCommandBufferAllocateInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO);
         commands.commandPool = pool;
         commands.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -341,70 +176,35 @@ bool make_frames() {
     return true;
 }
 
-void move(VkCommandBuffer c, VkAccessFlags from, VkAccessFlags to, VkImageLayout before, VkImageLayout after,
-          VkPipelineStageFlags first, VkPipelineStageFlags then) {
-    auto barrier = make<VkImageMemoryBarrier>(VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
-    barrier.srcAccessMask = from;
-    barrier.dstAccessMask = to;
-    barrier.oldLayout = before;
-    barrier.newLayout = after;
-    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = texture;
-    barrier.subresourceRange = kWhole;
-    vkCmdPipelineBarrier(c, first, then, 0, 0, nullptr, 0, nullptr, 1, &barrier);
-}
-
-bool record(const Frame& f, uint32_t image) {
+bool record(const Frame& f, uint32_t image, const float* back) {
     VkCommandBuffer c = f.commands;
     auto begin = make<VkCommandBufferBeginInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     TRY(vkBeginCommandBuffer, c, &begin);
-    move(c, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-    VkBufferImageCopy copy{};
-    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    copy.imageExtent = {kWidth, kHeight, 1};
-    vkCmdCopyBufferToImage(c, f.staging, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-    move(c, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    VkClearValue clear;
+    std::memcpy(clear.color.float32, back, sizeof clear.color.float32);
     auto info = make<VkRenderPassBeginInfo>(VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO);
     info.renderPass = pass;
     info.framebuffer = framebuffers[image];
     info.renderArea.extent = {kWidth, kHeight};
+    info.clearValueCount = 1;
+    info.pClearValues = &clear;
     vkCmdBeginRenderPass(c, &info, VK_SUBPASS_CONTENTS_INLINE);
-    vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-    vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-    const VkDeviceSize start = 0;
-    vkCmdBindVertexBuffers(c, 0, 1, &quad, &start);
-    vkCmdDraw(c, 6, 1, 0, 0);
+    gpu::draw(turn, c);
     vkCmdEndRenderPass(c);
     TRY(vkEndCommandBuffer, c);
     return true;
 }
 
-// Scaled to the screen by nearest texel where the target is smaller. memcpy, as this memory takes no merged stores.
-void upload(uint8_t* pixels, const draw::Target& t) {
-    if (uint32_t(t.w) == kWidth && uint32_t(t.h) == kHeight) {
-        std::memcpy(pixels, t.px.data(), kFrameBytes);
-        return;
-    }
-    static uint32_t row[kWidth];
-    for (uint32_t y = 0; y < kHeight; ++y) {
-        const uint32_t* src = &t.px[size_t(y * uint32_t(t.h) / kHeight) * size_t(t.w)];
-        for (uint32_t x = 0; x < kWidth; ++x) row[x] = src[x * uint32_t(t.w) / kWidth];
-        std::memcpy(pixels + y * sizeof row, row, sizeof row);
-    }
-}
-
-bool show(const draw::Target& t) {
+bool show(ui::Menu* menu, const ui::Stream* const* streams, int count, const float* back) {
+    turn = (turn + 1) % gpu::kTurns;
     Frame& f = frames[turn];
-    turn = (turn + 1) % kFrames;
     TRY(vkWaitForFences, device, 1, &f.done, VK_TRUE, kTimeout);
+    if (!gpu::prepare(turn, menu, streams, count)) { failed = gpu::error(); return false; }
     TRY(vkResetFences, device, 1, &f.done);
-    upload(f.pixels, t);
     uint32_t image;
     TRY(vkAcquireNextImageKHR, device, swapchain, kTimeout, acquired, VK_NULL_HANDLE, &image);
-    if (!record(f, image)) return false;
+    if (!record(f, image, back)) return false;
     const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     auto submit = make<VkSubmitInfo>(VK_STRUCTURE_TYPE_SUBMIT_INFO);
     submit.waitSemaphoreCount = submit.signalSemaphoreCount = submit.commandBufferCount = 1;
@@ -425,12 +225,13 @@ bool show(const draw::Target& t) {
 }  // namespace
 
 const char* video::init() {
-    return make_device() && make_pass() && make_swapchain() && make_texture() && make_pipeline() && make_frames() ? nullptr
-                                                                                                                  : failed;
+    gpu::report = [](const char* what, int code) { xsdk_log_write("video: %s returned %d", what, code); };
+    if (!make_device() || !make_pass() || !make_swapchain() || !make_frames()) return failed;
+    return gpu::init({physical, device, queue, pool, pass});
 }
 
-void video::present(const draw::Target& t) {
-    if (show(t)) return;
+void video::present(ui::Menu* menu, const ui::Stream* const* streams, int count, const float* back) {
+    if (show(menu, streams, count, back)) return;
     platform::show_error = nullptr;  // there is no screen to show it on
     platform::fatal("the display stopped working:", failed);
 }

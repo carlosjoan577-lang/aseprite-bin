@@ -1,7 +1,6 @@
 #include "platform.h"
 
 #include <fcntl.h>
-#include <semaphore.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -17,24 +16,10 @@
 
 namespace {
 
-constexpr int kWorkers = 2;
 constexpr size_t kLargePage = 0x10000;
 constexpr size_t kReadStep = 1u << 20;
 
-sem_t work_ready[kWorkers], work_done;
-void (*work_body)(void*);
-void* work_arg;
-bool workers;
-
-uint32_t worker(void* ready) {
-    for (;;) {
-        while (sem_wait(static_cast<sem_t*>(ready)) != 0) {}
-        work_body(work_arg);
-        sem_post(&work_done);
-    }
-}
-
-// 64 KB pages where the kernel gives them, as painting reads all over the packs.
+// 64 KB pages where the kernel gives them, as the game reads all over the packs.
 uint8_t* reserve(size_t size) {
     void* base = nullptr;
     uint32_t bytes = uint32_t((size + kLargePage - 1) & ~(kLargePage - 1));
@@ -63,25 +48,6 @@ uint64_t platform::now_ns() {
 
 void platform::sleep_ms(uint32_t ms) { (void)xsdk_thread_sleep(ms); }
 
-bool platform::start_workers() {
-    if (sem_init(&work_done, 0, 0) != 0) return false;
-    for (int i = 0; i < kWorkers; ++i) {
-        HANDLE thread;
-        // one per core besides the main thread's: hardware threads 2 and 4
-        if (sem_init(&work_ready[i], 0, 0) != 0 ||
-            !NT_SUCCESS(xsdk_thread_create_on(&thread, 0, worker, &work_ready[i], uint32_t(2 + 2 * i)))) return false;
-    }
-    return workers = true;
-}
-
-void platform::parallel(void (*body)(void*), void* arg) {
-    work_body = body;
-    work_arg = arg;
-    for (int i = 0; workers && i < kWorkers; ++i) sem_post(&work_ready[i]);
-    body(arg);
-    for (int i = 0; workers && i < kWorkers; ++i) while (sem_wait(&work_done) != 0) {}
-}
-
 uint8_t* platform::load_file(const char* path, size_t& size) {
     xsdk_log_write("loading %s", path);
     int file = open(path, O_RDONLY);
@@ -98,4 +64,71 @@ uint8_t* platform::load_file(const char* path, size_t& size) {
     }
     close(file);
     return data;
+}
+
+int platform::open_file(const char* path) {
+    const int file = open(path, O_RDONLY);
+    if (file < 0) fatal("file not found", path);
+    return file;
+}
+
+bool platform::read_at(int file, uint64_t at, uint8_t* out, size_t size) {
+    if (lseek(file, off_t(at), SEEK_SET) != off_t(at)) return false;
+    while (size) {
+        const ssize_t n = read(file, out, size < kReadStep ? size : kReadStep);
+        if (n <= 0) return false;
+        out += n;
+        size -= size_t(n);
+    }
+    return true;
+}
+
+// Two files take turns, so that one whole save is always there: magic, count, size, sum, data; words big-endian.
+namespace {
+
+const char* const kSaves[2] = {"game:/save0.bin", "game:/save1.bin"};
+constexpr uint32_t kSaveMagic = 0x53445331;  // SDS1
+struct SaveHead { uint32_t magic, count, size, sum; };
+uint32_t saves;  // how many were written, over all runs
+
+uint32_t sum_of(const uint8_t* d, size_t n) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; ++i) h = (h ^ d[i]) * 16777619u;
+    return h;
+}
+
+bool read_save(const char* path, SaveHead& head, std::vector<uint8_t>& data) {
+    const int file = open(path, O_RDONLY);
+    if (file < 0) return false;
+    bool good = platform::read_at(file, 0, reinterpret_cast<uint8_t*>(&head), sizeof head) && head.magic == kSaveMagic && head.size <= (4u << 20);
+    if (good) {
+        data.resize(head.size);
+        good = platform::read_at(file, sizeof head, data.data(), head.size) && sum_of(data.data(), data.size()) == head.sum;
+    }
+    close(file);
+    return good;
+}
+
+}  // namespace
+
+std::vector<uint8_t> platform::load_save() {
+    std::vector<uint8_t> best, data;
+    for (const char* path : kSaves) {
+        SaveHead head;
+        if (!read_save(path, head, data)) continue;
+        if (best.empty() || head.count > saves) { saves = head.count; best = data; }
+    }
+    return best;
+}
+
+bool platform::store_save(const std::vector<uint8_t>& data) {
+    const char* path = kSaves[(saves + 1) % 2];
+    const SaveHead head{kSaveMagic, saves + 1, uint32_t(data.size()), sum_of(data.data(), data.size())};
+    const int file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (file < 0) return false;
+    bool good = write(file, &head, sizeof head) == ssize_t(sizeof head) && write(file, data.data(), data.size()) == ssize_t(data.size());
+    good = fsync(file) == 0 && good;
+    good = close(file) == 0 && good;
+    if (good) ++saves;
+    return good;
 }

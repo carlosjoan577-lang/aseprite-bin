@@ -475,13 +475,13 @@ std::vector<Gradient> gradients;                     // made by scripts
 struct Tone { float pitch = 1; bool mute = false; };
 std::vector<std::pair<uint32_t, Tone>> tones;  // sources whose pitch or mute was changed
 Tone& tone(uint32_t p) { for (auto& t : tones) if (t.first == p) return t.second; if (tones.size() > 256) tones.erase(tones.begin()); tones.push_back({p, {}}); return tones.back().second; }
-void emit(uint32_t source, uint64_t clip, float volume, bool loop, float delay = 0) {
+void emit(uint32_t source, uint64_t clip, float volume, bool loop, float delay = 0, bool restart = false) {
     Ref r = look(clip);
     Tone t;
     for (auto& k : tones) if (k.first == source) t = k.second;
     if (r.type != kClipRef || (t.mute && !loop)) return;
     Voice v{r.index, t.mute ? 0 : volume, t.pitch};
-    v.loop = loop; v.source = source; v.delay = delay;
+    v.loop = loop; v.source = source; v.delay = delay; v.restart = restart;
     voices.push_back(v);
     trace("sound", -1, dec(r.index));
 }
@@ -497,7 +497,7 @@ void wake(const std::vector<int>& roots) {
     physics_on(nodes);
     for (int k : nodes)
         for (int c : objs[k].comps) {
-            if (comps[c].kind == kAudio && comps[c].flags & kEnabled && comps[c].aux[3]) { if (menu->live) emit(comps[c].ptr, comps[c].aux[0], asf(comps[c].aux[1]), comps[c].aux[2]); }
+            if (comps[c].kind == kAudio && comps[c].flags & kEnabled && comps[c].aux[3]) { if (menu->live) emit(comps[c].ptr, comps[c].aux[0], asf(comps[c].aux[1]), comps[c].aux[2], 0, true); }
             else if (comps[c].kind == kParticles) { if (menu->live) particles_awake(c); }
             else if (comps[c].kind == kSlider && menu->live) slider_show(c);
         }
@@ -2521,8 +2521,9 @@ bool hot(float x, float y, float& cx, float& cy) {
     return true;
 }
 
-void targets(std::vector<std::pair<float, float>>& out) {
-    out.clear();
+// on(component, x, y) for all that a finger could press, until it returns false
+template <class F>
+static void each_target(F on) {
     for (size_t i = 0; i < comps.size(); ++i) {
         const Comp& c = comps[i];
         if (c.node < 0 || !(c.flags & kEnabled)) continue;
@@ -2543,9 +2544,33 @@ void targets(std::vector<std::pair<float, float>>& out) {
         if (x < 0 || y < 0 || x >= 1280 || y >= 720) continue;
         if (box) { const Comp* k = h::collider_at(x, y); if (!k || k->node != c.node) continue; int n = menu->hit(x, y, blocks, nullptr); if (n >= 0 && handler(n) >= 0 && comps[handler(n)].node != c.node) continue; }
         else { int n = menu->hit(x, y, blocks, nullptr); if (handler(n) != int(i)) continue; }
-        out.push_back({x, y});
+        if (!on(c, x, y)) return;
     }
 }
+
+void targets(std::vector<std::pair<float, float>>& out) {
+    out.clear();
+    each_target([&](const Comp&, float x, float y) { out.push_back({x, y}); return true; });
+}
+
+bool playing() {
+    if (!fighting()) return false;
+    bool free = true;
+    each_target([&](const Comp& c, float, float) { return free = !std::strcmp(menu->nodes[c.node].name, "Pause Button"); });
+    return free;
+}
+
+static bool click_on(const char* name) {
+    for (size_t i = 0; i < comps.size(); ++i) {
+        const Comp& c = comps[i];
+        if (c.kind != kButton || c.node < 0 || !(c.flags & kEnabled) || std::strcmp(menu->nodes[c.node].name, name) || !menu->visible(c.node)) continue;
+        click(int(i));
+        return true;
+    }
+    return false;
+}
+bool pause() { return click_on("Pause Button"); }
+bool unpause() { return fighting() && click_on("PausePanel Unpause"); }
 
 void buttons() {
     for (const Comp& c : comps) if ((c.kind == kButton || c.kind == kCollider) && c.node >= 0 && menu->visible(c.node) && c.flags & kEnabled && (c.kind == kButton || !menu->live)) report(("button " + path(c.node)).c_str());
@@ -2865,26 +2890,7 @@ int music(float& volume) {
 
 void resume() { open_scene(1, false); }
 
-Fight fight() {
-    auto name = [](const char* kind, int index) -> const char* {
-        const Table& t = tables[kConst];
-        size_t n = std::strlen(kind);
-        for (uint32_t i = 0; index > 0 && i < t.rows; ++i)
-            if (!std::strncmp(text(t[i][0]), kind, n) && int(t[i][1]) == index) return text(t[i][0]) + n;
-        return nullptr;
-    };
-    Fight f{nullptr, {name("fight.weapon.", pref("weaponB", 0)), name("fight.weapon.", pref("weaponR", 0))}, {true, false}};
-    uint32_t k = klass("MapManagerAddress");
-    for (const Comp& c : comps)
-        if (c.klass == k && c.node >= 0 && !r32(c.ptr + 76)) f.arena = name("fight.arena.", int(r32(c.ptr + 72)));
-    // "type" is an int[4] by player: 0 is a person; stored one little-endian word per line after the header
-    if (const Pref* p = find_pref("es3:type")) {
-        size_t at = p->text.find('\n');
-        for (int i = 0; i < 2 && at != std::string::npos && at + 9 <= p->text.size(); ++i, at = p->text.find('\n', at + 1))
-            f.human[i] = p->text.compare(at + 1, 8, "00000000") == 0;
-    }
-    return f;
-}
+void shuffle(uint32_t dice) { if (dice) seed = dice; }
 
 const char* scene() { return next_scene.empty() ? nullptr : next_scene.c_str(); }
 int pref(const char* k, int def) { Pref* p = find_pref(k); return p && p->type == 0 ? int(p->value) : def; }

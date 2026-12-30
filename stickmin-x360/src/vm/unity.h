@@ -43,7 +43,7 @@ struct Object {  // what ui::Node does not know about a GameObject
     Quat q;                            // local rotation
 };
 
-struct Voice { int clip; float volume, pitch = 1; bool loop = false, stop = false; uint32_t source = 0; float delay = 0; };  // stop: silences the source
+struct Voice { int clip; float volume, pitch = 1; bool loop = false, stop = false; uint32_t source = 0; float delay = 0; bool restart = false; };  // stop: silences the source; restart: ends what it was playing
 
 // Takes over the scene. Null on success.
 const char* start(ui::Menu& menu);
@@ -58,6 +58,9 @@ std::vector<Voice>& sounds();  // one-shots started since the last call; the mix
 int music(float& volume);      // clip index, -1 when silent
 const char* scene();           // scene requested by the game that is not part of the port, null otherwise
 bool fighting();
+bool playing();                 // in a fight with nothing to press but the pause button
+bool pause();
+bool unpause();
 bool ad();          // a button of the menu asked for a video; ad_done() after it pays the reward
 void ad_done();
 void buttons();  // reports what press() can reach
@@ -65,12 +68,6 @@ bool poke(const char* klass, uint32_t offset, uint32_t value);  // a field of th
 bool peek(const char* klass, uint32_t offset, uint32_t& value);
 void resume();                 // load the menu scene
 
-struct Fight {                 // what the player chose; names as tools/xpack.py writes them
-    const char* arena;         // null: random, or an arena the pack does not have
-    const char* weapon[2];     // left, right; null: random
-    bool human[2];
-};
-Fight fight();
 int pref(const char* key, int def);
 
 void dump();  // host tests: reports the state of every object
@@ -78,6 +75,7 @@ void dump();  // host tests: reports the state of every object
 extern bool (*save)(const uint8_t* data, size_t size);  // persists PlayerPrefs; may be null
 bool restore(const uint8_t* data, size_t size);
 extern uint32_t language;   // UnityEngine.SystemLanguage
+void shuffle(uint32_t dice);   // what Random starts from
 extern uint64_t now_ticks;  // System.DateTime ticks of the console clock at start
 extern bool fixed_random;   // tests: Random.Range returns its lower bound
 

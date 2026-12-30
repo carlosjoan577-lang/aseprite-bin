@@ -4,7 +4,12 @@
 #include <string>
 #include <vector>
 
-#include "draw.h"
+namespace draw {
+struct Target {  // linear, in Xenos framebuffer word order (B<<24 | G<<16 | R<<8)
+    int w, h;
+    std::vector<uint32_t> px;
+};
+}  // namespace draw
 
 // Scene graph of the original menu (XPM1, written by tools/xmenu.py) and its software renderer.
 namespace ui {
@@ -34,6 +39,7 @@ struct Line { size_t from, to; float width; };
 struct Corner { float x, y, u, v; uint8_t color[4]; };  // colour: R, G, B, A, premultiplied
 struct TextStyle { float face[4], line[4], under[4], scale, bias, outline, soft, outline_alpha, uscale, ubias, has_under, ux, uy, alpha, zero; };
 struct Batch { int image, font, style; Clip clip; uint32_t first, count; };  // image -1 and font -1: plain colour
+constexpr int kFilm = -2;  // Batch::image: the picture given to gpu::film
 struct Stream {
     std::vector<Corner> corners;
     std::vector<Batch> batches;

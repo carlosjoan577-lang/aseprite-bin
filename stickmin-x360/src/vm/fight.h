@@ -604,8 +604,8 @@ H(a_set_pitch) { tone(uint32_t(c.x[0])).pitch = gs(c, 0); }
 H(a_mute) { tone(uint32_t(c.x[0])).mute = b(c, 1); if (b(c, 1)) voices.push_back({-1, 0, 1, false, true, uint32_t(c.x[0])}); }
 H(a_shot) { emit(uint32_t(c.x[0]), c.x[1], asf(comp_of(c.x[0]).aux[1]), false); }
 H(a_shot_v) { emit(uint32_t(c.x[0]), c.x[1], asf(comp_of(c.x[0]).aux[1]) * gs(c, 0), false); }
-H(a_play) { Comp& k = comp_of(c.x[0]); emit(k.ptr, k.aux[0], asf(k.aux[1]), k.aux[2]); }
-H(a_play_later) { Comp& k = comp_of(c.x[0]); emit(k.ptr, k.aux[0], asf(k.aux[1]), k.aux[2], gs(c, 0)); }
+H(a_play) { Comp& k = comp_of(c.x[0]); emit(k.ptr, k.aux[0], asf(k.aux[1]), k.aux[2], 0, true); }
+H(a_play_later) { Comp& k = comp_of(c.x[0]); emit(k.ptr, k.aux[0], asf(k.aux[1]), k.aux[2], gs(c, 0), true); }
 H(a_stop) { voices.push_back({-1, 0, 1, false, true, uint32_t(c.x[0])}); }
 H(a_volume) { Comp& k = comp_of(c.x[0]); k.aux[1] = asu(gs(c, 0)); if (k.aux[2]) { Voice v{-1, gs(c, 0)}; v.source = k.ptr; voices.push_back(v); } }  // a loop follows its source
 H(a_length) { Ref r = look(c.x[0]); retf(c, r.type == kClipRef ? float(tables[kAudio][uint32_t(r.index)][1]) / 48000 : 0); }

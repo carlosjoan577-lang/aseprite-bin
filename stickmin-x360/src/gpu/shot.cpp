@@ -132,13 +132,12 @@ const char* start() {
 
 }  // namespace
 
-const char* gpu::shot(ui::Menu& menu, draw::Target& t) {
+const char* gpu::shot(ui::Menu& menu, draw::Target& t, const ui::Stream* one) {
     static const char* bad = start();
     if (bad) return bad;
     static ui::Stream stream;
     static uint32_t turn;
-    menu.record(stream);
-    const ui::Stream* one = &stream;
+    if (!one) { menu.record(stream); one = &stream; }
     turn = (turn + 1) % kTurns;
     if (!prepare(turn, &menu, &one, 1)) return error();
     auto begin = make<VkCommandBufferBeginInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);

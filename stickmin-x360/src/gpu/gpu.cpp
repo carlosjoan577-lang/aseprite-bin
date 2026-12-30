@@ -60,6 +60,7 @@ struct Turn {
 } turns[gpu::kTurns];
 
 uint32_t now;  // frames prepared
+struct { const uint8_t* blocks; uint32_t w, h; } reel;
 gpu::Stats counted;
 const char* failed;
 
@@ -343,6 +344,33 @@ int letters(const ui::Font& f) {
     return upload(key, uint32_t(f.w), uint32_t(f.h), 1, VK_FORMAT_R8_UNORM, 1, at);
 }
 
+// A texture for each turn, written anew: the GPU may still read the other.
+int picture_of_film(uint32_t turn) {
+    static uint32_t w[gpu::kTurns], h[gpu::kTurns];
+    const uint64_t key = 2 + turn;
+    int slot = find(key);
+    if (!reel.blocks) return slot;
+    if (slot >= 0 && (w[turn] != reel.w || h[turn] != reel.h)) { drop(slot); slot = -1; }
+    VkDeviceSize at;
+    const size_t size = size_t(reel.w) * reel.h / 2;
+    uint8_t* out = stage(size, at);
+    if (!out) return -1;
+    std::memcpy(out, reel.blocks, size);
+    reel.blocks = nullptr;
+    if (slot < 0) { w[turn] = reel.w; h[turn] = reel.h; return upload(key, reel.w, reel.h, 1, VK_FORMAT_BC1_RGB_UNORM_BLOCK, 8, at); }
+    const VkImage image = textures[size_t(slot)].image;
+    move(image, 1, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy copy{};
+    copy.bufferOffset = at;
+    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.imageExtent = {reel.w, reel.h, 1};
+    vkCmdCopyBufferToImage(loader, staging, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    move(image, 1, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    return slot;
+}
+
 bool make_layout() {
     auto s = make<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
     s.magFilter = s.minFilter = VK_FILTER_LINEAR;
@@ -494,7 +522,7 @@ bool gpu::prepare(uint32_t turn, ui::Menu* menu, const ui::Stream* const* stream
         t.styles.insert(t.styles.end(), s.styles.begin(), s.styles.end());
         for (const ui::Batch& b : s.batches) {
             if (b.first >= n || b.clip.x0 >= b.clip.x1 || b.clip.y0 >= b.clip.y1) continue;
-            const int x = b.image >= 0 && menu ? picture(*menu, b.image) : b.font >= 0 && menu ? letters(menu->fonts[size_t(b.font)]) : white;
+            const int x = b.image == ui::kFilm ? picture_of_film(turn) : b.image >= 0 && menu ? picture(*menu, b.image) : b.font >= 0 && menu ? letters(menu->fonts[size_t(b.font)]) : white;
             if (x < 0) continue;
             Call c{x, b.font >= 0 ? styles + b.style : -1, {{b.clip.x0, b.clip.y0}, {uint32_t(b.clip.x1 - b.clip.x0), uint32_t(b.clip.y1 - b.clip.y0)}},
                    corners + b.first, std::min(b.count, n - b.first)};
@@ -532,5 +560,6 @@ void gpu::draw(uint32_t turn, VkCommandBuffer c) {
     }
 }
 
+void gpu::film(const uint8_t* blocks, uint32_t w, uint32_t h) { reel = {blocks, w, h}; }
 const char* gpu::error() { return failed; }
 gpu::Stats gpu::stats() { return counted; }

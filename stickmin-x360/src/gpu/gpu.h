@@ -15,6 +15,8 @@ const char* init(const Device& d);  // null, or the call that failed
 // Copies the frame's triangles and brings in the pictures it needs. The GPU must be done with the last frame of the
 // same turn. menu may be null when the streams only hold plain triangles.
 bool prepare(uint32_t turn, ui::Menu* menu, const ui::Stream* const* streams, int count);
+// The picture behind ui::kFilm for the next frame prepared: BC1 blocks, multiples of 4 on each side.
+void film(const uint8_t* blocks, uint32_t w, uint32_t h);
 void draw(uint32_t turn, VkCommandBuffer c);  // inside the render pass
 const char* error();
 Stats stats();

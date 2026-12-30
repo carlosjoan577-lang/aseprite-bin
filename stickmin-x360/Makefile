@@ -1,11 +1,10 @@
-# make xex | host | check   PACK=stick.xpk MENU=menu.xpk CODE=code.xpk GEN=dir with the sources written by the exporter
+# make xex | host | package | check   DATA=dir written by tools/vm/export.sh
 BOX2D_DIR ?= third_party/box2d
 BOX2D_TAG := v2.4.1
 OUT       ?= build
-PACK      ?= stick.xpk
-MENU      ?= menu.xpk
-CODE      ?= code.xpk
-GEN       ?= gen
+DATA      ?= work/pk
+GEN       ?= $(DATA)/gen
+PACKS     := $(addprefix $(DATA)/,menu.xpk code.xpk art.xpk sound.xpk)
 
 # Checkouts of https://github.com/xenosworks/xsdk and https://github.com/xenosworks/vulkan4xenon, and the compiler
 # that xSDK's tools/toolchain/build.sh installs.
@@ -21,8 +20,8 @@ B2SRC  = $(shell find $(BOX2D_DIR)/src -name '*.cpp' ! -path '*/rope/*')
 
 .PHONY: xex host ppc check package clean
 xex: $(OUT)/default.xex
-host: $(OUT)/stick-host $(OUT)/menu-host
-ppc: $(OUT)/stick-ppc
+host: $(OUT)/menu-host $(OUT)/menu-vulkan
+ppc: $(OUT)/menu-ppc
 
 $(BOX2D_DIR)/include/box2d/box2d.h:
 	git clone --depth 1 --branch $(BOX2D_TAG) https://github.com/erincatto/box2d $(BOX2D_DIR)
@@ -49,14 +48,11 @@ $(eval $(call objs,host,$(CXX),,ar))
 $(eval $(call objs,ppc,$(PPC_PREFIX)g++,,$(PPC_PREFIX)ar))
 $(eval $(call objs,xex,$(XPREFIX)g++,$(XEXFLAGS),$(XPREFIX)ar))
 
-HOSTOBJ := pack.o sim.o draw.o main_host.o detmath.o libbox2d.a
 WRAP    := -Wl,--wrap=sinf,--wrap=cosf,--wrap=sincosf,--wrap=atan2f,--wrap=expf
 VMOBJ   := ui.o vm/vm.o vm/unity.o $(addprefix gen/,$(notdir $(patsubst %.cpp,%.o,$(wildcard $(GEN)/*.cpp))))
 $(OUT)/menu-host: $(addprefix $(OUT)/host/,menu_host.o detmath.o $(VMOBJ) libbox2d.a)
 	$(CXX) $(WRAP) $^ -o $@
-$(OUT)/stick-host: $(addprefix $(OUT)/host/,$(HOSTOBJ))
-	$(CXX) $(WRAP) $^ -o $@
-$(OUT)/stick-ppc: $(addprefix $(OUT)/ppc/,$(HOSTOBJ))
+$(OUT)/menu-ppc: $(addprefix $(OUT)/ppc/,menu_host.o detmath.o $(VMOBJ) libbox2d.a)
 	$(PPC_PREFIX)g++ -static $(WRAP) $^ -o $@
 
 # --- the XEX, on xSDK and Vulkan4Xenon
@@ -91,7 +87,7 @@ $(OUT)/xex/selftest.o: src/main_xex.cpp $(wildcard src/*.h src/vm/*.h src/xbox/*
 	@mkdir -p $(@D)
 	$(XPREFIX)g++ $(FLAGS) $(XEXFLAGS) -DSTICK_SELFTEST -w -c $< -o $@
 
-XEXOBJ := $(addprefix $(OUT)/xex/,xbox/platform.o pack.o sim.o draw.o detmath.o $(VMOBJ) libbox2d.a)
+XEXOBJ := $(addprefix $(OUT)/xex/,xbox/platform.o detmath.o $(VMOBJ) libbox2d.a)
 $(OUT)/default.elf: $(OUT)/xex/main_xex.o $(OUT)/xex/xbox/video.o $(OUT)/xex/gpu/gpu.o $(OUT)/xex/ui_shaders.o $(XEXOBJ) $(V4X_LIB) $(XSDK_LIB)
 $(OUT)/selftest.elf: $(OUT)/xex/selftest.o $(XEXOBJ) $(XSDK_LIB)
 $(OUT)/default.elf $(OUT)/selftest.elf:
@@ -104,14 +100,14 @@ $(OUT)/%.xex: $(OUT)/%.elf
 # What goes to the console, with the notices the binary has to carry.
 package: $(OUT)/default.xex
 	rm -rf $(OUT)/SupremeDuelistX360 && mkdir -p $(OUT)/SupremeDuelistX360
-	cp $(OUT)/default.xex $(PACK) $(MENU) $(CODE) $(OUT)/SupremeDuelistX360/
+	cp $(OUT)/default.xex $(PACKS) $(OUT)/SupremeDuelistX360/
+	mkdir $(OUT)/SupremeDuelistX360/ads
 	cat $(XSDK)/THIRD_PARTY_NOTICES.md $(V4X)/THIRD_PARTY_NOTICES.md $(XSDK)/LICENSE $(V4X)/LICENSE \
 	  $(BOX2D_DIR)/LICENSE > $(OUT)/SupremeDuelistX360/NOTICES.txt
 	cd $(OUT) && rm -f SupremeDuelistX360.zip && zip -qr SupremeDuelistX360.zip SupremeDuelistX360
 
-check: host ppc $(OUT)/default.xex $(OUT)/selftest.xex
-	seq 0 14 | xargs -P4 -I{} sh tools/check.sh $(OUT) $(PACK) {}
-	sh tools/check_xex.sh $(OUT) $(PACK) $(MENU) $(CODE) $(XSDK)
+check: host $(OUT)/default.xex $(OUT)/selftest.xex
+	sh tools/check_xex.sh $(OUT) $(DATA) $(XSDK)
 
 clean:
 	rm -rf $(OUT)
