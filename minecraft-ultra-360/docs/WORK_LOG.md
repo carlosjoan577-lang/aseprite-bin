@@ -206,3 +206,9 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Feito:** tela de teste que mostra em qual etapa a imagem se perde; espera pela GPU de 10 s. Detalhes em `versions/V015T/README.md`.
 **XEX:** SHA-256 `3da1edadfba6fdeabd8ed29ff3f2f5cc7d8857852cfd15f76441f6b0ee42454c`.
 **Próxima tarefa:** ler a foto do teste no celular e corrigir a etapa que falhar.
+
+## V015U — 30/12/2026
+**Foto da V015T no X360 Mobile:** só somem os triângulos com o corte de recorte ligado. Repetido no PC com um disfarce do Vulkan.
+**Feito:** escolha do modo de imagem ao abrir, guardada em arquivo; o modo 2 desenha sem corte. Detalhes em `versions/V015U/README.md`.
+**XEX:** SHA-256 `eddf9deb11af7dde8f61e594f834df460ba279d518ad8eee614c1157862ffe18`.
+**Próxima tarefa:** resultado do modo 2 no celular; se servir, levar a escolha para as opções da próxima versão.
