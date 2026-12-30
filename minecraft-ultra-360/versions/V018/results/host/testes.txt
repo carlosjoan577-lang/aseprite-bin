@@ -1,0 +1,4 @@
+jogo x86-64: 213 passaram, 0 falharam, 8 medidas ou procuras ignoradas
+jogo PowerPC (qemu, 7447a): 213 passaram, 0 falharam, 8 ignoradas (rodado em grupos)
+trechos do Horizon: iguais ao original
+UMR: 300 resultados iguais ao Java real; plataforma, pacotes e xex.py confere: passaram

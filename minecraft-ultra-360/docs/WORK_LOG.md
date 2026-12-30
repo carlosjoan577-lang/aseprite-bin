@@ -232,3 +232,9 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** 184 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14.
 **XEX:** SHA-256 `03873c72d785394772f0d04d4a71e672d0976b61d5fd1da0b281f69aec5347f7`. Console: não testado.
 **Próxima tarefa:** V018: dados extras por item e escudo (base para encantamentos e poções), vida nos oceanos, barcos, chat e comandos. Depois estruturas, Nether e Fim; então, os mods.
+
+## V018 — 30/12/2026
+**Feito:** escudo, encantamentos guardados no item, oceanos com vida, botes, chat, mensagens de morte, 31 comandos e 20 regras do jogo. Correção: o jogador morto por criatura não largava os itens. Detalhes em `versions/V018/README.md`.
+**Testes:** 213 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14, fotos dos blocos novos.
+**XEX:** SHA-256 `16ccd7706374264e95e7a4cc3b38698e58f0f34a89afd46b8516abd126c3e4d7`. Console: não testado.
+**Próxima tarefa:** mesa de encantamentos, poções e bigorna. Depois estruturas e aldeias, Nether e Fim; então, os mods.

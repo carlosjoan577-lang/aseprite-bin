@@ -1,0 +1,60 @@
+Minecraft Ultra 360 V018, runtime 0.1
+video: memoria do fundo
+video: memoria das telas
+1/3 tela reservada
+video: VdInitializeEngines
+video: anel
+video: estado inicial da GPU
+video: TV largura, altura, entrelacado, 16:9, HD; area, tela 00000500 000002D0 00000000 00000001 00000001 050002D0 00000000
+video: tabela de cores nao respondeu
+video: tela no ar 1F900000 00000500 050002D0 00000000 01000000 01000000 00005FA0
+2/3 fila da GPU, codigo 0
+video: primeira troca; tela, esperada, retornos 1F560000 1F560000 00000005
+3/3 runtime de mods iniciada
+PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 2307 ms
+PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+PASSOU Relógio - 998109 us do processador em 1 s do sistema
+PASSOU Registro em arquivo - GAME:\ultra360_v018.log
+FIM rodada 1, falhas 0
+modo de imagem: 1 normal, o do Xbox 360
+abertura 1, dados salvos novos
+mundos salvos: 0
+gravacao conferida
+texturas do pacote
+nomes do pacote: 1313
+mobs do pacote: 85
+menus do pacote, 4 telas de abertura
+skin do pacote de texturas
+som: 702 gravacoes, 12 musicas, saida 0
+cena pronta
+sem perfil do Xbox
+controle 1 ligado
+jogador no controle 1
+GPU: quadro, comandos, desenhos, ms 00000001 000003E5 00000006 00000033
+GPU: quadro, comandos, desenhos, ms 00000002 000003E5 00000006 00000002
+GPU: quadro, comandos, desenhos, ms 00000003 000003E5 00000006 00000001
+titulo pronto em 6084 ms: 145 malhas, 17922 KiB na GPU
+musica 10
+botao south
+medida: 72 quadros, 201 ticks, 10070 ms, media 9697 us, pior 48259 us, 156 desenhos, 322684 vertices, memoria 56448 KiB, malhas 17922 de 98304 KiB, escuras (0, false), som 128 mudos
+botao south
+tela Escolha um mundo
+botao south
+tela Criar mundo
+botao down
+botao south
+botao up
+medida: 141 quadros, 400 ticks, 20019 ms, media 3628 us, pior 8344 us, 135 desenhos, 274748 vertices, memoria 56448 KiB, malhas 17922 de 98304 KiB, escuras (0, false), som 146 mudos
+botao south
+mundo 1 criado, semente 360
+tela Mundo
+medida: 236 quadros, 601 ticks, 30053 ms, media 35978 us, pior 40553 us, 16 desenhos, 20356 vertices, memoria 56832 KiB, malhas 443 de 98304 KiB, escuras (0, false), som 257 mudos
+medida: 332 quadros, 800 ticks, 40017 ms, media 37231 us, pior 49863 us, 29 desenhos, 33960 vertices, memoria 59200 KiB, malhas 966 de 98304 KiB, escuras (0, false), som 257 mudos
+medida: 431 quadros, 1000 ticks, 50001 ms, media 35812 us, pior 49831 us, 47 desenhos, 48948 vertices, memoria 76224 KiB, malhas 1511 de 98304 KiB, escuras (0, false), som 257 mudos
+musica 0
+mundo pronto em 33683 ms: 164 malhas, 7352 KiB na GPU
+pausa de 1524 ms no quadro 476
+botao right
+botao east
