@@ -1,0 +1,5 @@
+Xenia Canary (Linux, Vulkan por software), XEX de out/, 30/12/2026
+tests/xenia.sh: 14 de 14
+Disfarce do Vulkan que imita o X360 Mobile, modo de imagem 2, pacotes de entrega: abertura, menus e mundo novo desenhados (binário anterior ao fatiamento da geração; o vídeo não mudou)
+Mundo criado e cavado na V015, aberto na V016: 2 regiões, 0 com defeito, mesma posição, buraco e item mantidos
+Passeio dos blocos novos: 16 fotografados a 3 blocos

@@ -1,0 +1,6 @@
+Xenia Canary (Linux, Vulkan por software), XEX de out/, 30/12/2026
+tests/xenia.sh: 14 de 14
+Pasta de entrega completa: abertura, título, mundo novo e inventário com os nomes do pacote
+Fotografados: chuva na floresta, neve na montanha, savana sem chuva, trovoada, clarão, orbes, ícones de efeito, nado, corpo deitado, despertar
+Raios vistos com uma cópia de teste em que caem mais vezes; na versão normal a chance é a do Java
+Sons: não ouvidos

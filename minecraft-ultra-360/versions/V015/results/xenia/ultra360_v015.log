@@ -1,0 +1,125 @@
+Minecraft Ultra 360 V015, runtime 0.1
+video: memoria do fundo
+video: memoria das telas
+1/3 tela reservada
+video: VdInitializeEngines
+video: anel
+video: estado inicial da GPU
+video: TV largura, altura, entrelacado, 16:9, HD; area, tela 00000500 000002D0 00000000 00000001 00000001 050002D0 00000000
+video: tabela de cores nao respondeu
+video: tela no ar 1F900000 00000500 050002D0 00000000 01000000 01000000 00002FD0
+2/3 fila da GPU, codigo 0
+video: primeira troca; tela, esperada, retornos 1F560000 1F560000 00000003
+3/3 runtime de mods iniciada
+PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 1188 ms
+PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+PASSOU Relógio - 1002875 us do processador em 1 s do sistema
+PASSOU Registro em arquivo - GAME:\ultra360_v015.log
+FIM rodada 1, falhas 0
+abertura 1, dados salvos novos
+mundos salvos: 0
+gravacao conferida
+texturas do pacote
+mobs do pacote: 85
+skin do pacote de texturas
+som: 669 gravacoes, 0 musicas, saida 0
+cena pronta
+sem perfil do Xbox
+controle 1 ligado
+jogador no controle 1
+GPU: quadro, comandos, desenhos, ms 00000001 000003CD 00000005 0000001A
+GPU: quadro, comandos, desenhos, ms 00000002 000003CD 00000005 00000001
+GPU: quadro, comandos, desenhos, ms 00000003 000003CD 00000005 00000002
+titulo pronto em 2883 ms: 465 malhas, 19386 KiB na GPU
+botao down
+botao down
+botao down
+botao down
+botao south
+tela Ajuda e Opções
+botao down
+botao south
+tela Teste do controle
+vibra 1 0 65535
+botao rt
+botao south
+medida: 146 quadros, 200 ticks, 10016 ms, media 2379 us, pior 25841 us, 1 desenhos, 1856 vertices, memoria 38784 KiB, som 58 mudos
+vibra 1 0 0
+botao east
+tela Ajuda e Opções
+botao up
+botao south
+tela Controles e câmera
+botao right
+botao right
+botao down
+salvo
+botao down
+botao right
+botao east
+tela Ajuda e Opções
+salvo
+botao down
+botao down
+medida: 315 quadros, 399 ticks, 20000 ms, media 1417 us, pior 2027 us, 125 desenhos, 274036 vertices, memoria 38848 KiB, som 58 mudos
+botao south
+tela Testes do sistema
+botao south
+PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 948 ms
+PASSOU Memória e marcação - vivos 4 -> 2504 -> 4, pilha 500
+PASSOU Heap dentro do teto - 1488 de 32768 KiB, 37573 objetos
+PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+PASSOU Relógio - 1003540 us do processador em 1 s do sistema
+PASSOU Registro em arquivo - GAME:\ultra360_v015.log
+FIM rodada 2, falhas 0
+pausa de 1350 ms no quadro 344
+botao east
+tela Ajuda e Opções
+botao east
+tela Título
+botao up
+botao up
+botao up
+botao up
+botao south
+tela Escolha um mundo
+botao south
+tela Criar mundo
+botao south
+mundo 1 criado, semente 360
+tela Mundo
+medida: 460 quadros, 600 ticks, 30016 ms, media 33738 us, pior 62710 us, 13 desenhos, 15164 vertices, memoria 53760 KiB, som 322 mudos
+mundo pronto em 4181 ms: 588 malhas, 12797 KiB na GPU
+pausa de 768 ms no quadro 491
+botao ls
+botao rb
+salvo
+mundo salvo, 3 regioes
+vibra 1 45874 42597
+botao rt
+vibra 1 0 0
+medida: 599 quadros, 800 ticks, 40030 ms, media 31911 us, pior 297952 us, 58 desenhos, 63772 vertices, memoria 60224 KiB, som 475 mudos
+vibra 1 45874 42597
+vibra 1 0 0
+vibra 1 45874 42597
+vibra 1 0 0
+botao north
+botao east
+botao select
+botao select
+botao select
+botao start
+tela Jogo pausado
+botao up
+botao south
+mundo salvo, 3 regioes
+tela Título
+medida: 780 quadros, 1000 ticks, 50014 ms, media 32658 us, pior 135489 us, 97 desenhos, 226616 vertices, memoria 78912 KiB, som 515 mudos
+titulo pronto em 1983 ms: 465 malhas, 19386 KiB na GPU
+botao select
+botao start
+salvo
+saida: 812 quadros, 1047 ticks, 52363 ms
+video: devolvendo a GPU

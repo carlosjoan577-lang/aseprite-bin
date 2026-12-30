@@ -1,0 +1,15 @@
+PASSOU jogo em x86_64:  163 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 3.43s
+PASSOU jogo em powerpc:  163 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 49.97s
+PASSOU trechos do Horizon iguais ao original
+PASSOU floor e fmod iguais a glibc (0 diferencas)
+PASSOU cada ponto da tela tem um lugar so (0 erros)
+PASSOU memmove e memset (0 erros)
+PASSOU lista da GPU nas regras do console: 4976 pacotes, 650 desenhos, 0 erros
+PASSOU nomes recentes: todas achadas
+PASSOU nomes recentes: cabeçalho
+PASSOU nomes recentes: lugar e cor certos
+PASSOU nomes da 1.12.2: todas achadas
+PASSOU nomes da 1.12.2: cabeçalho
+PASSOU nomes da 1.12.2: lugar e cor certos
+PASSOU jar sem texturas é recusado
+PASSOU baú do Java: tampa por cima, caixote embaixo e fecho

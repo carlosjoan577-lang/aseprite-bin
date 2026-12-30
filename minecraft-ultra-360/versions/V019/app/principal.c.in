@@ -1,0 +1,160 @@
+/* Liga o vídeo e a runtime de mods, roda os testes da inicialização e entrega o controle ao jogo (jogo/, em Rust). */
+#include "kernel.h"
+#include "mrt.h"
+#include "sistema.h"
+#include "video.h"
+#include "gpu.h"
+#include "esperado.h" /* resultados do Java real, gravados na montagem */
+#define VERSAO "V019"
+extern const UmrModulo *const umr_modulo_v019;
+extern void *g_pilha_base;
+extern Cls @ref Prova@, @ref Memoria@;
+@Prova.rodar(I)I@; @Memoria.monta(I)V@; @Memoria.soma()I@; @Memoria.solta()V@; @Memoria.local(I)I@;
+@java/lang/Integer.parseInt(Ljava/lang/String;)I@ { (void)p0; mrt_unsup("Integer.parseInt"); return 0; }
+@java/io/PrintStream.println(I)V@ { (void)p0; (void)p1; mrt_unsup("System.out"); }
+/* apaga restos de chamadas anteriores: a varredura da pilha é conservadora e um ponteiro velho seguraria a lista toda */
+static __attribute__((noinline)) void limpa_pilha(void) { volatile uint32_t v[512]; for (int i = 0; i < 512; i++) v[i] = 0; }
+@Memoria.sonda()I@ { UmrRastreio r; umr_rastreia(&r); return (int32_t)r.vivos; }
+
+/* --- texto e registro --- */
+typedef struct { char s[160]; int n; } Linha;
+static Linha *poe(Linha *l, const char *s) { while (*s && l->n < 158) l->s[l->n++] = *s++; l->s[l->n] = 0; return l; }
+static Linha *num(Linha *l, int64_t v) {
+    char t[21]; int n = 20; uint64_t u = v < 0 ? 0 - (uint64_t)v : (uint64_t)v; t[20] = 0;
+    do t[--n] = (char)('0' + u % 10); while (u /= 10);
+    if (v < 0) t[--n] = '-';
+    return poe(l, t + n);
+}
+static Linha *hex(Linha *l, uint32_t v, int d) { char t[9]; for (int i = 0; i < d; i++) t[i] = "0123456789ABCDEF"[v >> 4 * (d - 1 - i) & 15]; t[d] = 0; return poe(l, t); }
+static uint32_t g_arq; static int64_t g_fim;
+static void abre_registro(void) {
+    static const char n[] = "GAME:\\ultra360_v019.log"; NomeA nome = {sizeof n - 1, sizeof n, n}; Objeto o = {0xFFFFFFFD, &nome, 0x40}; EstadoIO e;
+    if (NtCreateFile(&g_arq, 0x40100000, &o, &e, 0, 0x80, 1, 5, 0x60) < 0) g_arq = 0;
+}
+static void registra(void *c, const char *m) {
+    (void)c; DbgPrint("ULTRA360 %s\n", m);
+    if (!g_arq) return;
+    static char b[256]; EstadoIO e; uint32_t n = 0;
+    while (*m && n < 254) b[n++] = *m++;
+    b[n++] = '\r'; b[n++] = '\n';
+    if (NtWriteFile(g_arq, 0, 0, 0, &e, b, n, &g_fim) >= 0) g_fim += n;
+    /* no primeiro minuto cada linha vai logo para o disco: se o console travar, o registro mostra onde */
+    static uint32_t ini; uint32_t t = agora_ms(); if (!ini) ini = t | 1;
+    if (t - ini < 60000) NtFlushBuffersFile(g_arq, &e);
+}
+static void fatal(void *c, const char *m) {
+    registra(c, "FATAL"); registra(c, m);
+    video_recorte(0, 0, LARG, ALT); video_ret(0, 300, LARG, 100, 0x801818); video_texto(32, 330, 0, 0xFFFFFF, m);
+    for (;;) { video_mostra(); espera_ms(100); }
+}
+static void *reserva(void *c, uint32_t n) { (void)c; return plat_paginas(n); }
+void plat_registra(const char *m) { registra(0, m); }
+void plat_fatal(const char *m) { fatal(0, m); }
+void jogo_laco(void);
+
+/* --- testes --- */
+enum { NT = 8 };
+enum { FALHOU, PASSOU, AVISO }; /* AVISO: depende de onde o XEX está; não reprova */
+static const char *const ESTADO[] = {"FALHOU", "PASSOU", "AVISO"};
+static struct { const char *nome; int ok; Linha det; } g_t[NT];
+static int g_nt, g_falhas, g_rodada;
+static uint32_t g_gasto; /* heap Java usado por rodada */
+static void marca(const char *nome, int ok, Linha *det) {
+    if (g_nt == NT) return;
+    g_t[g_nt].nome = nome; g_t[g_nt].ok = ok; g_t[g_nt].det = *det; g_nt++; g_falhas += !ok;
+    Linha l = {0}; registra(0, poe(poe(poe(poe(poe(&l, ESTADO[ok]), " "), nome), " - "), det->s)->s);
+}
+static uint32_t memoria(void) { UmrMemoria m; umr_memoria(&m); return m.usado; }
+static void testes(int primeira) {
+    uint32_t base = memoria(); g_rodada++;
+    g_nt = g_falhas = 0;
+    { /* o mesmo programa Java, 300 sementes, contra o Java real */
+        int certos = 0; uint32_t t = agora_ms(), h = 2166136261u;
+        for (int i = 0; i < NESPERADO; i++) {
+            int32_t r = @call Prova.rodar(I)I@(i * 7919 - 3000);
+            if (umr_excecao()) break;
+            if (primeira) { Linha l = {0}; DbgPrint("ULTRA360 R %s\n", num(poe(num(&l, i), " "), r)->s); }
+            certos += r == ESPERADO[i]; h = (h ^ (uint32_t)r) * 16777619u;
+        }
+        t = agora_ms() - t;
+        Linha d = {0}; poe(num(poe(num(&d, certos), " de "), NESPERADO), " iguais ao Java real, resumo "); hex(&d, h, 8); poe(num(poe(&d, ", "), t), " ms");
+        marca("Programa Java", certos == NESPERADO, &d);
+    }
+    { /* raízes estáticas, pilha e descarte, com a marcação do futuro coletor */
+        limpa_pilha(); int a = @call Memoria.sonda()I@(); @call Memoria.monta(I)V@(500); limpa_pilha(); int b = @call Memoria.sonda()I@(), s = @call Memoria.soma()I@(); @call Memoria.solta()V@();
+        limpa_pilha(); int c = @call Memoria.sonda()I@(), l = @call Memoria.local(I)I@(500);
+        Linha d = {0}; num(poe(num(poe(num(poe(&d, "vivos "), a), " -> "), b), " -> "), c); num(poe(&d, ", pilha "), l - c);
+        marca("Memória e marcação", b - a >= 2500 && b - a < 2540 && s == 499 * 500 && c - a < 40 && l - c >= 500, &d);
+    }
+    { Linha d = {0}; UmrMemoria m; umr_memoria(&m); poe(num(poe(num(&d, m.usado / 1024), " de "), m.teto / 1024), " KiB, "); poe(num(&d, m.objetos), " objetos"); marca("Heap dentro do teto", !m.falhas && m.reservado <= m.teto, &d); }
+    { Linha d = {0}; uint32_t v = g_vblank; espera_ms(200); v = g_vblank - v; poe(num(poe(&d, g_video == VIDEO_ANEL ? "fila da GPU, " : "tela direta, "), v), " retornos em 200 ms"); marca("Vídeo", g_video == VIDEO_ANEL && v >= 5 && v <= 20, &d); }
+    { Linha d = {0}; uint32_t u = plat_us_por_s(); poe(num(&d, u), " us do processador em 1 s do sistema"); marca("Relógio", u > 990000 && u < 1010000, &d); }
+    { Linha d = {0}; poe(&d, g_arq ? "GAME:\\ultra360_v019.log" : "sem arquivo; os testes seguem"); marca("Registro em arquivo", g_arq ? PASSOU : AVISO, &d); }
+    Linha l = {0}; poe(num(poe(num(poe(&l, "FIM rodada "), g_rodada), ", falhas "), g_falhas), ""); registra(0, l.s);
+    g_gasto = memoria() - base;
+}
+
+/* --- ligação com o jogo --- */
+void testes_roda(void) {
+    UmrMemoria m; umr_memoria(&m);
+    /* a runtime ainda não libera memória: para antes de encher o heap */
+    if (m.teto - m.usado > g_gasto * 2 + (4u << 20)) testes(0); else registra(0, "heap perto do teto: rodada nao repetida");
+}
+int teste_pega(uint32_t i, const char **nome, const char **det) { if ((int)i >= g_nt) return -1; *nome = g_t[i].nome; *det = g_t[i].det.s; return g_t[i].ok; }
+
+static void etapa(const char *s) { static int y = 40; registra(0, s); video_texto(32, y, 0, 0xE8EDF2, s); y += 28; video_mostra(); }
+
+static uint32_t botoes(void) { struct { uint32_t pacote; uint16_t botoes; uint8_t resto[10]; } p; uint32_t b = 0; for (uint32_t i = 0; i < 4; i++) if (!pad_le(i, &p)) b |= p.botoes; return b; }
+/* O modo 0 é o do console e vale sempre que ninguém escolheu outro. A tela de escolha é só para emuladores: aparece para quem abre o jogo com BACK apertado. */
+static const char cfg[] = "GAME:\\ultra360_imagem.cfg"; static int g_imagem;
+int plat_imagem(int m) { if (m < 0) return g_imagem; char c = (char)('1' + m); if (m >= GPU_MODOS || arq_grava(cfg, &c, 1)) return 0; g_imagem = m; return 1; }
+static void escolhe_imagem(void) {
+    char g[2] = {0}; int e = gpu_inicia(), m = 0;
+    if (e) { Linha l = {0}; num(poe(&l, "modo de imagem: a GPU nao iniciou, codigo "), e); registra(0, l.s); return; }
+    if (arq_le(cfg, g, 2) == 1 && g[0] >= '1' && g[0] < '1' + GPU_MODOS) {
+        m = g[0] - '1';
+    }
+    uint32_t t0 = agora_ms(), b0 = 0; while (agora_ms() - t0 < 300) { b0 |= botoes(); espera_ms(20); }
+    if (!(b0 & 0x20)) { gpu_modo(g_imagem = m); Linha l = {0}; registra(0, poe(poe(&l, "modo de imagem: "), gpu_modo_nome(m))->s); return; }
+    if (!m) m = 1;
+    video_ret(0, 0, LARG, ALT, 0x101418); video_texto(32, 4, 0, 0xFFFFFF, "MODO DE IMAGEM V019: escolha um que apareça VERDE");
+    for (int i = 0; i < GPU_MODOS; i++) video_ret(0, 64 + i * 96, LARG, 64, 0x802020);
+    video_texto(32, 580, 0, 0xFFFFFF, "Direcional para cima e para baixo: mudar.   A: abrir o jogo com o modo marcado.");
+    video_texto(32, 612, 0, 0xB0B8C0, "Se o 1 e o 2 estiverem verdes, use o 1. A escolha fica guardada. No Xbox 360 de verdade, use sempre o 1.");
+    registra(0, "modo de imagem: escolhendo"); uint32_t antes = ~0u; int visto = -1;
+    for (uint32_t n = 0;; n++) {
+        if (m != visto) for (int i = 0; i < GPU_MODOS; i++) { video_ret(0, 32 + i * 96, LARG, 32, i == m ? 0x3858A0 : 0x101418); video_texto(32, 36 + i * 96, 0, i == m ? 0xFFFF60 : 0xE8EDF2, gpu_modo_nome(i)); }
+        visto = m;
+        if ((e = gpu_teste())) { Linha l = {0}; num(poe(&l, "modo de imagem: parou, codigo "), e); registra(0, l.s); break; }
+        if (n == 60) registra(0, "modo de imagem: 60 quadros prontos");
+        uint32_t b = botoes(), novo = b & ~antes; antes = b;
+        if (novo & 1) m = (m + GPU_MODOS - 1) % GPU_MODOS;
+        if (novo & 2) m = (m + 1) % GPU_MODOS;
+        if (novo & 0x1000) break;
+    }
+    gpu_modo(g_imagem = m); g[0] = (char)('1' + m); e = arq_grava(cfg, g, 1);
+    Linha l = {0}; poe(poe(&l, "modo de imagem: "), gpu_modo_nome(m)); registra(0, poe(&l, e ? "; nao deu para guardar" : "; guardado")->s);
+}
+
+void principal(void) {
+    abre_registro();
+    registra(0, "Minecraft Ultra 360 " VERSAO ", runtime " UMR_VERSAO);
+    int e = video_memoria();
+    if (e) { registra(0, "FATAL sem memoria de video"); goto sai; }
+    etapa("1/3 tela reservada");
+    e = video_liga();
+    { Linha l = {0}; num(poe(&l, "2/3 fila da GPU, codigo "), e); etapa(l.s); }
+    UmrPlataforma p = {0, reserva, registra, fatal}; UmrConfig k = {32u << 20};
+    if (umr_inicia(&p, &k) || umr_registra_modulo(umr_modulo_v019)) fatal(0, "a runtime de mods nao iniciou");
+    umr_anexa_pilha(g_pilha_base);
+    mrt_init(&@ref Prova@); mrt_init(&@ref Memoria@);
+    if (umr_excecao()) fatal(0, umr_excecao());
+    etapa("3/3 runtime de mods iniciada");
+    testes(1);
+    escolhe_imagem();
+    jogo_laco();
+sai:
+    video_desliga();
+    if (g_arq) NtClose(g_arq);
+    XamLoaderLaunchTitle(0, 0);
+}

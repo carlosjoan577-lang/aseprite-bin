@@ -1,0 +1,4 @@
+Vista do alto, 8 chunks:
+medida: 669 quadros, 1601 ticks, 80092 ms, media 6398 us, pior 8453 us, 321 desenhos, 498964 vertices, memoria 63872 KiB, som 315 mudos
+Vista do alto, 12 chunks:
+medida: 631 quadros, 1602 ticks, 80142 ms, media 10535 us, pior 12330 us, 644 desenhos, 1012612 vertices, memoria 90304 KiB, som 489 mudos

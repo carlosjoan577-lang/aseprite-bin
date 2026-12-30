@@ -1,0 +1,1333 @@
+i> 00006CC9 Storage root: ./v1/x3/dados
+i> 00006CC9 Content root: ./v1/x3/dados/content
+i> 00006CC9 Host cache root: ./v1/x3/dados/cache_host
+i> 00006CC9 Using font /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+i> 00006CDC Setup: Initializing Memory...
+i> 00006CDC Setup: Initializing Exports...
+i> 00006CDC Setup: Initializing Processor...
+d> 00006CDC Stack walker unimplemented on posix
+i> 00006CDC Setup: Initializing Audio...
+i> 00006CDC Setup: Initializing Graphics...
+i> 00006CDC Setup: Initializing HID...
+i> 00006CDC keyboard: "0x08" binds key 0x8 to controller input GUIDE.
+i> 00006CDC keyboard: "^A" binds key 0x41 to controller input DPAD_LEFT.
+i> 00006CDC keyboard: "H" binds key 0x48 to controller input DPAD_RIGHT.
+i> 00006CDC keyboard: "^S" binds key 0x53 to controller input DPAD_DOWN.
+i> 00006CDC keyboard: "^W" binds key 0x57 to controller input DPAD_UP.
+i> 00006CDC keyboard: "_A" binds key 0x41 to controller input LEFT_THUMB_LEFT.
+i> 00006CDC keyboard: "D" binds key 0x44 to controller input LEFT_THUMB_RIGHT.
+i> 00006CDC keyboard: "S" binds key 0x53 to controller input LEFT_THUMB_DOWN.
+i> 00006CDC keyboard: "_W" binds key 0x57 to controller input LEFT_THUMB_UP.
+i> 00006CDC keyboard: "F" binds key 0x46 to controller input LEFT_THUMB_PRESSED.
+i> 00006CDC keyboard: "0x26" binds key 0x26 to controller input RIGHT_THUMB_UP.
+i> 00006CDC keyboard: "0x28" binds key 0x28 to controller input RIGHT_THUMB_DOWN.
+i> 00006CDC keyboard: "0x27" binds key 0x27 to controller input RIGHT_THUMB_RIGHT.
+i> 00006CDC keyboard: "0x25" binds key 0x25 to controller input RIGHT_THUMB_LEFT.
+i> 00006CDC keyboard: "K" binds key 0x4B to controller input RIGHT_THUMB_PRESSED.
+i> 00006CDC keyboard: "L" binds key 0x4C to controller input X.
+i> 00006CDC keyboard: "0xDE" binds key 0xDE to controller input B.
+i> 00006CDC keyboard: "J" binds key 0x4A to controller input A.
+i> 00006CDC keyboard: "P" binds key 0x50 to controller input Y.
+i> 00006CDC keyboard: "Q" binds key 0x51 to controller input LEFT_TRIGGER.
+i> 00006CDC keyboard: "I" binds key 0x49 to controller input LEFT_TRIGGER.
+i> 00006CDC keyboard: "E" binds key 0x45 to controller input RIGHT_TRIGGER.
+i> 00006CDC keyboard: "O" binds key 0x4F to controller input RIGHT_TRIGGER.
+i> 00006CDC keyboard: "Z" binds key 0x5A to controller input BACK.
+i> 00006CDC keyboard: "X" binds key 0x58 to controller input START.
+i> 00006CDC keyboard: "1" binds key 0x31 to controller input LEFT_SHOULDER.
+i> 00006CDC keyboard: "3" binds key 0x33 to controller input RIGHT_SHOULDER.
+i> 00006CDC Setup: Initializing VFS...
+i> 00006CDC PatchDB: Loaded patches for 0 titles
+i> 00006CDC Setup: Initializing Kernel...
+i> 00006CDC ProfileManager: Found 0 Profiles
+w> 00006CDC BaseHeap::AllocFixed attempting commit on unreserved page
+w> 00006CDC BaseHeap::AllocFixed attempting commit on unreserved page
+w> 00006CDC BaseHeap::AllocFixed attempting commit on unreserved page
+w> 00006CDC BaseHeap::AllocFixed attempting commit on unreserved page
+d> 00006CDC Added handle:F8000000 for N2xe6kernel7XObjectE
+d> 00006CDC Added handle:01000004 for N2xe6kernel7XObjectE
+d> 00006CDC Added handle:01000008 for N2xe6kernel7XObjectE
+i> 00006CDC Setup: Starting graphics_system...
+i> 00006CDC Vulkan instance API version 1.3.275. Enabled layers and extensions:
+i> 00006CDC * VK_KHR_surface
+i> 00006CDC * VK_KHR_xcb_surface
+i> 00006CDC * VK_EXT_debug_utils
+i> 00006CDC * VK_KHR_portability_enumeration
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): linux_read_sorted_physical_devices: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Original order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits) (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Sorted order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits)   (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): linux_read_sorted_physical_devices: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Original order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits) (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Sorted order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits)   (object 0: Instance 0x7f0e841a1140)
+d> 00006CDC Vulkan Verbose ({ General }, ID 0: Loader Message): Copying old device 0 into new device 0 (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): linux_read_sorted_physical_devices: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Original order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits) (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Sorted order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits)   (object 0: Instance 0x7f0e841a1140)
+d> 00006CDC Vulkan Verbose ({ General }, ID 0: Loader Message): Copying old device 0 into new device 0 (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): linux_read_sorted_physical_devices: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Original order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits) (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      Sorted order: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):            [0] llvmpipe (LLVM 20.1.2, 256 bits)   (object 0: Instance 0x7f0e841a1140)
+d> 00006CDC Vulkan Verbose ({ General }, ID 0: Loader Message): Copying old device 0 into new device 0 (object 0: Instance 0x7f0e841a1140)
+w> 00006CDC Available Vulkan physical devices (use the 'vulkan_device' configuration variable to force a specific device):
+w> 00006CDC * 0: llvmpipe (LLVM 20.1.2, 256 bits)
+i> 00006CDC Vulkan device 'llvmpipe (LLVM 20.1.2, 256 bits)': API 1.4.318 (1.3 used), vendor 0x10005, device 0x0000, driver version 0x6402008
+i> 00006CDC Enabled Vulkan device extensions:
+i> 00006CDC * VK_KHR_swapchain
+i> 00006CDC * VK_EXT_conditional_rendering
+i> 00006CDC * VK_EXT_custom_border_color
+i> 00006CDC * VK_EXT_depth_bias_control
+i> 00006CDC * VK_EXT_fragment_shader_interlock
+i> 00006CDC * VK_EXT_memory_budget
+i> 00006CDC * VK_EXT_non_seamless_cube_map
+i> 00006CDC * VK_EXT_shader_stencil_export
+i> 00006CDC Vulkan device properties and enabled features:
+i> 00006CDC * driverID: MesaLlvmpipe
+i> 00006CDC * driverName: llvmpipe
+i> 00006CDC * driverInfo: Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+i> 00006CDC * conformanceVersion: 1.3.1.1
+i> 00006CDC * maxImageDimension2D: 16384
+i> 00006CDC * maxImageDimension3D: 4096
+i> 00006CDC * maxImageDimensionCube: 32768
+i> 00006CDC * maxImageArrayLayers: 2048
+i> 00006CDC * maxStorageBufferRange: 134217728
+i> 00006CDC * maxSamplerAllocationCount: 32768
+i> 00006CDC * maxPerStageDescriptorSamplers: 1000000
+i> 00006CDC * maxPerStageDescriptorStorageBuffers: 1000000
+i> 00006CDC * maxPerStageDescriptorSampledImages: 1000000
+i> 00006CDC * maxPerStageResources: 1000000
+i> 00006CDC * maxVertexOutputComponents: 128
+i> 00006CDC * maxTessellationEvaluationOutputComponents: 128
+i> 00006CDC * maxGeometryInputComponents: 64
+i> 00006CDC * maxGeometryOutputComponents: 128
+i> 00006CDC * maxFragmentInputComponents: 128
+i> 00006CDC * maxFragmentCombinedOutputResources: 104
+i> 00006CDC * maxSamplerAnisotropy: 16
+i> 00006CDC * maxViewportDimensions[0]: 16384
+i> 00006CDC * maxViewportDimensions[1]: 16384
+i> 00006CDC * minUniformBufferOffsetAlignment: 16
+i> 00006CDC * minStorageBufferOffsetAlignment: 16
+i> 00006CDC * maxFramebufferWidth: 16384
+i> 00006CDC * maxFramebufferHeight: 16384
+i> 00006CDC * framebufferColorSampleCounts: { 1 | 4 }
+i> 00006CDC * framebufferDepthSampleCounts: { 1 | 4 }
+i> 00006CDC * framebufferStencilSampleCounts: { 1 | 4 }
+i> 00006CDC * framebufferNoAttachmentsSampleCounts: { 1 | 4 }
+i> 00006CDC * sampledImageColorSampleCounts: { 1 | 4 }
+i> 00006CDC * sampledImageIntegerSampleCounts: { 1 | 4 }
+i> 00006CDC * sampledImageDepthSampleCounts: { 1 | 4 }
+i> 00006CDC * sampledImageStencilSampleCounts: { 1 | 4 }
+i> 00006CDC * standardSampleLocations: 1
+i> 00006CDC * optimalBufferCopyOffsetAlignment: 128
+i> 00006CDC * optimalBufferCopyRowPitchAlignment: 128
+i> 00006CDC * nonCoherentAtomSize: 64
+i> 00006CDC * robustBufferAccess
+i> 00006CDC * fullDrawIndexUint32
+i> 00006CDC * independentBlend
+i> 00006CDC * geometryShader
+i> 00006CDC * tessellationShader
+i> 00006CDC * sampleRateShading
+i> 00006CDC * depthClamp
+i> 00006CDC * fillModeNonSolid
+i> 00006CDC * samplerAnisotropy
+i> 00006CDC * occlusionQueryPrecise
+i> 00006CDC * vertexPipelineStoresAndAtomics
+i> 00006CDC * fragmentStoresAndAtomics
+i> 00006CDC * shaderClipDistance
+i> 00006CDC * shaderCullDistance
+i> 00006CDC * sparseBinding
+i> 00006CDC * sparseResidencyBuffer
+i> 00006CDC * samplerMirrorClampToEdge
+i> 00006CDC * uniformBufferStandardLayout
+i> 00006CDC * scalarBlockLayout
+i> 00006CDC * hostQueryReset
+i> 00006CDC * shaderDemoteToHelperInvocation
+i> 00006CDC * constantAlphaColorBlendFactors
+i> 00006CDC * imageViewFormatReinterpretation
+i> 00006CDC * imageViewFormatSwizzle
+i> 00006CDC * pointPolygons
+i> 00006CDC * separateStencilMaskRef
+i> 00006CDC * shaderSampleRateInterpolationFunctions
+i> 00006CDC * triangleFans
+i> 00006CDC * shaderSignedZeroInfNanPreserveFloat32: 1
+i> 00006CDC * shaderDenormFlushToZeroFloat32: 0
+i> 00006CDC * shaderRoundingModeRTEFloat32: 1
+i> 00006CDC * shaderRoundingModeRTZFloat32: 0
+i> 00006CDC * fragmentShaderSampleInterlock
+i> 00006CDC * fragmentShaderPixelInterlock
+i> 00006CDC * nonSeamlessCubeMap
+i> 00006CDC * customBorderColors
+i> 00006CDC * customBorderColorWithoutFormat
+i> 00006CDC * conditionalRendering
+i> 00006CDC * depthBiasControl
+i> 00006CDC * leastRepresentableValueForceUnormRepresentation
+i> 00006CDC * depthBiasExact
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): Failed to find vkGetDeviceProcAddr in layer "libVkLayer_MESA_device_select.so" (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): Failed to find vkGetDeviceProcAddr in layer "/usr/local/lib/swiftshader-any-chromium.so" (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message): vkCreateDevice layer callstack setup to: (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):    <Application> (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      || (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):    <Loader> (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):      || (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):    <Device> (object 0: Instance 0x7f0e841a1140)
+i> 00006CDC Vulkan Info ({ General }, ID 0: Loader Message):        Using "llvmpipe (LLVM 20.1.2, 256 bits)" with driver: "libvulkan_lvp.so" (object 0: Instance 0x7f0e841a1140)
+d> 00006CDC Added handle:0100000C for N2xe6kernel7XObjectE
+i> 00006CDC XThread0100000C (1) Stack: 70010000-70030000
+d> 00006CDC Added handle:01000010 for N2xe6kernel7XObjectE
+i> 00006CDC XThread01000010 (2) Stack: 70050000-70070000
+K> 0100000C XThread::Execute thid 1 (handle=0100000C, 'GPU Commands (0100000C)', native=56FFD6C0, <host>)
+K> 01000010 XThread::Execute thid 2 (handle=01000010, 'GPU Frame limiter (01000010)', native=55FFC6C0, <host>)
+i> 00006CDC Setup: Starting audio_system...
+d> 00006CDC Added handle:01000014 for N2xe6kernel7XObjectE
+i> 00006CDC XThread01000014 (3) Stack: 70090000-700B0000
+d> 00006CDC Added handle:01000018 for N2xe6kernel7XObjectE
+K> 01000014 XThread::Execute thid 3 (handle=01000014, 'XMA Decoder (01000014)', native=17FFF6C0, <host>)
+i> 00006CDC XThread01000018 (4) Stack: 700D0000-700F0000
+K> 01000018 XThread::Execute thid 4 (handle=01000018, 'Audio Worker (01000018)', native=16FFE6C0, <host>)
+d> 00006CDC Registered symbolic link: cache0: => \CACHE0
+d> 00006CDC Registered symbolic link: cache1: => \CACHE1
+d> 00006CDC Registered symbolic link: cache: => \CACHE
+i> 00006CC9 VulkanPresenter: Created 1280x720 swapchain with format 44, color space 0, presentation mode 0
+d> 00006CC9 Registered symbolic link: GAME: => \Device\Harddisk0\Partition1
+d> 00006CC9 Registered symbolic link: D: => \Device\Harddisk0\Partition1
+i> 00006CC9 Loading module GAME:\ultra360_v001.xex
+d> 00006CC9 Added handle:F8000004 for N2xe6kernel7XObjectE
+F> 00006CC9 HostPathDevice::ResolvePath(\ultra360_v001.xex)
+i> 00006CC9 Module \Device\Harddisk0\Partition1\ultra360_v001.xex:
+Module Hash: E19BDBC11DE06B71
+    Module Flags: 00000001
+      XEX_MODULE_TITLE
+Security Header:
+     Image Flags: 00000000
+    Load Address: 82000000
+      Image Size: 00060000
+    Export Table: 00000000
+Optional Header Count: 10
+  XEX_HEADER_FILE_FORMAT_INFO:
+           Info Size: 16
+     Encryption Type: None
+    Compression Type: Basic
+          Data Size: 393216
+          Zero Size: 0
+  XEX_HEADER_ENTRY_POINT: 82040000
+  XEX_HEADER_IMAGE_BASE_ADDRESS: 82000000
+  XEX_HEADER_IMPORT_LIBRARIES:
+    xam.xex - 4 imports
+      Version: 2.0.1861.0
+      Min Version: 2.0.1861.0
+    xboxkrnl.exe - 33 imports
+      Version: 2.0.1861.0
+      Min Version: 2.0.1861.0
+  XEX_HEADER_CHECKSUM_TIMESTAMP:
+    Checksum : 00000000
+    Time Stamp: 00000000 - Thu Jan  1 00:00:00 1970
+  XEX_HEADER_ORIGINAL_PE_NAME: ultra360.exe
+  XEX_HEADER_TLS_INFO:
+          Slot Count: 64
+    Raw Data Address: 00000000
+           Data Size: 0
+       Raw Data Size: 0
+  XEX_HEADER_DEFAULT_STACK_SIZE: 262144
+  XEX_HEADER_SYSTEM_FLAGS: 00000400
+    XEX_SYSTEM_PAL50_INCOMPATIBLE
+  XEX_HEADER_EXECUTION_INFO:
+       Media ID: 00000000
+       Title ID: FFED0360
+    Savegame ID: 00000000
+    Disc Number / Total: 1 / 1
+Sections:
+    0 RODATA    1 pages    82000000 - 82010000 (65536 bytes)
+    1 RODATA    1 pages    82010000 - 82020000 (65536 bytes)
+    2 RODATA    1 pages    82020000 - 82030000 (65536 bytes)
+    3 RODATA    1 pages    82030000 - 82040000 (65536 bytes)
+    4 CODE      1 pages    82040000 - 82050000 (65536 bytes)
+    5 RWDATA    1 pages    82050000 - 82060000 (65536 bytes)
+Imports:
+ xam - 2 imports
+   Version: 0.0.1861.32
+   Min Version: 0.0.1861.32
+
+         Total:    2
+         Known:  100% (2 known, 0 unknown)
+   Implemented:  100% (2 implemented, 0 unimplemented)
+
+   F 82000400 820405D0 191 ( 401)    XamInputGetState
+   F 82000404 820405E0 1A4 ( 420)    XamLoaderLaunchTitle
+
+ xboxkrnl - 17 imports
+   Version: 0.0.1861.32
+   Min Version: 0.0.1861.32
+
+         Total:   17
+         Known:  100% (17 known, 0 unknown)
+   Implemented:  100% (17 implemented, 0 unimplemented)
+
+   F 82000408 820405F0 003 (   3)    DbgPrint
+   F 8200040C 82040600 05A (  90)    KeDelayExecutionThread
+   V 82000448          0AD ( 173)    KeTimeStampBundle
+   F 82000410 82040610 0BA ( 186)    MmAllocatePhysicalMemoryEx
+   F 82000414 82040620 0BE ( 190)    MmGetPhysicalAddress
+   F 82000418 82040630 0CC ( 204)    NtAllocateVirtualMemory
+   F 8200041C 82040640 0CF ( 207)    NtClose
+   F 82000420 82040650 0D2 ( 210)    NtCreateFile
+   F 82000424 82040660 0FF ( 255)    NtWriteFile
+   F 82000428 82040670 1B6 ( 438)    VdEnableRingBufferRPtrWriteBack
+   F 8200042C 82040680 1BD ( 445)    VdGetSystemCommandBuffer
+   F 82000430 82040690 1C2 ( 450)    VdInitializeEngines
+   F 82000434 820406A0 1C3 ( 451)    VdInitializeRingBuffer
+   F 82000438 820406B0 1CA ( 458)    VdQueryVideoMode
+   F 8200043C 820406C0 1D5 ( 469)    VdSetGraphicsInterruptCallback
+   F 82000440 820406D0 1D9 ( 473)    VdSetSystemCommandBufferGpuIdentifierAddress
+   F 82000444 820406E0 25B ( 603)    VdSwap
+
+d> 00006CC9 Added handle:0100001C for N2xe6kernel7XObjectE
+i> 00006CC9 XThread0100001C (5) Stack: 70110000-70130000
+i> 00006CC9 KernelState: Launching module...
+d> 00006CC9 Added handle:F8000008 for N2xe6kernel7XObjectE
+i> 00006CC9 XThreadF8000008 (6) Stack: 70150000-70190000
+K> 0100001C XThread::Execute thid 5 (handle=0100001C, 'Kernel Dispatch (0100001C)', native=FBFFF6C0, <host>)
+K> F8000008 XThread::Execute thid 6 (handle=F8000008, 'Main XThread (F8000008)', native=FAFFE6C0)
+d> F8000008 NtCreateFile(82050EE8(00000000), 40100000, 7018FDC0(FFFFFFFD,GAME:\ultra360_v001.log,00000040), 7018FE64, 00000000, 00000080, 00000001, 00000005, 00000060)
+F> F8000008 HostPathDevice::ResolvePath()
+d> F8000008 Added handle:F800000C for N2xe6kernel7XObjectE
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 Minecraft Ultra 360 V001, runtime 0.1
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000027, 82050EE0(0000000000000000))
+d> F8000008 NtAllocateVirtualMemory(7018FD8C(00000000), 7018FD88(00398000), 20003000, 00000004, 00000000)
+d> F8000008 NtAllocateVirtualMemory = 40000000
+d> F8000008 MmAllocatePhysicalMemoryEx(00000000, 00398000, 20000404, 00000000, FFFFFFFF, 00010000)
+d> F8000008 MmAllocatePhysicalMemoryEx = BF900000 Size: 003A0000
+d> F8000008 MmAllocatePhysicalMemoryEx(00000000, 00398000, 20000404, 00000000, FFFFFFFF, 00010000)
+d> F8000008 MmAllocatePhysicalMemoryEx = BF560000 Size: 003A0000
+d> F8000008 MmGetPhysicalAddress(BF900000)
+w> F8000008 Unknown GPU register 1848 write: 00000500
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 1/3 tela reservada
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000014, 82050EE0(0000000000000027))
+d> F8000008 MmAllocatePhysicalMemoryEx(00000000, 00008000, 20000404, 00000000, FFFFFFFF, 00008000)
+d> F8000008 MmAllocatePhysicalMemoryEx = BF550000 Size: 00010000
+d> F8000008 MmAllocatePhysicalMemoryEx(00000000, 00001000, 20000404, 00000000, FFFFFFFF, 00001000)
+d> F8000008 MmAllocatePhysicalMemoryEx = BF540000 Size: 00010000
+d> F8000008 VdInitializeEngines(4F810000, 00000000, 00000000, 00000000, 00000000)
+d> F8000008 VdSetGraphicsInterruptCallback(82040014, 00000000)
+d> F8000008 VdSetSystemCommandBufferGpuIdentifierAddress(00000000)
+d> F8000008 MmGetPhysicalAddress(BF550000)
+d> F8000008 VdInitializeRingBuffer(1F550000, 12)
+d> F8000008 MmGetPhysicalAddress(BF540000)
+d> F8000008 VdEnableRingBufferRPtrWriteBack(1F540000, 6)
+d> F8000008 MmGetPhysicalAddress(BF540000)
+d> F8000008 VdSetSystemCommandBufferGpuIdentifierAddress(1F540040)
+i> 0100000C Loaded 0 shaders from storage
+i> 0100000C Loaded 0 pipeline descriptions, 0 shader translations needed
+d> F8000008 VdGetSystemCommandBuffer(82053480, 8205347C)
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 2/3 fila da GPU, codigo 0
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 0000001B, 82050EE0(000000000000003B))
+i> 0100000C Selecting rep movs vastcpy.
+d> F8000008 NtAllocateVirtualMemory(7018FD78(00000000), 7018FD88(02050000), 20003000, 00000004, 00000000)
+d> F8000008 NtAllocateVirtualMemory = 403A0000
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 3/3 runtime de mods iniciada
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 0000001E, 82050EE0(0000000000000056))
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 0 -1579440665
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 1 1992159761
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 2 1370294963
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 3 1900870937
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 4 -933614000
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 5 -944016667
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 6 -628829103
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 7 1642136831
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 8 500833206
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 9 1927716665
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 10 -1114265690
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 11 -842447284
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 12 -164566949
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 13 -335125843
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 14 -1007130562
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 15 1839455463
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 16 917906799
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 17 -866211740
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 18 1405030274
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 19 -1530297895
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 20 1498207558
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 21 6673001
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 22 217295262
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 23 596168377
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 24 912076874
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 25 48949268
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 26 -1640325505
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 27 218567570
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 28 1456633118
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 29 94526571
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 30 653885485
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 31 -1272267753
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 32 -253063424
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 33 -1894023856
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 34 -1739710699
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 35 1065497288
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 36 -2063017627
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 37 1084843492
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 38 -2470636
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 39 -1426871664
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 40 -638798775
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 41 1345683833
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 42 2116864671
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 43 1039852875
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 44 -629271630
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 45 1785138345
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 46 979362254
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 47 -1334157823
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 48 337923887
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 49 2138730078
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 50 -1787116408
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 51 1145410116
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 52 -105113150
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 53 -1116146146
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 54 758396926
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 55 152413319
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 56 681257445
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 57 1766166858
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 58 784720225
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 59 -2008480464
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 60 1004279559
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 61 -427612325
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 62 -1476911987
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 63 -243681796
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 64 -1281124530
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 65 407517889
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 66 936686094
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 67 -284891820
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 68 2064167996
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 69 -1971887597
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 70 1768080305
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 71 1162308391
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 72 -875974279
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 73 -214830909
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 74 -1617378960
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 75 766875418
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 76 -148098464
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 77 -837256647
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 78 1300068515
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 79 -1699068989
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 80 161823305
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 81 -954149327
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 82 1066569997
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 83 334217776
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 84 -878184832
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 85 -746378685
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 86 -1379399130
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 87 1246026287
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 88 -597890628
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 89 223350548
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 90 -618466331
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 91 -941940975
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 92 -1565700057
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 93 -805413049
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 94 -1263334698
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 95 1201391126
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 96 -1816011624
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 97 400959819
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 98 1047845927
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 99 1144903876
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 100 -186948433
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 101 276537757
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 102 1801273374
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 103 -445735392
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 104 -1104732786
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 105 -334741690
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 106 -1663444320
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 107 -1746587904
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 108 988164328
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 109 1144699881
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 110 1695133517
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 111 1205458097
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 112 -2136055051
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 113 229439232
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 114 979344053
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 115 1896298567
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 116 2043724794
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 117 -1894500032
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 118 -1062161153
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 119 -960109342
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 120 1635495402
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 121 -623655767
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 122 -2082161852
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 123 1281707934
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 124 1691283320
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 125 343813647
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 126 -143575274
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 127 618569571
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 128 -957643736
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 129 699916405
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 130 -1994683308
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 131 1497886291
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 132 227158590
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 133 1384500146
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 134 1648972228
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 135 20984133
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 136 -1600733740
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 137 -236978845
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 138 609645271
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 139 -710665890
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 140 -1226188430
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 141 -1389160822
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 142 2126332854
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 143 -607042373
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 144 1576792497
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 145 2003585686
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 146 -649417304
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 147 1812246828
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 148 117929091
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 149 -1853489915
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 150 -590641883
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 151 -173529954
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 152 -1006408017
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 153 36896378
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 154 -1367211872
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 155 -499349021
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 156 439152445
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 157 -789034920
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 158 1088476681
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 159 1534235403
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 160 962003141
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 161 2113753790
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 162 1512114573
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 163 -987997772
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 164 -643125133
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 165 -970631166
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 166 -1848425825
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 167 138925141
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 168 713562661
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 169 1192311052
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 170 1041498450
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 171 591963361
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 172 -411140070
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 173 -1376281036
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 174 1390367848
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 175 -836272338
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 176 -590146326
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 177 -1391721340
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 178 1661268681
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 179 -891911137
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 180 -372692668
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 181 270499650
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 182 1890920689
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 183 -330376226
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 184 1034052269
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 185 -1793829318
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 186 781296108
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 187 -554177105
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 188 -245862197
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 189 -1553189166
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 190 20448841
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 191 -62743482
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 192 866164665
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 193 694229552
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 194 -1887964431
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 195 527728958
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 196 -849847436
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 197 -1895176375
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 198 1970658255
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 199 -9937984
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 200 -119509360
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 201 2066303946
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 202 1929239192
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 203 798440089
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 204 -1189463409
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 205 672016327
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 206 1292875715
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 207 -1252367095
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 208 -1482703210
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 209 -468960340
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 210 -1566560667
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 211 -1504154225
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 212 365439383
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 213 1999057422
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 214 -1593209474
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 215 621386120
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 216 -1776192671
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 217 -1424372082
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 218 1729789812
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 219 1943500659
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 220 1394982865
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 221 881712714
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 222 1635403111
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 223 -1609290504
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 224 -1780349573
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 225 -1680360265
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 226 845821165
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 227 349664499
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 228 523821517
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 229 -1162732488
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 230 1444520510
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 231 1776897882
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 232 261347327
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 233 -91565491
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 234 727743673
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 235 -1846288580
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 236 1505904950
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 237 272932565
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 238 215193375
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 239 -210528184
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 240 875262316
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 241 715920203
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 242 2074948241
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 243 417999035
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 244 41054539
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 245 1211601709
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 246 341926823
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 247 1404144601
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 248 889771147
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 249 2144500167
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 250 -1136878479
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 251 1884470578
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 252 580592611
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 253 -200093942
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 254 -1064596147
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 255 -1514555695
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 256 -1692865809
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 257 -2108868357
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 258 1902078635
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 259 1557867795
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 260 1858973364
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 261 839148861
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 262 -28213825
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 263 -1875316047
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 264 -1330675411
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 265 1478782941
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 266 -1254473283
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 267 1037867659
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 268 -1249893456
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 269 -1547921164
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 270 -1879521368
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 271 1940334902
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 272 -2067392277
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 273 -1397785129
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 274 -226547300
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 275 -101037081
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 276 1202620465
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 277 -527760671
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 278 -135871931
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 279 -1621133432
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 280 918200677
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 281 888446947
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 282 -1952674081
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 283 -869697094
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 284 -1145638877
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 285 579337480
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 286 1192920860
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 287 526960743
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 288 179135425
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 289 -314851986
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 290 -1816727394
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 291 -1300867283
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 292 -873060612
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 293 1340252454
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 294 -844004126
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 295 1832271081
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 296 1134969069
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 297 892917427
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 298 -1700337326
+d> F8000008 DbgPrint(820005D8(ULTRA360 R %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 R 299 1567425713
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 1861 ms
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000051, 82050EE0(0000000000000074))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Memória e marcação - vivos 3 -> 2503 -> 3, pilha 500
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000040, 82050EE0(00000000000000C5))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Heap dentro do teto - 744 de 32768 KiB, 18789 objetos
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 0000003E, 82050EE0(0000000000000105))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000034, 82050EE0(0000000000000143))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Registro em arquivo - GAME:\ultra360_v001.log
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000036, 82050EE0(0000000000000177))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 FIM rodada 1, falhas 0
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FC78, 82050864, 00000018, 82050EE0(00000000000001AD))
+i> F8000008 New controller connected to slot 0.
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 controle botoes 0008
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000016, 82050EE0(00000000000001C5))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 controle botoes 0000
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000016, 82050EE0(00000000000001DB))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 controle botoes 1000
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000016, 82050EE0(00000000000001F1))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 2666 ms
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000051, 82050EE0(0000000000000207))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Memória e marcação - vivos 3 -> 2503 -> 3, pilha 500
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000040, 82050EE0(0000000000000258))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Heap dentro do teto - 1489 de 32768 KiB, 37575 objetos
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 0000003F, 82050EE0(0000000000000298))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000034, 82050EE0(00000000000002D7))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 PASSOU Registro em arquivo - GAME:\ultra360_v001.log
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FBA8, 82050864, 00000036, 82050EE0(000000000000030B))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 FIM rodada 2, falhas 0
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FC78, 82050864, 00000018, 82050EE0(0000000000000341))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 controle botoes 0000
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000016, 82050EE0(0000000000000359))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 controle botoes 0020
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000016, 82050EE0(000000000000036F))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 controle botoes 0030
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 00000016, 82050EE0(0000000000000385))
+d> F8000008 DbgPrint(8200050C(ULTRA360 %s
+), ContextArg)
+i> F8000008 (DbgPrint) ULTRA360 saida pedida pelo controle
+d> F8000008 NtWriteFile(F800000C, 00000000, 00000000, 00000000, 7018FD88, 82050864, 0000001C, 82050EE0(000000000000039B))
+d> F8000008 NtClose(F800000C)
+d> F8000008 Removed handle:F800000C for N2xe6kernel5XFileE
+d> F8000008 XamLoaderLaunchTitle(00000000, 00000000)
+i> F8000008 XamLoaderLaunchTitle: Title exited to the dashboard
+d> F8000008 KernelState::TerminateTitle
+d> 00006CC9 KernelState::TerminateTitle
+d> 00006CC9 Removed handle:F8000004 for N2xe6kernel10UserModuleE
+d> 00006CC9 Removed handle:F8000000 for N2xe6kernel6XEventE
+d> 00006CC9 Removed handle:F8000008 for N2xe6kernel7XThreadE
+i> 00006CC9 Code cache: Released 1926080 bytes of guest code
+i> 00006CC9 Memory: Released 8 title allocations (45813760 bytes)
+d> 00006CC9 Unregistered symbolic link: D: => \Device\Harddisk0\Partition1
+d> 00006CC9 Unregistered symbolic link: GAME: => \Device\Harddisk0\Partition1
+d> 00006CC9 Unregistered device: \Device\Harddisk0\Partition1

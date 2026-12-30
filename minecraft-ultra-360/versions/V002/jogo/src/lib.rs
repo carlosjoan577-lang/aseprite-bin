@@ -1,0 +1,19 @@
+//! Minecraft Ultra 360: controle, tempo, dados salvos e telas. Só `console.rs` fala com o Xbox; o resto roda e é testado no PC.
+#![cfg_attr(not(test), no_std)]
+extern crate alloc;
+
+pub mod aloca;
+pub mod config;
+#[cfg(all(not(test), target_arch = "powerpc"))]
+mod console;
+pub mod horizon {
+    //! Trechos do Horizon copiados por `tools/importa_horizon.py`.
+    pub mod pad;
+    pub mod relogio;
+}
+pub mod jogador;
+mod mat;
+pub mod quadro;
+pub mod salvo;
+pub mod sessao;
+pub mod telas;

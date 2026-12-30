@@ -1,0 +1,229 @@
+//! Chunks 16x256x16 em seções de 16 de altura, com luz do céu e dos blocos. Só o que o jogador mudou é salvo; o resto a semente refaz.
+use crate::blocos::{DIR, Estado, Registro, id, meta};
+use alloc::{boxed::Box, collections::{BTreeMap, VecDeque}, vec::Vec};
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BlockPos { pub x: i32, pub y: i32, pub z: i32 }
+impl BlockPos { pub fn mais(self, d: [i32; 3]) -> Self { Self { x: self.x + d[0], y: self.y + d[1], z: self.z + d[2] } } }
+/// `Mth.floor`, como em `jmath.rs` do Horizon.
+pub fn floor_i32(v: f64) -> i32 { let t = v as i32; t.saturating_sub(i32::from(v < f64::from(t))) }
+pub struct Secao { pub b: [Estado; 4096], /// céu nos 4 bits de baixo, blocos nos de cima
+    pub luz: [u8; 4096], pub cheios: u16 }
+impl Secao { fn nova() -> Box<Self> { let mut b: Box<Self> = unsafe { Box::new_zeroed().assume_init() }; b.luz = [15; 4096]; b } }
+pub struct Chunk { pub x: i32, pub z: i32, /// Sem buracos: acima da última é tudo ar com sol.
+    pub s: Vec<Box<Secao>>, pub bioma: [u8; 256], pub iluminado: bool, /// Uma marca por seção cuja malha precisa ser refeita
+    pub sujo: u16 }
+pub const fn indice(x: i32, y: i32, z: i32) -> usize { ((y & 15) << 8 | (z & 15) << 4 | (x & 15)) as usize }
+impl Chunk {
+    pub fn novo(x: i32, z: i32) -> Self { Self { x, z, s: Vec::new(), bioma: [0; 256], iluminado: false, sujo: 0xFFFF } }
+    pub fn bloco(&self, x: i32, y: i32, z: i32) -> Estado { if y < 0 { return 0; } self.s.get((y >> 4) as usize).map_or(0, |s| s.b[indice(x, y, z)]) }
+    pub fn poe(&mut self, x: i32, y: i32, z: i32, e: Estado) {
+        if !(0..256).contains(&y) { return; }
+        let n = (y >> 4) as usize;
+        if self.s.len() <= n { if e == 0 { return; } while self.s.len() <= n { self.s.push(Secao::nova()); } }
+        let s = &mut self.s[n]; let v = &mut s.b[indice(x, y, z)];
+        s.cheios = s.cheios + u16::from(e != 0) - u16::from(*v != 0); *v = e;
+    }
+    /// Camadas inteiras de um bloco só, de `a` até antes de `b`, num chunk ainda vazio.
+    pub fn enche(&mut self, a: i32, b: i32, e: Estado) { for y in a..b { let n = (y >> 4) as usize; while self.s.len() <= n { self.s.push(Secao::nova()); } let s = &mut self.s[n]; let i = ((y & 15) << 8) as usize; s.b[i..i + 256].fill(e); s.cheios += 256; } }
+    pub fn luz(&self, x: i32, y: i32, z: i32) -> u8 { if y < 0 { return 0; } self.s.get((y >> 4) as usize).map_or(15, |s| s.luz[indice(x, y, z)]) }
+    /// Primeira altura acima do bloco mais alto.
+    pub fn topo(&self, x: i32, z: i32) -> i32 { (0..self.s.len() as i32 * 16).rev().find(|y| self.bloco(x, *y, z) != 0).map_or(0, |y| y + 1) }
+}
+const LADO: i32 = 32;
+pub struct Mundo {
+    pub reg: Registro, pub semente: i64, chunks: Vec<Option<Box<Chunk>>>,
+    /// Por chunk: posição (y << 8 | z << 4 | x) e estado.
+    pub mudancas: BTreeMap<(i32, i32), BTreeMap<u16, Estado>>,
+    fila: VecDeque<(BlockPos, u8)>,
+    /// Blocos que mudaram e avisam os vizinhos no próximo tick, com o que havia antes.
+    pub avisos: Vec<(BlockPos, Estado)>, /// Avisam os vizinhos sem ter mudado
+    pub toques: Vec<BlockPos>, /// Número guardado por bloco: força do comparador, nota, trava
+    pub dados: BTreeMap<BlockPos, u8>,
+}
+impl Mundo {
+    pub fn novo(semente: i64) -> Self { Self { reg: Registro::novo(), semente, chunks: (0..LADO * LADO).map(|_| None).collect(), mudancas: BTreeMap::new(), fila: VecDeque::new(), avisos: Vec::new(), toques: Vec::new(), dados: BTreeMap::new() } }
+    fn vaga(x: i32, z: i32) -> usize { ((z & (LADO - 1)) * LADO + (x & (LADO - 1))) as usize }
+    pub fn chunk(&self, x: i32, z: i32) -> Option<&Chunk> { self.chunks[Self::vaga(x, z)].as_deref().filter(|c| c.x == x && c.z == z) }
+    pub fn chunk_mut(&mut self, x: i32, z: i32) -> Option<&mut Chunk> { self.chunks[Self::vaga(x, z)].as_deref_mut().filter(|c| c.x == x && c.z == z) }
+    pub fn todos(&self) -> impl Iterator<Item = &Chunk> { self.chunks.iter().filter_map(|c| c.as_deref()) }
+    /// Guarda um chunk recém-gerado, já com as mudanças do jogador e o sol direto.
+    pub fn recebe(&mut self, mut c: Box<Chunk>) {
+        if let Some(m) = self.mudancas.get(&(c.x, c.z)) { for (p, e) in m { c.poe(i32::from(*p & 15), i32::from(*p >> 8), i32::from(*p >> 4 & 15), *e); } }
+        let n = c.s.len() as i32 * 16;
+        for z in 0..16 { for x in 0..16 {
+            let mut l = 15u8;
+            for y in (0..n).rev() { let i = indice(x, y, z); let s = &mut c.s[(y >> 4) as usize]; let o = self.reg.opaco(s.b[i]); l = l.saturating_sub(o); s.luz[i] = l; }
+        } }
+        let v = Self::vaga(c.x, c.z); self.chunks[v] = Some(c);
+    }
+    pub fn solta(&mut self, x: i32, z: i32) -> Option<Box<Chunk>> { self.chunk(x, z)?; self.chunks[Self::vaga(x, z)].take() }
+    pub fn vizinhos(&self, x: i32, z: i32, f: impl Fn(&Chunk) -> bool) -> bool { (-1..=1).all(|j| (-1..=1).all(|i| self.chunk(x + i, z + j).is_some_and(&f))) }
+
+    pub fn bloco(&self, p: BlockPos) -> Estado { self.chunk(p.x >> 4, p.z >> 4).map_or(0, |c| c.bloco(p.x & 15, p.y, p.z & 15)) }
+    pub fn carregado(&self, p: BlockPos) -> bool { self.chunk(p.x >> 4, p.z >> 4).is_some() }
+    pub fn luz(&self, p: BlockPos) -> u8 { self.chunk(p.x >> 4, p.z >> 4).map_or(15, |c| c.luz(p.x & 15, p.y, p.z & 15)) }
+    fn canal(&self, p: BlockPos, ceu: bool) -> u8 { let l = self.luz(p); if ceu { l & 15 } else { l >> 4 } }
+    fn poe_luz(&mut self, p: BlockPos, ceu: bool, v: u8) {
+        let Some(c) = self.chunk_mut(p.x >> 4, p.z >> 4) else { return };
+        let Some(s) = c.s.get_mut((p.y >> 4) as usize) else { return };
+        let l = &mut s.luz[indice(p.x, p.y, p.z)]; *l = if ceu { *l & 0xF0 | v } else { *l & 15 | v << 4 };
+        self.suja(p);
+    }
+    /// Refaz a malha da seção e das vizinhas que encostam no bloco.
+    fn suja(&mut self, p: BlockPos) {
+        let e = |v: i32| (if v & 15 == 0 { -1 } else { 0 })..=(if v & 15 == 15 { 1 } else { 0 });
+        for j in e(p.z) { for i in e(p.x) { for k in e(p.y) { let n = (p.y >> 4) + k; if (0..16).contains(&n) && let Some(c) = self.chunk_mut((p.x >> 4) + i, (p.z >> 4) + j) { c.sujo |= 1 << n; } } } }
+    }
+    fn dentro(&self, p: BlockPos) -> bool { p.y >= 0 && self.chunk(p.x >> 4, p.z >> 4).is_some_and(|c| p.y < c.s.len() as i32 * 16) }
+    fn espalha(&mut self, ceu: bool) {
+        while let Some((p, _)) = self.fila.pop_front() {
+            let l = self.canal(p, ceu); if l <= 1 { continue; }
+            for (d, v) in DIR.iter().enumerate() {
+                let q = p.mais(*v); if !self.dentro(q) { continue; }
+                let o = self.reg.opaco(self.bloco(q));
+                let n = if ceu && d == 0 && l == 15 && o == 0 { 15 } else { l.saturating_sub(o.max(1)) };
+                if n > self.canal(q, ceu) { self.poe_luz(q, ceu, n); self.fila.push_back((q, 0)); }
+            }
+        }
+    }
+    fn apaga(&mut self, p: BlockPos, ceu: bool) {
+        let mut fica = Vec::new(); let l = self.canal(p, ceu); self.poe_luz(p, ceu, 0); self.fila.push_back((p, l));
+        while let Some((p, l)) = self.fila.pop_front() {
+            for (d, v) in DIR.iter().enumerate() {
+                let q = p.mais(*v); if !self.dentro(q) { if ceu && l > 0 { fica.push(q); } continue; }
+                let n = self.canal(q, ceu); if n == 0 { continue; }
+                if n < l || ceu && d == 0 && l == 15 && n == 15 { self.poe_luz(q, ceu, 0); self.fila.push_back((q, n)); if !ceu { let f = self.reg.luz(self.bloco(q)); if f > 0 { self.poe_luz(q, false, f); fica.push(q); } } } else { fica.push(q); }
+            }
+        }
+        for p in fica { self.fila.push_back((p, 0)); }
+        self.espalha(ceu);
+    }
+    /// Espalha a luz de um chunk novo. Precisa dos oito vizinhos gerados.
+    pub fn ilumina(&mut self, cx: i32, cz: i32) {
+        let Some(c) = self.chunk(cx, cz) else { return };
+        let n = c.s.len() as i32 * 16; let (mut sol, mut fogo) = (Vec::new(), Vec::new());
+        for y in 0..n { for z in 0..16 { for x in 0..16 {
+            let l = c.luz(x, y, z) & 15; let p = BlockPos { x: cx * 16 + x, y, z: cz * 16 + z };
+            if self.reg.luz(c.bloco(x, y, z)) > 0 { fogo.push(p); }
+            if l < 2 { continue; }
+            // só interessa quem tem ao lado um lugar mais escuro que deixe a luz passar
+            for v in &DIR[2..] {
+                let (i, j) = (x + v[0], z + v[2]);
+                let (b, m) = if (0..16).contains(&i) && (0..16).contains(&j) { (c.bloco(i, y, j), c.luz(i, y, j)) } else { let q = p.mais(*v); (self.bloco(q), self.luz(q)) };
+                if (m & 15) + 1 < l && self.reg.opaco(b) < 15 { sol.push(p); break; }
+            }
+        } } }
+        for p in sol { self.fila.push_back((p, 0)); }
+        self.espalha(true);
+        for p in fogo { let l = self.reg.luz(self.bloco(p)); if l > self.canal(p, false) { self.poe_luz(p, false, l); } self.fila.push_back((p, 0)); }
+        self.espalha(false);
+        if let Some(c) = self.chunk_mut(cx, cz) { c.iluminado = true; }
+    }
+    /// Troca um bloco: guarda para salvar, refaz a luz e marca a malha.
+    pub fn poe(&mut self, p: BlockPos, e: Estado) -> bool {
+        let velho = self.bloco(p); if velho == e || !(0..256).contains(&p.y) { return false; }
+        let Some(c) = self.chunk_mut(p.x >> 4, p.z >> 4) else { return false };
+        let antes = c.s.len(); c.poe(p.x & 15, p.y, p.z & 15, e);
+        if c.s.len() > antes { c.sujo = 0xFFFF; }
+        self.mudancas.entry((p.x >> 4, p.z >> 4)).or_default().insert((p.y as u16) << 8 | (p.z as u16 & 15) << 4 | (p.x as u16 & 15), e);
+        self.suja(p);
+        let (a, b) = (self.reg.opaco(velho), self.reg.opaco(e)); let (f, g) = (self.reg.luz(velho), self.reg.luz(e));
+        if a != b { self.apaga(p, true); }
+        if a != b || f != g { self.apaga(p, false); if g > 0 { self.poe_luz(p, false, g); self.fila.push_back((p, 0)); self.espalha(false); } }
+        self.avisos.push((p, velho)); if id(velho) != id(e) && !self.dados.is_empty() { self.dados.remove(&p); }
+        true
+    }
+    /// Avisa os vizinhos como se o bloco tivesse mudado.
+    pub fn toca(&mut self, p: BlockPos, _b: Estado) { self.toques.push(p); }
+    /// Caixas sólidas que encostam na área, em blocos.
+    pub fn solidos(&self, min: [f64; 3], max: [f64; 3], v: &mut Vec<[f64; 6]>) {
+        let (a, b) = (min.map(floor_i32), max.map(floor_i32));
+        for y in a[1] - 1..=b[1] { for z in a[2]..=b[2] { for x in a[0]..=b[0] {
+            let p = BlockPos { x, y, z };
+            if !self.carregado(p) { v.push([x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + 1.0, z as f64 + 1.0]); continue; } // fora do que já foi gerado ninguém passa
+            let e = self.bloco(p); if e == 0 || !self.reg.solido(e) { continue; }
+            let cerca = matches!(self.reg.de(e).forma, crate::blocos::Forma::Cerca | crate::blocos::Forma::Muro | crate::blocos::Forma::Portao);
+            self.reg.caixas(e, &|d| self.bloco(p.mais(d)), &mut |i, j| {
+                let k = |b: i32, v: u8| f64::from(b) + f64::from(v) / 16.0;
+                let mut c = [k(x, i[0]), k(y, i[1]), k(z, i[2]), k(x, j[0]), k(y, j[1]), k(z, j[2])];
+                if cerca { c[4] = y as f64 + 1.5; }
+                if (0..3).all(|n| c[n] < max[n] && c[n + 3] > min[n]) { v.push(c); }
+            });
+        } } }
+    }
+    /// Primeiro bloco no caminho do olhar: posição, face e ponto.
+    pub fn mira(&self, o: [f64; 3], d: [f64; 3], alcance: f64) -> Option<(BlockPos, usize, [f64; 3])> { self.mira_em(o, d, alcance, false) }
+    /// Com `fonte`, água e lava paradas também contam (balde).
+    pub fn mira_em(&self, o: [f64; 3], d: [f64; 3], alcance: f64, fonte: bool) -> Option<(BlockPos, usize, [f64; 3])> {
+        let mut p = o.map(floor_i32); let passo = d.map(|v| if v > 0.0 { 1 } else { -1 });
+        let inv: [f64; 3] = d.map(|v| if v.abs() < 1e-12 { f64::INFINITY } else { 1.0 / v.abs() });
+        let mut t: [f64; 3] = core::array::from_fn(|i| if inv[i].is_infinite() { f64::INFINITY } else { (if d[i] > 0.0 { f64::from(p[i]) + 1.0 - o[i] } else { o[i] - f64::from(p[i]) }) * inv[i] });
+        loop {
+            let b = BlockPos { x: p[0], y: p[1], z: p[2] }; let e = self.bloco(b);
+            if e != 0 {
+                let mut melhor: Option<(f64, usize)> = None;
+                let mut testa = |i: [u8; 3], j: [u8; 3]| {
+                    let (mut ini, mut fim, mut face) = (f64::NEG_INFINITY, f64::INFINITY, 0);
+                    for k in 0..3 {
+                        let (a, c) = (f64::from(p[k]) + f64::from(i[k]) / 16.0 - o[k], f64::from(p[k]) + f64::from(j[k]) / 16.0 - o[k]);
+                        if d[k].abs() < 1e-12 { if a > 0.0 || c < 0.0 { return; } continue; }
+                        let (mut u, mut v) = (a / d[k], c / d[k]); if u > v { core::mem::swap(&mut u, &mut v); }
+                        if u > ini { ini = u; face = [4, 0, 2][k] + usize::from(d[k] < 0.0); } fim = fim.min(v);
+                    }
+                    if ini <= fim && fim >= 0.0 && ini <= alcance && melhor.is_none_or(|m| ini < m.0) { melhor = Some((ini.max(0.0), face)); }
+                };
+                if fonte && meta(e) == 0 && matches!(id(e), 8..=11) { testa([0; 3], [16; 3]); } else { self.reg.caixas(e, &|d| self.bloco(b.mais(d)), &mut testa); }
+                if let Some((t, f)) = melhor { return Some((b, f, core::array::from_fn(|i| o[i] + d[i] * t))); }
+            }
+            let k = if t[0] < t[1] && t[0] < t[2] { 0 } else if t[1] < t[2] { 1 } else { 2 };
+            if t[k] > alcance { return None; }
+            p[k] += passo[k]; t[k] += inv[k];
+        }
+    }
+}
+#[cfg(test)]
+mod testes {
+    use super::*; use crate::blocos::*;
+    pub fn plano(alt: i32) -> Mundo {
+        let mut m = Mundo::novo(0);
+        for z in -2..=2 { for x in -2..=2 { let mut c = Box::new(Chunk::novo(x, z)); for y in 0..alt { for k in 0..256 { c.poe(k & 15, y, k >> 4, e(PEDRA, 0)); } } m.recebe(c); } }
+        for z in -1..=1 { for x in -1..=1 { m.ilumina(x, z); } } m
+    }
+    fn p(x: i32, y: i32, z: i32) -> BlockPos { BlockPos { x, y, z } }
+    #[test]
+    fn luz_da_tocha_entra_sai_e_atravessa_chunks() {
+        let mut m = plano(20);
+        for x in 8..=24 { m.poe(p(x, 10, 5), 0); } // túnel que passa de um chunk para outro
+        assert_eq!(m.luz(p(12, 10, 5)), 0, "sem sol no túnel");
+        m.poe(p(12, 10, 5), e(TOCHA, 5));
+        for x in 8..=24 { assert_eq!(i32::from(m.luz(p(x, 10, 5)) >> 4), 14 - (x - 12).abs(), "{x}"); }
+        m.poe(p(12, 10, 5), 0);
+        for x in 8..=24 { assert_eq!(m.luz(p(x, 10, 5)), 0, "{x}"); }
+    }
+    #[test]
+    fn sol_desce_pelo_buraco_e_some_ao_tapar() {
+        let mut m = plano(20);
+        for y in 5..20 { m.poe(p(3, y, 3), 0); } m.poe(p(4, 5, 3), 0);
+        assert_eq!((m.luz(p(3, 5, 3)), m.luz(p(4, 5, 3))), (15, 14));
+        m.poe(p(3, 19, 3), e(PEDRA, 0));
+        assert_eq!((m.luz(p(3, 5, 3)), m.luz(p(4, 5, 3)), m.luz(p(3, 18, 3))), (0, 0, 0));
+        m.poe(p(3, 19, 3), 0); assert_eq!(m.luz(p(3, 5, 3)), 15);
+    }
+    #[test]
+    fn bloco_acima_da_ultima_secao_faz_sombra() {
+        let mut m = plano(16); for z in 0..16 { for x in 0..16 { m.poe(p(x, 40, z), e(PEDRA, 0)); } }
+        let l = m.luz(p(8, 39, 8)); assert!(l < 15 && l > 0, "{l}"); assert_eq!(m.luz(p(8, 41, 8)), 15);
+    }
+    #[test]
+    fn mudancas_voltam_quando_o_chunk_volta() {
+        let mut m = plano(4); m.poe(p(-1, 3, -1), e(LA, 14)); m.solta(-1, -1); assert_eq!(m.bloco(p(-1, 3, -1)), 0);
+        m.recebe(Box::new(Chunk::novo(-1, -1))); assert_eq!(m.bloco(p(-1, 3, -1)), e(LA, 14));
+    }
+    #[test]
+    fn mira_acha_face_e_respeita_laje() {
+        let mut m = plano(4); m.poe(p(5, 4, 5), e(LAJE, 0));
+        let (b, f, q) = m.mira([5.5, 8.0, 5.5], [0.0, -1.0, 0.0], 6.0).unwrap(); assert_eq!((b, f), (p(5, 4, 5), 1)); assert!((q[1] - 4.5).abs() < 1e-9);
+        assert_eq!(m.mira([0.5, 4.75, 5.5], [1.0, 0.0, 0.0], 9.0), None, "passa por cima da laje");
+        let (b, f, _) = m.mira([0.5, 4.25, 5.5], [1.0, 0.0, 0.0], 9.0).unwrap(); assert_eq!((b, f), (p(5, 4, 5), 4));
+    }
+}

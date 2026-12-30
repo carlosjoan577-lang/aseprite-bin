@@ -1,0 +1,175 @@
+/* Renderizador da GPU Xenos: monta os comandos na memória e manda executar pela fila de video.c.
+   A imagem é feita na EDRAM (cor e profundidade de 1280x720 cabem inteiras) e copiada para a tela no fim do quadro.
+   Valores de partida dos registradores e ordem da cópia: conferidos com a libxenon (free60), que roda no console, e com o Xenia. */
+#include "gpu.h"
+#include <string.h>
+#include "kernel.h"
+#include "sistema.h"
+#include "video.h"
+#include "shaders.h"
+enum { CMD = 512 * 1024, SOLTO = 6 * 1024 * 1024, NTEX = 16, DESC = LARG / 80 * (ALT / 16) /* blocos da EDRAM usados pela profundidade */ };
+typedef struct { uint32_t *p; uint32_t fis, l, a, niveis, mips[12]; } Tex;
+static Tex g_tex[NTEX];
+static uint32_t *g_cmd[2], *g_c, *g_fim_cmd; static uint8_t *g_sol[2]; static uint32_t g_solto_n;
+static volatile uint32_t *g_marca; static uint32_t g_quadro, g_marca_fis, g_copia_fis;
+static int g_formato, g_slot; static uint32_t g_est; static const Shader *g_vs, *g_ps;
+GpuMedida g_gpu_medida;
+static void w(uint32_t v) { if (g_c < g_fim_cmd) *g_c++ = v; }
+static void f(float v) { union { float f; uint32_t u; } x = {v}; w(x.u); }
+static void reg(uint32_t r, uint32_t v) { w(r); w(v); }
+static void regs(uint32_t r, uint32_t n) { w((n - 1) << 16 | r); }
+#define REGS(r, ...) do { const uint32_t v_[] = {__VA_ARGS__}; regs(r, sizeof v_ / 4); for (uint32_t i_ = 0; i_ < sizeof v_ / 4; i_++) w(v_[i_]); } while (0)
+static void shader(int pixel, const Shader *s) { w(0xC0002B00 | (uint32_t)(s->n + 1) << 16); w((uint32_t)pixel); w(s->n); for (int i = 0; i < s->n; i++) w(s->d[i]); }
+static void caches(uint32_t acao, uint32_t base, uint32_t n) { reg(0x0A31, acao); REGS(0x0A2F, n, base); w(0xC0043C00); w(3); w(0x0A31); w(0); w(0x80000000); w(8); }
+static void ocioso(void) { reg(0x05C8, 0x00020000); }
+static void alinha(void) { while (((uint32_t)g_c >> 2 & 3) != 3) w(0x80000000); } /* constantes entram de 4 em 4 */
+static void recorte(int x0, int y0, int x1, int y1) { REGS(0x2080, 0, (uint32_t)(y0 << 16 | x0), (uint32_t)(y1 << 16 | x1)); }
+void *gpu_memoria(uint32_t n) { return MmAllocatePhysicalMemoryEx(0, n, 0x20000404, 0, 0xFFFFFFFF, 0x10000); }
+
+static void partida(void) { /* uma vez: divide registradores e memória de shader entre vértice e ponto, e limpa o que sobrou do programa anterior */
+    w(0xC0003B00); w(0x300);
+    ocioso();
+    reg(0x0D02, 0x00010800); REGS(0x0A02, 0xC0100000, 0x07F00000, 0xC0000000, 0x00100000);
+    ocioso(); reg(0x0D04, 0); reg(0x0D01, 0x04000000);
+    reg(0x0E42, 0x1F60); reg(0x0C85, 3);
+    ocioso(); reg(0x0F01, 0x200E);
+    ocioso(); w(0x00078D00); for (int i = 0; i < 8; i++) w(0x00040401); reg(0x0D00, 0x00040400); /* metade dos registradores para cada lado */
+    ocioso(); reg(0x0D04, 0);
+}
+static void base(void) { /* todo quadro: a troca de tela do sistema mexe em parte destes */
+    w(0xC0003B00); w(0x300);
+    w(0xC0006000); w(0xFFFFFFFF); w(0xC0006200); w(0xFFFFFFFF); w(0xC0006100); w(0xFFFFFFFF); w(0xC0006300); w(0xFFFFFFFF);
+    caches(0x03000100, 0, 0x20000000);
+    REGS(0x2000, LARG | LARG << 18, DESC, 0);
+    reg(0x200D, 0); reg(0x2007, 0); reg(0x200E, 0); reg(0x200F, 0x20002000);
+    recorte(0, 0, LARG, ALT);
+    REGS(0x2100, 0x00FFFFFF, 0, 0); reg(0x2104, 15);
+    REGS(0x210C, 0x00FFFF00, 0x00FFFF00, 0); regs(0x210F, 6); f(LARG / 2.f); f(LARG / 2.f); f(-ALT / 2.f); f(ALT / 2.f); f(1); f(0);
+    REGS(0x2203, 0, 0x00080000, 0x00010000, 0x0000043F, 0, 4);
+    reg(0x2280, 0x00080008); reg(0x2284, 0); reg(0x2293, 0);
+    reg(0x2300, 0); reg(0x2301, 0); reg(0x2302, 4); regs(0x2303, 4); f(1); f(1); f(1); f(1);
+    REGS(0x2307, 0x000FF000, 0x000FF100); reg(0x2312, 0xFFFF);
+    REGS(0x2380, 0, 0, 0, 0, 0, 0, 0, 0);
+}
+int gpu_inicia(void) {
+    if (g_video != VIDEO_ANEL) return 1;
+    for (int i = 0; i < 2; i++) if (!(g_cmd[i] = gpu_memoria(CMD)) || !(g_sol[i] = gpu_memoria(SOLTO))) return 2;
+    uint32_t *m = gpu_memoria(0x10000); if (!m) return 2;
+    memset(m, 0, 4096); g_marca = m; g_marca_fis = MmGetPhysicalAddress(m); g_copia_fis = g_marca_fis + 256;
+    const float t[6] = {-.5f, -.5f, LARG - .5f, -.5f, LARG - .5f, ALT - .5f}; memcpy(m + 64, t, sizeof t); /* os três cantos da tela, meio ponto para dentro */
+    return 0;
+}
+
+/* --- texturas: 4 bytes por ponto, em blocos de 32x32 --- */
+static uint32_t bloco(uint32_t x, uint32_t y, uint32_t passo) { return ((y >> 5) * (passo >> 5) + (x >> 5)) * 1024 + video_bloco(x & 31, y & 31); }
+static uint32_t m32(uint32_t v) { return (v + 31) & ~31u; }
+void gpu_textura_parte(int s, uint32_t x, uint32_t y, uint32_t l, uint32_t a, const uint32_t *c) {
+    Tex *t = &g_tex[s];
+    for (uint32_t j = 0; j < a; j++) for (uint32_t i = 0; i < l; i++) t->p[bloco(x + i, y + j, m32(t->l))] = __builtin_bswap32(*c++);
+}
+int gpu_textura(int s, uint32_t l, uint32_t a, uint32_t niveis, const uint32_t *c) {
+    Tex *t = &g_tex[s]; uint32_t n = 0;
+    if (s <= 0 || s >= NTEX || t->p || niveis > 12) return 1;
+    for (uint32_t k = 0; k < niveis; k++) { t->mips[k] = n; n += m32(l >> k) * m32(a >> k) * 4; }
+    if (!(t->p = gpu_memoria(n))) return 2;
+    memset(t->p, 0, n);
+    t->fis = MmGetPhysicalAddress(t->p); t->l = l; t->a = a; t->niveis = niveis;
+    for (uint32_t k = 0; k < niveis; k++) { uint32_t *d = t->p + t->mips[k] / 4; for (uint32_t j = 0; j < a >> k; j++) for (uint32_t i = 0; i < l >> k; i++) d[bloco(i, j, m32(l >> k))] = __builtin_bswap32(*c++); }
+    return 0;
+}
+static void textura(int s) {
+    const Tex *t = &g_tex[s]; if (!t->p) return;
+    uint32_t mip = t->niveis > 1;
+    alinha(); regs(0x4800 + 6, 6); /* textura 1; a constante 0 fica para a cópia da tela */
+    w(0x80000002 | m32(t->l) >> 5 << 22 | (mip ? 2 << 10 | 2 << 13 : 0)); w(t->fis | 6); w((t->a - 1) << 13 | (t->l - 1));
+    w(0x60Au << 1 | (mip ? 1 : 2) << 23 /* níveis misturados, ou só o maior */); w((t->niveis - 1) << 6); w(1 << 9 | (mip ? t->fis + t->mips[1] : 0));
+    REGS(0x5000, 0, 0, 0);
+}
+
+/* copia a EDRAM para a memória da tela; o desenho é um retângulo de três cantos */
+static void copia(uint32_t destino) {
+    recorte(0, 0, LARG, ALT);
+    REGS(0x2000, LARG | LARG << 18, DESC, 0);
+    reg(0x2104, 15); regs(0x210F, 6); w(0x44000000); w(0x44000000); w(0xC3B40000); w(0x43B40000); w(0x3F800000); w(0);
+    REGS(0x2318, 0x00100000, destino, LARG | ALT << 16, 0x01000000 | 6 << 7);
+    reg(0x2208, 6); reg(0x2200, 0x8777); ocioso();
+    w(0xC0003B00); w(0x100);
+    shader(0, &vs_copia); REGS(0x2180, 0x00010000 | (uint32_t)(vs_copia.regs - 1), 0);
+    reg(0x2203, 0); REGS(0x2100, 0xFFFF, 0, 0); REGS(0x2204, 0x00010000, 0x00010000, 0x300); reg(0x2312, 0xFFFF); reg(0x200D, 0);
+    alinha(); REGS(0x4800, g_copia_fis | 3, 0x1000001A, 0, 0, 0, 0); 
+    alinha(); REGS(0x4800 + 95 * 2, g_copia_fis | 3, 0x1000001A); REGS(0x5000, 0, 0, 0);
+    w(0xC0003600); w(0x00030088);
+    w(0xC0004600); w(6); reg(0x2007, 0);
+    caches(0x03000100, destino, LARG * 736 * 4);
+    reg(0x2318, 0); reg(0x231B, 0);
+}
+static uint32_t troca(uint32_t c) { return (c & 0xFF00FF00) | (c >> 16 & 255) | (c & 255) << 16; } /* ARGB para a ordem do vértice */
+static void programa(const Shader *v, const Shader *p) {
+    if (v == g_vs && p == g_ps) return;
+    if (p != g_ps) shader(1, p);
+    if (v != g_vs) shader(0, v);
+    g_vs = v; g_ps = p;
+    REGS(0x2180, (uint32_t)(v->regs - 1) | (uint32_t)(p->regs - 1) << 8 | 0x30000 | (uint32_t)(v->interp - 1) << 20 | 0x10000000, 0, 0xFFFFFFFF);
+}
+/* --- quadro --- */
+static int espera(uint32_t q) { /* até a GPU terminar o quadro q */
+    uint32_t t = agora_ms(), u = plat_us();
+    while ((int32_t)(*g_marca - q) < 0) { if (agora_ms() - t > 2000) return 1; espera_ms(1); }
+    g_gpu_medida.espera_us = plat_us() - u;
+    return 0;
+}
+int gpu_abre(uint32_t cor) {
+    int v = ++g_quadro & 1;
+    if (g_quadro > 2 && espera(g_quadro - 2)) return 1;
+    g_c = g_cmd[v]; g_fim_cmd = g_c + CMD / 4 - 4096; g_solto_n = 0; g_formato = g_slot = -1; g_est = ~0u; g_vs = g_ps = 0;
+    g_gpu_medida.desenhos = g_gpu_medida.vertices = 0;
+    if (g_quadro == 1) partida();
+    base();
+    /* limpa cor e profundidade com um retângulo no fundo da cena */
+    static const float um[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    gpu_vs(0, um, 4); gpu_ps(1, um, 1);
+    g_formato = GPU_GERAL; g_est = ~0u; programa(&vs_geral, &ps_cor);
+    REGS(0x2200, 0x00700702 | 4 | 7 << 4, 0x00010001, 0x87000007); reg(0x2205, 0x00010000);
+    struct { float p[5]; uint32_t c; } *q = gpu_solto(4 * 24);
+    for (int i = 0; i < 4; i++) { q[i].p[0] = i == 1 || i == 2 ? 1.f : -1.f; q[i].p[1] = i > 1 ? 1.f : -1.f; q[i].p[2] = 1; q[i].p[3] = q[i].p[4] = 0; q[i].c = troca(cor); }
+    gpu_desenha(GPU_PRISMAS, q, 4);
+    g_formato = -1; g_gpu_medida.desenhos = g_gpu_medida.vertices = 0;
+    return 0;
+}
+static const uint32_t g_tamanho[2] = {16, 24};
+void gpu_estado(int formato, uint32_t e, int slot) {
+    if (formato != g_formato || (e ^ g_est) & GPU_RECORTE) { programa(formato == GPU_MUNDO ? &vs_mundo : &vs_geral, e & GPU_RECORTE ? &ps_recorte : &ps_cheio); g_formato = formato; }
+    if (e != g_est) {
+        REGS(0x2200, 0x00700700 | (e & GPU_Z ? 2 | 3 << 4 : 0) | (e & GPU_Z_GRAVA ? 4 : 0), e & GPU_SOMA ? 0x01010106 : e & GPU_MISTURA ? 0x07010706 : 0x00010001, 0x87000007);
+        reg(0x2205, 0x00010000 | (e & GPU_FUNDO_SOME ? 2 : 0)); g_est = e;
+    }
+    if (slot != g_slot) { textura(slot); g_slot = slot; }
+}
+static void constantes(uint32_t r, const float *v, uint32_t n) { alinha(); regs(r, n * 4); for (uint32_t i = 0; i < n * 4; i++) f(v[i]); }
+void gpu_vs(uint32_t c, const float *v, uint32_t n) { constantes(0x4000 + c * 4, v, n); }
+void gpu_ps(uint32_t c, const float *v, uint32_t n) { constantes(0x4400 + c * 4, v, n); }
+void gpu_janela(int x, int y, int l, int a) {
+    int x1 = x + l > LARG ? LARG : x + l, y1 = y + a > ALT ? ALT : y + a; x = x < 0 ? 0 : x; y = y < 0 ? 0 : y;
+    recorte(x, y, x1 < x ? x : x1, y1 < y ? y : y1);
+}
+void *gpu_solto(uint32_t n) { n = (n + 31) & ~31u; if (g_solto_n + n > SOLTO) return 0; void *p = g_sol[g_quadro & 1] + g_solto_n; g_solto_n += n; return p; }
+void gpu_desenha(int tipo, const void *v, uint32_t n) {
+    if (!v || !n || n > 65535 || g_c >= g_fim_cmd) return;
+    uint32_t tam = g_tamanho[g_formato], fis = MmGetPhysicalAddress(v);
+    alinha(); REGS(0x4800 + 95 * 2, fis | 3, 0x10000002 | n * tam); REGS(0x5000, 0, 0, 0);
+    reg(0x2007, 0); reg(0x2102, 0);
+    w(0xC0012200); w(0); w(n << 16 | 0x80 | (uint32_t)tipo);
+    g_gpu_medida.desenhos++; g_gpu_medida.vertices += n;
+}
+int gpu_fecha(void) {
+    uint32_t *c = g_cmd[g_quadro & 1], *t = video_tela();
+    copia(MmGetPhysicalAddress(t));
+    ocioso(); w(0xC0013D00); w(g_marca_fis | 2 /* troca os bytes: a CPU é big-endian */); w(g_quadro);
+    g_gpu_medida.comandos = (uint32_t)(g_c - c);
+    if (g_c >= g_fim_cmd) plat_registra("AVISO lista de comandos cheia");
+    while ((g_c - c) & 31) *g_c++ = 0x80000000;
+    video_executa(MmGetPhysicalAddress(c), (uint32_t)(g_c - c));
+    video_troca();
+    return 0;
+}
+

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Converte as texturas do client.jar do próprio jogador (1.12.2 ou recente) para o pacote que o jogo lê em GAME:.
+
+  pacote_texturas.py client.jar ultra360_texturas.bin [previa.png]
+  pacote_texturas.py PASTA/JavaVanilla ultra360_texturas.bin [previa.png]   (atlas montado do jar 1.21.11, com mapping_report.txt)
+
+O pacote contém arte da Mojang: é de uso pessoal e não entra no repositório nem no XEX.
+Textura que faltar no jar continua sendo a desenhada por texturas.py; a lista sai no final.
+Formato: "UTX1", total de texturas, CRC-32 dos nomes, CRC-32 dos pixels, 512x512 ARGB; tudo big-endian.
+"""
+import io, os, struct, sys, zipfile, zlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from PIL import Image
+import texturas
+
+MADEIRA = dict(carvalho=("oak", "oak"), abeto=("spruce", "spruce"), betula=("birch", "birch"), selva=("jungle", "jungle"), acacia=("acacia", "acacia"), escuro=("dark_oak", "big_oak"))
+COR = dict(branco="white", laranja="orange", magenta="magenta", azul_claro="light_blue", amarelo="yellow", lima="lime", rosa="pink", cinza="gray", cinza_claro="light_gray", ciano="cyan", roxo="purple", azul="blue", marrom="brown", verde="green", vermelho="red", preto="black")
+MATERIAL = dict(madeira=("wooden", "wood"), pedra=("stone", "stone"), ferro=("iron", "iron"), ouro=("golden", "gold"), diamante=("diamond", "diamond"), couro=("leather", "leather"))
+# nosso nome -> nomes possíveis (recente, 1.12.2); "i:" é item, o resto é bloco
+N = {}
+def b(texto, item=False):
+    for l in texto.split():
+        k, v = l.split("="); N[k] = [("item" if item else "block", x) for x in v.split(",")]
+b("""pedra=stone granito=granite,stone_granite diorito=diorite,stone_diorite andesito=andesite,stone_andesite terra=dirt grama_cima=grass_block_top,grass_top
+grama_lado=dirt grama_franja=grass_block_side_overlay,grass_side_overlay grama_neve=grass_block_snow,grass_side_snowed neve=snow pedregulho=cobblestone pedregulho_musgo=mossy_cobblestone,cobblestone_mossy
+rocha_matriz=bedrock areia=sand areia_vermelha=red_sand cascalho=gravel argila=clay obsidiana=obsidian minerio_carvao=coal_ore minerio_ferro=iron_ore minerio_ouro=gold_ore minerio_diamante=diamond_ore
+minerio_redstone=redstone_ore minerio_lapis=lapis_ore minerio_esmeralda=emerald_ore bloco_ferro=iron_block bloco_ouro=gold_block bloco_diamante=diamond_block bloco_esmeralda=emerald_block bloco_lapis=lapis_block
+bloco_carvao=coal_block bloco_redstone=redstone_block tijolos=bricks,brick tijolos_pedra=stone_bricks,stonebrick tijolos_pedra_musgo=mossy_stone_bricks,stonebrick_mossy tijolos_pedra_rachados=cracked_stone_bricks,stonebrick_cracked
+laje_topo=smooth_stone,stone_slab_top laje_lado=smooth_stone_slab_side,stone_slab_side arenito=sandstone,sandstone_normal arenito_topo=sandstone_top arenito_base=sandstone_bottom vidro=glass gelo=ice gelo_compacto=packed_ice,ice_packed
+estante=bookshelf bancada_topo=crafting_table_top bancada_lado=crafting_table_side fornalha_lado=furnace_side fornalha_topo=furnace_top fornalha_frente=furnace_front,furnace_front_off fornalha_acesa=furnace_front_on
+tnt_lado=tnt_side tnt_topo=tnt_top tnt_base=tnt_bottom terracota=terracotta,hardened_clay quartzo=quartz_block_side netherrack=netherrack areia_almas=soul_sand pedra_luminosa=glowstone pedra_fim=end_stone lanterna_mar=sea_lantern
+capim=short_grass,grass,tallgrass samambaia=fern arbusto_seco=dead_bush,deadbush dente_de_leao=dandelion,flower_dandelion papoula=poppy,flower_rose orquidea=blue_orchid,flower_blue_orchid allium=allium,flower_allium
+margarida=oxeye_daisy,flower_oxeye_daisy tulipa=orange_tulip,flower_tulip_orange cogumelo_marrom=brown_mushroom,mushroom_brown cogumelo_vermelho=red_mushroom,mushroom_red cana=sugar_cane,reeds cacto_lado=cactus_side cacto_topo=cactus_top
+abobora_lado=pumpkin_side abobora_topo=pumpkin_top abobora_cara=carved_pumpkin,pumpkin_face_off abobora_acesa=jack_o_lantern,pumpkin_face_on melancia_lado=melon_side melancia_topo=melon_top feno_lado=hay_block_side feno_topo=hay_block_top
+terra_arada=farmland,farmland_dry terra_arada_molhada=farmland_moist,farmland_wet teia=cobweb,web tocha=torch,torch_on escada_mao=ladder porta_cima=oak_door_top,door_wood_upper porta_baixo=oak_door_bottom,door_wood_lower
+agua=water_still lava=lava_still fogo=fire_0,fire_layer_0""")
+b("""graveto=stick lingote_ferro=iron_ingot lingote_ouro=gold_ingot tijolo_item=brick carvao=coal carvao_vegetal=charcoal bola_argila=clay_ball bola_neve=snowball polvora=gunpowder redstone=redstone,redstone_dust po_luminoso=glowstone_dust
+silex=flint acucar=sugar po_osso=bone_meal,dye_powder_white lapis=lapis_lazuli,dye_powder_blue olho_aranha=spider_eye diamante=diamond esmeralda=emerald maca=apple pao=bread porco_cru=porkchop,porkchop_raw porco_assado=cooked_porkchop,porkchop_cooked
+boi_cru=beef,beef_raw boi_assado=cooked_beef,beef_cooked carneiro_cru=mutton,mutton_raw carneiro_assado=cooked_mutton,mutton_cooked carne_podre=rotten_flesh frango_cru=chicken,chicken_raw frango_assado=cooked_chicken,chicken_cooked
+balde=bucket,bucket_empty balde_agua=water_bucket,bucket_water balde_lava=lava_bucket,bucket_lava balde_leite=milk_bucket,bucket_milk arco=bow,bow_standby flecha=arrow linha=string pena=feather osso=bone couro=leather trigo_item=wheat
+sementes=wheat_seeds,seeds_wheat tigela=bowl ensopado=mushroom_stew papel=paper livro=book,book_normal isqueiro=flint_and_steel tesoura=shears ovo=egg porta_item=oak_door,door_wood cama_item=red_bed,bed cenoura=carrot batata=potato
+batata_assada=baked_potato,potato_baked melancia_fatia=melon_slice,melon biscoito=cookie""", True)
+for k, (n, v) in MADEIRA.items():
+    N["tabuas_" + k] = [("block", n + "_planks"), ("block", "planks_" + v)]; N["tronco_" + k] = [("block", n + "_log"), ("block", "log_" + v)]
+    N["tronco_topo_" + k] = [("block", n + "_log_top"), ("block", "log_" + v + "_top")]; N["folhas_" + k] = [("block", n + "_leaves"), ("block", "leaves_" + v)]
+    if "muda_" + k in texturas.T: N["muda_" + k] = [("block", n + "_sapling"), ("block", "sapling_" + n)]
+for k, n in COR.items():
+    v = "silver" if n == "light_gray" else n
+    for a, r, o in (("la_", "wool", "wool_colored_" + v), ("concreto_", "concrete", "concrete_" + v), ("terracota_", "terracotta", "hardened_clay_stained_" + v)): N[a + k] = [("block", n + "_" + r), ("block", o)]
+N["folhas_betula"].append(("block", "oak_leaves"))
+for f, n in dict(espada="sword", pa="shovel", picareta="pickaxe", machado="axe", enxada="hoe").items():
+    for m in ("madeira", "pedra", "ferro", "ouro", "diamante"): N[f + "_" + m] = [("item", MATERIAL[m][0] + "_" + n), ("item", MATERIAL[m][1] + "_" + n)]
+for f, n in dict(capacete="helmet", peitoral="chestplate", calca="leggings", botas="boots").items():
+    for m in ("couro", "ferro", "ouro", "diamante"): N[f + "_" + m] = [("item", MATERIAL[m][0] + "_" + n), ("item", MATERIAL[m][1] + "_" + n)]
+for e in range(8): N["trigo_%d" % e] = [("block", "wheat_stage%d" % e), ("block", "wheat_stage_%d" % e)]
+for e in range(10): N["racha_%d" % e] = [("block", "destroy_stage_%d" % e)]
+
+def converte(jar):
+    z = zipfile.ZipFile(jar); nomes = set(z.namelist()); T = {k: v.copy() for k, v in texturas.T.items()}; falta = []
+    assert not set(N) - set(T), sorted(set(N) - set(T))
+    for k, op in N.items():
+        for pasta, n in op:
+            c = next((c for c in ("assets/minecraft/textures/%s/%s.png" % (p, n) for p in (pasta, pasta + "s")) if c in nomes), None)
+            if c: break
+        else: falta.append(k); continue
+        if z.getinfo(c).file_size > 1 << 20: raise SystemExit("%s: grande demais" % c)
+        i = Image.open(io.BytesIO(z.read(c))).convert("RGBA"); l = i.width
+        i = i.crop((0, 0, l, l)) # animação: primeiro quadro
+        T[k] = np.asarray(i.resize((16, 16), Image.BOX if l > 16 else Image.NEAREST)).astype(float)
+    return T, falta
+# Atlas da pasta JavaVanilla: a ordem do relatório é a posição no atlas até a primeira célula dupla (147 nos blocos, 143 nos
+# itens). Depois disso, posições conferidas pela imagem.
+CELULAS = dict(lapis_block=144, green_wool=145, lime_wool=146, jungle_log=153, lapis_ore=160, brown_wool=161, yellow_wool=162, emerald_ore=171, end_stone=175, sandstone_top=176, blue_wool=177, light_blue_wool=178, sandstone=192, purple_wool=193, magenta_wool=194,
+    jungle_leaves=196, spruce_planks=198, jungle_planks=199, water_still=205, sandstone_bottom=208, cyan_wool=209, orange_wool=210, birch_planks=214, light_gray_wool=225, quartz_block_side=235, lava_still=237, hay_block_side=250, hay_block_top=253, coal_block=256, terracotta=257,
+    spruce_log_top=269, jungle_log_top=270, birch_log_top=271, red_sand=320, acacia_log=321, acacia_log_top=322, acacia_leaves=323, acacia_planks=324, granite=377, diorite=379, andesite=381, packed_ice=383, blue_orchid=400, allium=401, orange_tulip=404, oxeye_daisy=407,
+    dark_oak_log=414, dark_oak_log_top=415, dark_oak_leaves=416, dark_oak_planks=417, sea_lantern=547)
+CELULAS.update({c + "_terracotta": 272 + i for i, c in enumerate("black blue brown cyan gray green light_blue lime magenta orange pink purple red light_gray white yellow".split())}, **{"destroy_stage_%d" % i: 240 + i for i in range(10)})
+CELULAS_ITEM = dict(charcoal=168, emerald=186, bone_meal=191)
+def converte_pasta(pasta):
+    T = {k: v.copy() for k, v in texturas.T.items()}; im, pos = {}, {}
+    for tipo, arq, livre, fixo in (("block", "terrain", 147, CELULAS), ("item", "items", 143, CELULAS_ITEM)):
+        im[tipo] = np.asarray(Image.open(os.path.join(pasta, "res", arq + ".png")).convert("RGBA")).astype(float); p = pos[tipo] = dict(fixo); i = -1
+        for l in open(os.path.join(pasta, "mapping_report.txt")):
+            c = l.split()
+            if c[:1] != [arq]: continue
+            i += 1
+            if i <= livre and c[2] == "<-": p.setdefault(c[3].split("/", 1)[1][:-4], i)
+    falta = []
+    for k, op in N.items():
+        c = next(((t, pos[t][n]) for t, n in op if n in pos[t]), None)
+        if c is None: falta.append(k); continue
+        y, x = c[1] // 16 * 16, c[1] % 16 * 16; t = im[c[0]][y:y + 16, x:x + 16]
+        if not t[..., 3].any(): raise SystemExit("%s: célula %d vazia" % (k, c[1]))
+        T[k] = t.copy()
+    return T, falta
+def main():
+    if len(sys.argv) < 3: raise SystemExit(__doc__)
+    try: T, falta = (converte_pasta if os.path.isdir(sys.argv[1]) else converte)(sys.argv[1])
+    except (zipfile.BadZipFile, OSError) as e: raise SystemExit("não li %s: %s" % (sys.argv[1], e))
+    if len(falta) == len(N): raise SystemExit("nenhuma textura do Minecraft neste arquivo; é o client.jar da versão?")
+    for f in ("capacete", "peitoral", "calca", "botas"):
+        if f + "_couro" not in falta: T[f + "_couro"][..., :3] *= np.array([160, 101, 64]) / 255 # no Java o couro é pintado na hora
+    px, im = texturas.atlas(T); open(sys.argv[2], "wb").write(b"UTX1" + struct.pack(">III", len(T), texturas.assinatura(), zlib.crc32(px)) + px)
+    if len(sys.argv) > 3: texturas.previa(im, len(T), sys.argv[3])
+    print("%d texturas do jar; %d ficaram com a nossa%s" % (len(N) - len(falta), len(T) - len(N) + len(falta), ": faltam " + ", ".join(falta) if falta else ""))
+    return 2 if falta else 0
+if __name__ == "__main__": sys.exit(main())

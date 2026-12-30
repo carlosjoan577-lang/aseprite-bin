@@ -1,0 +1,16 @@
+[package]
+name = "ultra-jogo"
+version = "0.9.0"
+edition = "2024"
+license = "LGPL-3.0-or-later"
+description = "Regras e laço do Minecraft Ultra 360, com trechos do Horizon"
+
+
+[dependencies]
+libm = "=0.2.16"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+overflow-checks = true

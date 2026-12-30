@@ -1,0 +1,48 @@
+/* Testes da UMR fora do console: mesma runtime, plataforma de PC. */
+#include "mrt.h"
+#include <stdio.h>
+#include <stdlib.h>
+extern const UmrModulo *const umr_modulo_v015u;
+#if UMR_GC_INCREMENTAL
+extern uint32_t mrt_gc_anotados, mrt_gc_pontos;
+#endif
+static void *reserva(void *c, uint32_t n) { (void)c; void *p = aligned_alloc(65536, (n + 65535) & ~65535u); if (p) memset(p, 0, n); return p; }
+static void registra(void *c, const char *m) { (void)c; fprintf(stderr, "%s\n", m); }
+static void fatal(void *c, const char *m) { (void)c; fprintf(stderr, "FATAL %s\n", m); exit(3); }
+static uint32_t vivos(void) { UmrRastreio r; umr_rastreia(&r); return r.vivos; }
+@Memoria.sonda()I@ { return (int32_t)vivos(); }
+static int falhas;
+static void confere(const char *n, int ok, long v) { printf("%s %s (%ld)\n", ok ? "PASSOU" : "FALHOU", n, v); falhas += !ok; }
+@Prova.rodar(I)I@; @Memoria.monta(I)V@; @Memoria.solta()V@; @Memoria.soma()I@; @Memoria.local(I)I@;
+@Memoria.captura(I)V@; @Memoria.chama()I@; @Memoria.mesmoTexto()Z@; @Memoria.esgota()I@;
+extern Cls @ref Prova@, @ref Memoria@;
+
+static __attribute__((noinline)) void memoria(void) {
+    long a = vivos(), b;
+    @call Memoria.monta(I)V@(3000); b = vivos(); confere("raiz estatica mantem 3000 x 5 objetos", b - a >= 15000 && b - a < 15010, b - a);
+    confere("conteudo", @call Memoria.soma()I@() == 2 * (2999 * 3000 / 2), 0);
+    @call Memoria.solta()V@(); b = vivos(); confere("sem raiz, viram lixo", b - a < 40, b - a);
+    b = @call Memoria.local(I)I@(5000) - a; confere("lista so na pilha continua viva", b >= 5000, b);
+    a = vivos(); @call Memoria.captura(I)V@(400); b = vivos(); confere("captura de lambda", b - a >= 402 && b - a < 410 && @call Memoria.chama()I@() == 400, b - a);
+    confere("literais iguais sao o mesmo objeto", @call Memoria.mesmoTexto()Z@() == 1, 0);
+#if UMR_GC_INCREMENTAL
+    extern volatile uint32_t mrt_gc_marcando, mrt_gc_pedido;
+    mrt_gc_marcando = mrt_gc_pedido = 1; @call Memoria.solta()V@(); confere("campo estatico passa pela barreira", mrt_gc_anotados == 1, mrt_gc_anotados);
+    @call Memoria.soma()I@(); @call Prova.rodar(I)I@(1); mrt_gc_marcando = mrt_gc_pedido = 0; confere("lacos passam pelo ponto de parada", mrt_gc_pontos > 100, mrt_gc_pontos);
+#endif
+    b = @call Memoria.esgota()I@(); UmrMemoria m; umr_memoria(&m); confere("heap cheio vira OutOfMemoryError", b > 10 && m.falhas == 1 && !umr_excecao(), b);
+    confere("teto respeitado", m.reservado <= m.teto && m.usado <= m.reservado, (long)m.reservado);
+}
+int main(int c, char **v) {
+    int n = c > 1 ? atoi(v[1]) : 300, base;
+    UmrPlataforma p = {0, reserva, registra, fatal}; UmrConfig k = {8u << 20};
+    if (umr_inicia(&p, &k) || umr_registra_modulo(umr_modulo_v015u)) return 2;
+    umr_anexa_pilha(&base);
+    mrt_init(&@ref Prova@); mrt_init(&@ref Memoria@);
+    if (n) {
+        for (int i = 0; i < n; i++) { printf("%d\n", (int)@call Prova.rodar(I)I@(i * 7919 - 3000)); if (umr_excecao()) { printf("excecao %s\n", umr_excecao()); return 1; } }
+        return 0;
+    }
+    memoria();
+    return falhas != 0;
+}

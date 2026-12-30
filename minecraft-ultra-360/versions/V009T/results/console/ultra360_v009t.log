@@ -1,0 +1,29 @@
+Minecraft Ultra 360 V009T, runtime 0.1
+video: memoria do fundo
+video: memoria das telas
+video: tela direta
+1/3 tela reservada
+video: VdInitializeEngines
+video: interrupcao
+video: anel
+video: ME_INIT
+video: anel respondeu
+2/3 fila da GPU, codigo 0
+3/3 runtime de mods iniciada
+PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 2689 ms
+PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+FALHOU Vídeo - fila da GPU, 24 retornos em 200 ms
+PASSOU Relógio - 997198 us do processador em 1 s do sistema
+PASSOU Registro em arquivo - GAME:\ultra360_v009t.log
+FIM rodada 1, falhas 1
+abertura 1, dados salvos novos
+mundos salvos: 0
+gravacao conferida
+texturas do pacote
+cena pronta
+controle 1 ligado
+jogador no controle 1
+FATAL a GPU parou de responder
+FATAL
+A GPU parou de responder

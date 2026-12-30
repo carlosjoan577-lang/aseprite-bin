@@ -1,0 +1,2 @@
+package org.apache.logging.log4j;
+public interface Logger { default void info(String s) { } default void info(Object s) { } default void info(String s, Object... a) { } default void warn(String s) { System.err.println("[mod] " + s); } default void warn(String s, Object... a) { warn(s); } default void error(String s) { System.err.println("[mod] " + s); } default void error(String s, Object... a) { error(s); } default void error(String s, Throwable t) { error(s + " " + t); } default void debug(String s) { } default void debug(String s, Object... a) { } }

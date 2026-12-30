@@ -1,0 +1,223 @@
+//! Ligação com a plataforma em C (`platform/xbox360`) e o laço principal.
+use crate::{aloca::Blocos, anima::{self, Fitas}, cena, corpo::{self, Pose}, cenario::{self, Cenario}, gpu::{self, Quadro}, gui::{self, Gui}, hud::{self, Letras, Tela}, jogo::Jogo, menu::{self, Pedido, Resumo}, modelo::Mascara, tex, salvo::{self, Disco, Salvo}, som::{Maestro, Mesa}, sessao::{self, Bruto, Pagina, Sessao}, skins::{self, Pastas}, telas::{self, Teste}};
+use alloc::{format, string::String, vec::Vec};
+use core::{alloc::{GlobalAlloc, Layout}, cell::UnsafeCell, ffi::{CStr, c_char}};
+
+unsafe extern "C" {
+    fn plat_paginas(n: u32) -> *mut u8;
+    fn plat_devolve(p: *mut u8);
+    fn plat_ms() -> u32;
+    fn plat_us() -> u32;
+    fn plat_registra(m: *const c_char);
+    fn plat_fatal(m: *const c_char) -> !;
+    fn pad_le(i: u32, s: *mut Bruto) -> i32;
+    fn pad_vibra(i: u32, forte: u32, leve: u32);
+    fn arq_le(nome: *const c_char, d: *mut u8, max: u32) -> i32;
+    fn arq_parte(nome: *const c_char, de: u32, d: *mut u8, max: u32) -> i32;
+    fn audio_abre() -> i32;
+    fn audio_vago() -> *mut f32;
+    fn audio_manda();
+    fn audio_ritmo();
+    fn audio_conta(qual: u32) -> u32;
+    fn audio_fecha();
+    fn pasta_abre(nome: *const c_char) -> i32;
+    fn pasta_prox(nome: *mut u8, tam: *mut u32) -> i32;
+    fn pasta_fecha();
+    fn perfil_nome(i: u32, nome: *mut u8);
+    fn arq_grava(nome: *const c_char, d: *const u8, n: u32) -> i32;
+    fn video_fonte(i: u32) -> *const u8;
+    fn video_sem_gpu();
+    fn testes_roda();
+    fn teste_pega(i: u32, nome: *mut *const c_char, det: *mut *const c_char) -> i32;
+}
+
+struct Global(UnsafeCell<Blocos>);
+// Só a thread principal roda código Rust (a interrupção de vídeo é assembly e não aloca).
+unsafe impl Sync for Global {}
+unsafe impl GlobalAlloc for Global {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 { unsafe { (*self.0.get()).pega(l, |n| plat_paginas(n as u32)) } }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) { unsafe { (*self.0.get()).solta(p, l, |p, _| plat_devolve(p)) } }
+}
+#[global_allocator]
+static MEMORIA: Global = Global(UnsafeCell::new(Blocos::novo()));
+
+/// Texto em espaço fixo, para a mensagem de pânico não precisar de memória.
+struct Curto([u8; 200], usize);
+impl core::fmt::Write for Curto {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result { for b in s.bytes() { if self.1 < 199 { self.0[self.1] = b; self.1 += 1; } } Ok(()) }
+}
+#[panic_handler]
+fn panico(i: &core::panic::PanicInfo) -> ! {
+    let mut c = Curto([0; 200], 0);
+    let l = i.location();
+    let _ = core::fmt::write(&mut c, format_args!("{}:{} {}", l.map_or("", |l| l.file()), l.map_or(0, |l| l.line()), i.message()));
+    unsafe { plat_fatal(c.0.as_ptr().cast()) }
+}
+
+fn registra(s: &str) { let mut v: Vec<u8> = s.bytes().filter(|b| *b != 0).collect(); v.push(0); unsafe { plat_registra(v.as_ptr().cast()) } }
+static ATLAS: &[u8] = include_bytes!(env!("ATLAS"));
+/// Atlas, interface, peles, nuvens e quadros animados, como `tools/interface.py` junta.
+const PIXELS: usize = 512 * tex::ALTO * 4; const FOLHA: usize = 512 * 256 * 4; const TUDO: usize = PIXELS + 2 * FOLHA + 8192 + anima::QUADROS * 1024;
+/// Texturas do pacote do jogador, se houver um que sirva; senão, as nossas.
+struct Desenhos { atlas: Vec<u32>, folha: Vec<u32>, peles: Vec<u32>, nuvens: Vec<u8>, fitas: Vec<u32>, de: &'static str }
+fn desenhos() -> Desenhos {
+    let mut v: Vec<u8> = alloc::vec![0; TUDO + 20]; let n = unsafe { arq_le(c"GAME:\\ultra360_texturas.bin".as_ptr(), v.as_mut_ptr(), v.len() as u32) };
+    let p = |b: &[u8]| b.chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect::<Vec<u32>>(); let c = p(&v[..16]);
+    let serve = n as usize == TUDO + 16 && v.starts_with(b"UTX5") && c[1] == tex::TOTAL.into() && c[2] == tex::ASSINATURA && c[3] == salvo::crc(&[&v[16..TUDO + 16]]);
+    let d = if serve { &v[16..TUDO + 16] } else { ATLAS }; Desenhos { atlas: p(&d[..PIXELS]), folha: p(&d[PIXELS..PIXELS + FOLHA]), peles: p(&d[PIXELS + FOLHA..PIXELS + 2 * FOLHA]), nuvens: d[PIXELS + 2 * FOLHA..][..8192].to_vec(), fitas: p(&d[PIXELS + 2 * FOLHA + 8192..]), de: if serve { "do pacote" } else if n < 0 { "proprias" } else { "proprias (o pacote nao serve nesta versao)" } }
+}
+/// Folha dos menus e telas de abertura do pacote do jogador. Sem ele, o menu usa a interface comum e não há abertura.
+struct Menus { folha: [f32; 2], telas: Vec<[f32; 4]> }
+fn menus() -> Option<Menus> {
+    const CAB: usize = 8 + 37 * 4; let nome = b"GAME:\\ultra360_menus.bin\0"; let (mut v, mut n) = (Vec::new(), 0); loop { let k = parte(nome, n, &mut v, 1 << 20); if k <= 0 || n > 32 << 20 { break; } n += k as usize; } if n == 0 { return None; }
+    let i = |k: usize| u32::from_be_bytes([v[8 + k * 4], v[9 + k * 4], v[10 + k * 4], v[11 + k * 4]]) as usize; if n < CAB || !v.starts_with(b"U3N1") || u32::from_be_bytes([v[4], v[5], v[6], v[7]]) != salvo::crc(&[&v[8..]]) { registra("AVISO ultra360_menus.bin nao serve"); return None; }
+    let (l, a, il, ia, q) = (i(0), i(1), i(2), i(3), i(4)); if [l as f32, a as f32] != menu::FOLHA_MENU || q > 8 || il > 2048 || ia > 2048 || n != CAB + (l * a + il * ia) * 4 { registra("AVISO ultra360_menus.bin e de outra versao"); return None; }
+    let p: Vec<u32> = v[CAB..].chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect(); if !gpu::textura(menu::T_MENU, l as u32, a as u32, 1, &p[..l * a]) || !gpu::textura(menu::T_INTRO, il as u32, ia as u32, 1, &p[l * a..]) { registra("AVISO sem memoria para os menus"); return None; }
+    registra(&format!("menus do pacote, {q} telas de abertura")); Some(Menus { folha: [il as f32, ia as f32], telas: (0..q).map(|t| core::array::from_fn(|k| i(5 + t * 4 + k) as f32)).collect() })
+}
+const PELE: &CStr = c"GAME:\\ultra360_skin.bin";
+/// As pastas do Xbox para a busca de skins.
+struct Armazens;
+fn com_zero(p: &str) -> Vec<u8> { let mut v: Vec<u8> = p.bytes().filter(|b| *b != 0).collect(); v.push(0); v }
+impl Pastas for Armazens {
+    fn abre(&mut self, p: &str) -> bool { unsafe { pasta_abre(com_zero(p).as_ptr().cast()) == 0 } }
+    fn prox(&mut self) -> Option<(String, bool, u32)> { let (mut n, mut t) = ([0u8; 256], 0); let r = unsafe { pasta_prox(n.as_mut_ptr(), &mut t) }; if r == 0 { unsafe { pasta_fecha() } return None; } let f = n.iter().position(|b| *b == 0).unwrap_or(255); Some((String::from_utf8_lossy(&n[..f]).into_owned(), r == 2, t)) }
+    fn le(&mut self, p: &str, de: usize, max: usize) -> Option<Vec<u8>> { let mut v = alloc::vec![0; max]; let n = unsafe { arq_parte(com_zero(p).as_ptr().cast(), de as u32, v.as_mut_ptr(), max as u32) }; v.truncate(usize::try_from(n).ok()?); Some(v) }
+}
+fn prepara() -> Result<(Cenario, Letras, Fitas, Vec<u32>), &'static str> {
+    if gpu::inicia() != 0 { return Err("a GPU nao iniciou"); }
+    let letras = gui::textura_letras(core::array::from_fn(|i| { let (l, a) = gui::LETRA[i]; unsafe { core::slice::from_raw_parts(video_fonte(i as u32), (l * a) as usize * 191) } }));
+    if !gpu::textura(gui::T_LETRAS, 512, 512, 1, &letras) { return Err("sem memoria para as letras"); }
+    let d = desenhos(); registra(&format!("texturas {}", d.de)); let mascara = Mascara::nova(&d.atlas); let (t, n) = cena::niveis(d.atlas, 512, 5); let mut peles = d.peles; peles.resize(512 * corpo::FOLHA as usize, 0);
+    if !gpu::textura(gui::T_BLOCOS, 512, tex::ALTO as u32, n, &t) || !gpu::textura(gui::T_GUI, 512, 256, 1, &d.folha) || !gpu::textura(menu::T_BICHOS, 512, corpo::FOLHA as u32, 1, &peles) { return Err("sem memoria para as texturas"); }
+    Ok((Cenario::novo(d.nuvens, mascara).ok_or("sem memoria para o mundo")?, Letras::nova(&d.folha), Fitas::nova(&d.fitas), peles))
+}
+/// Sons do pacote do jogador. A música é lida aos poucos, um pedaço por quadro, para não travar a imagem.
+struct Audio { mesa: Mesa, maestro: Maestro, musicas: u32, lendo: Option<(u32, Vec<u8>)>, tick: u32, r: u32 }
+const PEDACO: usize = 64 << 10; const SONS_MAX: usize = 8 << 20;
+fn musica_nome(n: u32) -> Vec<u8> { format!("GAME:\\ultra360_musica_{n:02}.bin\0").into_bytes() }
+fn parte(nome: &[u8], de: usize, v: &mut Vec<u8>, max: usize) -> i32 { v.resize(de + max, 0); let n = unsafe { arq_parte(nome.as_ptr().cast(), de as u32, v[de..].as_mut_ptr(), max as u32) }; v.truncate(de + n.max(0) as usize); n }
+impl Audio {
+    fn abre() -> Option<Self> {
+        let (mut v, mut n) = (Vec::new(), 0); loop { let k = parte(b"GAME:\\ultra360_sons.bin\0", n, &mut v, 1 << 20); if k <= 0 || n > SONS_MAX { break; } n += k as usize; } if n == 0 { registra("sem ultra360_sons.bin: jogo mudo"); return None; } let Some(mesa) = Mesa::abre(v) else { registra("AVISO ultra360_sons.bin nao serve"); return None; };
+        let mut m = Vec::new(); let musicas = (0..99).take_while(|i| parte(&musica_nome(*i), 0, &mut m, 16) == 16).count() as u32; let e = unsafe { audio_abre() }; registra(&format!("som: {} gravacoes, {musicas} musicas, saida {e}", mesa.sons())); (e == 0).then_some(Self { mesa, maestro: Maestro::default(), musicas, lendo: None, tick: 0, r: unsafe { plat_us() } | 1 })
+    }
+    fn quadro(&mut self, s: &mut Sessao) {
+        self.mesa.volume = f32::from(s.volumes[0]) / 100.0; self.mesa.volume_musica = f32::from(s.volumes[1]) / 100.0; let (o, y) = if s.no_mundo { (s.jogo.jogador.olho(1.0), s.jogo.jogador.yaw) } else { ([0.0; 3], 0.0) };
+        for p in core::mem::take(&mut s.jogo.sons) { if s.no_mundo || p.pos.is_none() { self.mesa.toca(&p, o, y); } }
+        let t = (s.ms / 50) as u32; for _ in 0..t.wrapping_sub(self.tick).min(20) { self.r ^= self.r << 13; self.r ^= self.r >> 17; self.r ^= self.r << 5; let tipo = if !s.no_mundo { 0 } else if s.jogo.criativo { 2 } else { 1 }; let (para, qual) = self.maestro.tick(tipo, self.mesa.tocando() || self.lendo.is_some(), self.musicas, self.r); if para { self.mesa.musica(None); self.lendo = None; } if let Some(n) = qual { self.lendo = Some((n, Vec::new())); } } self.tick = t;
+        if let Some((n, mut v)) = self.lendo.take() { let de = v.len(); let k = parte(&musica_nome(n), de, &mut v, PEDACO); if k as usize == PEDACO { self.lendo = Some((n, v)); } else if k >= 0 && self.mesa.musica(Some(v)) { registra(&format!("musica {n}")); } else { registra(&format!("AVISO musica {n} nao abriu")); } }
+        unsafe { audio_ritmo() } self.enche();
+    }
+    fn enche(&mut self) { while let Some(q) = core::ptr::NonNull::new(unsafe { audio_vago() }) { let q = unsafe { core::slice::from_raw_parts_mut(q.as_ptr(), 512) }; let (e, d) = q.split_at_mut(256); self.mesa.mistura(e, d); unsafe { audio_manda() } } }
+}
+const VAGAS: [&CStr; 2] = [c"GAME:\\ultra360_a.sav", c"GAME:\\ultra360_b.sav"];
+const MUNDOS: [[&CStr; 2]; 3] = [[c"GAME:\\ultra360_mundo_a.sav", c"GAME:\\ultra360_mundo_b.sav"], [c"GAME:\\ultra360_mundo2_a.sav", c"GAME:\\ultra360_mundo2_b.sav"], [c"GAME:\\ultra360_mundo3_a.sav", c"GAME:\\ultra360_mundo3_b.sav"]];
+struct Arquivos([&'static CStr; 2]);
+impl Disco for Arquivos {
+    fn le(&mut self, vaga: usize) -> Option<Vec<u8>> {
+        let mut v = alloc::vec![0; salvo::MAX];
+        let n = unsafe { arq_le(self.0[vaga].as_ptr(), v.as_mut_ptr(), salvo::MAX as u32) };
+        v.truncate(usize::try_from(n).ok()?);
+        Some(v)
+    }
+    fn grava(&mut self, vaga: usize, d: &[u8]) -> bool { unsafe { arq_grava(self.0[vaga].as_ptr(), d.as_ptr(), d.len() as u32) == 0 } }
+}
+fn sem_gpu() -> ! { registra("FATAL a GPU parou de responder"); unsafe { video_sem_gpu(); plat_fatal(c"A GPU parou de responder".as_ptr()) } }
+fn testes() -> Vec<Teste> {
+    let texto = |p: *const c_char| String::from_utf8_lossy(unsafe { CStr::from_ptr(p) }.to_bytes()).into_owned();
+    (0..).map_while(|i| { let (mut n, mut d) = (c"".as_ptr(), c"".as_ptr()); let e = unsafe { teste_pega(i, &mut n, &mut d) }; (e >= 0).then(|| Teste { estado: e as u32, nome: texto(n), detalhe: texto(d) }) }).collect()
+}
+
+/// Laço principal. Volta quando o jogador pede para sair.
+#[unsafe(no_mangle)]
+extern "C" fn jogo_laco() {
+    let (mut disco, mut g) = (Arquivos(VAGAS), Gui::default());
+    let (mut arquivo, texto) = Salvo::abre(&mut disco);
+    let (mut ms, mut medida_em) = (0i64, 0);
+    let mut s = Sessao::nova(ms, texto.as_deref());
+    registra(&format!("abertura {}, dados salvos {}", s.aberturas, if texto.is_some() { "lidos" } else { "novos" }));
+    let mut salvos = MUNDOS.map(|m| Salvo::abre(&mut Arquivos(m)));
+    for (i, m) in salvos.iter_mut().enumerate() { s.mundos[i] = m.1.take().as_deref().and_then(Resumo::le); }
+    registra(&format!("mundos salvos: {}", s.mundos.iter().flatten().count())); let mut mundo = 0;
+    let mut mundo_em = ms;
+    let mut pode = arquivo.grava(&mut disco, &s.texto_salvo());
+    registra(if pode { "gravacao conferida" } else { "AVISO pasta nao aceita gravacao" });
+    let (mut lista, mut brutos, mut motores, mut us) = (testes(), [None; 4], [[0u16; 2]; 4], 0);
+    let (mut cenario, letras, mut fitas, peles) = match prepara() { Ok(m) => m, Err(e) => { registra(&format!("FATAL {e}")); unsafe { plat_fatal(c"A GPU nao iniciou o 3D".as_ptr()) } } };
+    let arte = menus(); if let Some(m) = &arte { s.arte = true; s.intro = (m.telas.len() as u8, ms); }
+    { let mut v = alloc::vec![0; skins::TAM_GRAVADA + 1]; let n = unsafe { arq_le(PELE.as_ptr(), v.as_mut_ptr(), v.len() as u32) }; let salva = skins::Skin::le(&v[..n.max(0) as usize]); registra(&match &salva { Some(k) => format!("skin salva: {}", k.nome), None => "skin do pacote de texturas".into() }); s.skins.comeca(&peles, salva); drop(peles); }
+    let mut audio = Audio::abre();
+    let mut dono = None;
+    registra("cena pronta");
+    let (mut completo, mut carga_em, mut vibrou, mut pausas) = (false, ms, 0u32, 0u32);
+    let mut antes = unsafe { plat_ms() }; // o tempo de carregar não conta como jogo
+    loop {
+        let agora = unsafe { plat_ms() };
+        // o jogo não recupera mais de dez ticks: uma pausa maior não conta como tempo, mas fica no registro
+        let passou = agora.wrapping_sub(antes); if passou > 500 { pausas += 1; if pausas <= 40 { registra(&format!("pausa de {passou} ms no quadro {}", s.quadros)); } }
+        ms += i64::from(passou.min(500));
+        antes = agora;
+        let ini = unsafe { plat_us() };
+        for (i, b) in brutos.iter_mut().enumerate() {
+            // procurar um controle desligado é lento no console: um por vez, a cada 15 quadros
+            if b.is_none() && s.quadros > 0 && s.quadros as usize % 60 != i * 15 { continue; }
+            let mut e = Bruto::default();
+            *b = (unsafe { pad_le(i as u32, &mut e) } == 0).then_some(e);
+        }
+        let r = s.quadro(ms, &brutos, us);
+        for (i, m) in s.motores.into_iter().enumerate() {
+            let Some(m) = m else { motores[i] = [0; 2]; continue };
+            if m != motores[i] { motores[i] = m; unsafe { pad_vibra(i as u32, m[0].into(), m[1].into()) } vibrou += 1; if vibrou <= 8 { registra(&format!("vibra {} {} {}", i + 1, m[0], m[1])); } }
+        }
+        if s.dono != dono { dono = s.dono; if let Some(i) = dono { let mut n = [0u8; 16]; unsafe { perfil_nome(i as u32, n.as_mut_ptr()) } s.perfil = String::from_utf8_lossy(&n).trim_end_matches('\0').into(); registra(if s.perfil.is_empty() { "sem perfil do Xbox" } else { "perfil do Xbox lido" }); } }
+        for e in core::mem::take(&mut s.eventos) { registra(&e); }
+        // a busca de skins só anda nos menus, no máximo 4 ms por quadro
+        if s.skins.procurando().is_some() && !s.no_mundo { let t = unsafe { plat_us() }; while s.skins.procurando().is_some() && unsafe { plat_us() }.wrapping_sub(t) < 4000 { if let Some(m) = s.skins.passo(&mut Armazens) { registra(&m); } } }
+        if core::mem::take(&mut s.skins.muda) { let v = s.skins.ativa.grava(); registra(if unsafe { arq_grava(PELE.as_ptr(), v.as_ptr(), v.len() as u32) } == 0 { "skin guardada" } else { "AVISO a skin nao foi guardada" }); }
+        let aberta = (s.pagina == Pagina::Skins).then_some(s.selecao); for (c, px) in s.skins.envios(aberta) { gpu::textura_parte(menu::T_BICHOS, 0, (c % 8 * 64) as u32, (corpo::SKINS + c / 8 * 64) as u32, 64, px); }
+        if let Some(a) = &mut audio { a.quadro(&mut s); } else { s.jogo.sons.clear(); }
+        if r.salvar { pode = arquivo.grava(&mut disco, &s.texto_salvo()); registra(if pode { "salvo" } else { "AVISO nao salvou" }); }
+        if s.no_mundo && (r.sair || r.pedido == Some(Pedido::Volta) || r.salvar && ms - mundo_em > 1000 || ms - mundo_em > 60_000) { mundo_em = ms; registra(if salvos[mundo].0.grava(&mut Arquivos(MUNDOS[mundo]), &s.jogo.texto_salvo()) { "mundo salvo" } else { "AVISO o mundo nao foi salvo" }); }
+        if let Some(p) = r.pedido {
+            match p {
+                Pedido::Abre(i) => { let (a, t) = Salvo::abre(&mut Arquivos(MUNDOS[i])); salvos[i].0 = a; mundo = i; match t.as_deref().and_then(Jogo::abre) { Some(j) => { s.entra(j); registra(&format!("mundo {} aberto", i + 1)); } None => { registra("AVISO o mundo nao abriu"); s.mundos[i] = None; } } }
+                Pedido::Cria { vaga, semente, criativo, dificuldade } => { mundo = vaga; s.entra(menu::cria(semente, criativo, dificuldade)); registra(&format!("mundo {} criado, semente {semente}", vaga + 1)); }
+                // as duas vagas recebem um texto que não é mundo nenhum
+                Pedido::Apaga(i) => { for _ in 0..2 { salvos[i].0.grava(&mut Arquivos(MUNDOS[i]), "apagado"); } registra(&format!("mundo {} apagado", i + 1)); }
+                Pedido::Volta => s.sai_do_mundo(),
+            }
+            if !matches!(p, Pedido::Apaga(_)) { cenario.limpa(); completo = false; mundo_em = ms; carga_em = ms; }
+        }
+        if r.sair { unsafe { audio_fecha() } registra(&format!("saida: {} quadros, {} ticks, {ms} ms", s.quadros, s.ticks)); return; }
+        if r.testar { unsafe { testes_roda() } lista = testes(); }
+        // até 8 ms por quadro para gerar, iluminar e montar o mundo; no começo, o quadro inteiro
+        let limite = if completo { 8_000 } else { 30_000 }; let ini_mundo = unsafe { plat_us() }; let mut tem = || unsafe { plat_us() }.wrapping_sub(ini_mundo) < limite;
+        let mut falta = true; while tem() { falta = s.jogo.carrega(); if !falta { break; } }
+        let prontas = cenario.atualiza(&mut s.jogo, &mut tem); cenario.reserva.vira_quadro();
+        if !completo && !falta && prontas { completo = true; registra(&format!("{} pronto em {} ms: {} malhas, {} KiB na GPU", if s.no_mundo { "mundo" } else { "titulo" }, ms - carga_em, cenario.refeitas, cenario.reserva.usado / 1024)); }
+        fitas.tick(if s.no_mundo { s.jogo.tempo_total } else { (s.ms / 50) as u32 }, |k, x, y, l, d| gpu::textura_parte(gui::T_BLOCOS, k, x, y, l, d));
+        if let Some(a) = &mut audio { a.enche(); }
+        g.limpa();
+        telas::desenha(&s, &lista, if pode { "Salvando nesta pasta" } else { "Pasta não aceita gravação" }, &gpu::medida(), &mut g);
+        let cena = !matches!(s.pagina, Pagina::Controle | Pagina::Testes); let pose = Pose { pele: menu::pele(&s), armadura: s.jogo.posse.armadura, tempo: s.ms as f32 / 50.0, ..Default::default() };
+        if cena {
+            let mut t = Tela { g: &mut g, l: &letras };
+            if s.claridade < 100 { t.cheio(0.0, 0.0, hud::L + 1.0, hud::A, u32::from(100 - s.claridade) * 255 / 100 << 24); }
+            if let Some(m) = arte.as_ref().filter(|m| s.intro.0 > 0 && !m.telas.is_empty()) { let q = s.ms - s.intro.1; let k = (q.min(sessao::INTRO - q) as f32 / sessao::ESMAECE as f32).clamp(0.0, 1.0); menu::intro(&mut t, m.telas[m.telas.len() - usize::from(s.intro.0).min(m.telas.len())], m.folha, k); }
+            else if !completo { hud::carregando(&mut t, if s.no_mundo { "Construindo o terreno" } else { "Carregando" }); } else if s.pagina != Pagina::Mover { menu::desenha(&mut t, &s); } else if s.jogo.vida.morto { hud::morto(&mut t, &s.jogo); } else { hud::jogo(&mut t, &s.jogo, s.hotbar, s.ticks, hud::nome_quanto(s.ms - s.trocou)); hud::janela(&mut t, &s.jogo, s.vaga, &pose); }
+            if let Some((i, em)) = s.aviso { let q = (s.ms - em) as f32; menu::aviso(&mut t, &s.jogo, i, (q / 400.0).min((5000.0 - q) / 400.0).clamp(0.0, 1.0)); }
+        }
+        if s.pausado { telas::sem_controle(&mut g); }
+        let Some(mut q) = Quadro::abre(if cena { cenario::fundo(&s.jogo, if s.no_mundo { s.visao } else { 0 }) } else { 0xFF10_1418 }) else { sem_gpu() };
+        if cena { let p = if s.no_mundo && s.pagina != Pagina::Mover { 1.0 } else { s.parcial() }; cenario.desenha(&mut q, &s.jogo, p, s.no_mundo.then_some(s.hotbar), 70.0 * if s.no_mundo { s.jogo.campo(p) } else { 1.0 }, s.visao, pose.pele); }
+        q.gui(&g);
+        us = unsafe { plat_us() }.wrapping_sub(ini);
+        if ms / 10_000 != medida_em {
+            medida_em = ms / 10_000;
+            let m = unsafe { &*MEMORIA.0.get() };
+            registra(&format!("medida: {} quadros, {} ticks, {ms} ms, media {} us, pior {} us, {} desenhos, {} vertices, memoria {} KiB, som {} mudos", s.quadros, s.ticks, s.medida.media_us, s.medida.pior_us, gpu::medida().desenhos, gpu::medida().vertices, m.reservado / 1024, unsafe { audio_conta(1) }));
+        }
+        if !q.fecha() { sem_gpu() }
+    }
+}

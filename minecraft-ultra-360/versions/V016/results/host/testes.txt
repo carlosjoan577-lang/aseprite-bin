@@ -1,0 +1,6 @@
+jogo x86-64: 171 passaram, 0 falharam, 7 medidas ignoradas
+jogo PowerPC (qemu, 7447a): 171 passaram, 0 falharam; mesmas somas do mundo que em x86-64
+trechos do Horizon: iguais ao original
+UMR: 300 resultados iguais ao Java real; plataforma, pacotes e xex.py confere: passaram (UMR e plataforma antes do fatiamento da geração, que não toca neles)
+geração, PC, microssegundos por chunk contíguo: V015 média 271, máximo 607; V016 média 1300, p95 2178, máximo 2899, em 11 partes
+partes comuns com maior pico: cavernas 1336, túneis 1160; a mais rara (gelo e enxofre): 1899

@@ -1,0 +1,227 @@
+//! Desenha o mundo: guarda as malhas na memória da GPU, refaz as que mudaram e manda só o que a câmera vê.
+use crate::{bichos::Tipo, cena::CANTOS, corpo::{self, Jeito, Pose}, gpu::{self, DOBRA, FUNDO_SOME, MISTURA, SOMA, Quadro, RECORTE, SEM_COR, Z, Z_GRAVA}, gui::{T_BLOCOS, Vert, cor}, itens::{NADA, Pilha}, jogo::{Jogo, textura_racha}, malha::{Perto, Saida}, mat4::{Mat4, Visao, aplica, escala, gira, move_por, olhar, perspectiva, vezes, direcao}, menu::T_BICHOS, modelo::{self, Mascara}, mundo::BlockPos, reserva::Reserva, tex};
+use alloc::{collections::BTreeMap, vec::Vec};
+#[derive(Clone, Copy, Default)]
+struct Pedaco { p: u32, n: u32 }
+#[derive(Clone, Copy, Default)]
+struct Pedacos { solido: Pedaco, recorte: Pedaco, miolo: Pedaco, agua: Pedaco, vidro: Pedaco }
+impl Pedacos { fn todos(self) -> [Pedaco; 5] { [self.solido, self.recorte, self.miolo, self.agua, self.vidro] } }
+pub struct Cenario { base: *mut u8, pub reserva: Reserva, malhas: BTreeMap<(i32, i32), [Pedacos; 16]>, perto: Perto, saida: Saida, soltos: Vec<Vert>, pub refeitas: u32, pub vistas: u32, pub cheio: bool, nuvens: Vec<u8>, mascara: Mascara, troca: [(Pilha, f32); 2], estrelas: Vec<[f32; 3]>, corpos: Vec<Vert>, claros: Vec<Vert> }
+/// Até onde se desenha o miolo das copas, em blocos.
+const MIOLO: f32 = 56.0;
+/// Brilho padrão do Java recente (0 escuro, 1 claro).
+const BRILHO: f32 = 0.5;
+/// Memória das malhas: pede a maior e, se o console não tiver, fica com a menor.
+const TAM: [u32; 3] = [96 << 20, 72 << 20, 48 << 20];
+impl Cenario {
+    pub fn novo(nuvens: Vec<u8>, mascara: Mascara) -> Option<Self> { let (tam, base) = TAM.into_iter().map(|t| (t, gpu::memoria(t))).find(|m| !m.1.is_null())?; Some(Self { base, reserva: Reserva::nova(tam), malhas: BTreeMap::new(), perto: Perto::novo(), saida: Saida::default(), soltos: Vec::new(), refeitas: 0, vistas: 0, cheio: false, nuvens, mascara, troca: [(NADA, 1.0); 2], estrelas: estrelas(), corpos: Vec::new(), claros: Vec::new() }) }
+    fn solta(&mut self, p: Pedaco) { if p.n > 0 { self.reserva.solta(p.p, p.n * 16); } }
+    pub fn esquece(&mut self, c: (i32, i32)) { if let Some(v) = self.malhas.remove(&c) { for p in v { for p in p.todos() { self.solta(p); } } } }
+    /// Joga fora todas as malhas, para trocar de mundo.
+    pub fn limpa(&mut self) { let v: Vec<(i32, i32)> = self.malhas.keys().copied().collect(); for c in v { self.esquece(c); } self.refeitas = 0; self.vistas = 0; self.cheio = false; self.troca = [(NADA, 1.0); 2]; }
+    fn guarda(&mut self, qual: usize) -> Pedaco {
+        let v = [&self.saida.solido, &self.saida.recorte, &self.saida.miolo, &self.saida.agua, &self.saida.vidro][qual]; if v.is_empty() { return Pedaco::default(); }
+        let Some(p) = self.reserva.pega(v.len() as u32 * 16) else { self.cheio = true; return Pedaco::default() };
+        unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().cast(), self.base.add(p as usize), v.len() * 16); } Pedaco { p, n: v.len() as u32 }
+    }
+    /// Refaz malhas, das mais perto para as mais longe, enquanto `tem_tempo`. Verdadeiro se não sobrou nenhuma.
+    pub fn atualiza(&mut self, j: &mut Jogo, tem_tempo: &mut impl FnMut() -> bool) -> bool {
+        for c in core::mem::take(&mut j.sumiram) { self.esquece(c); }
+        let (cx, cz) = j.chunk_atual(); let mut l: Vec<(i32, i32, i32)> = j.mundo.todos().filter(|c| c.sujo != 0 && c.iluminado).map(|c| ((c.x - cx) * (c.x - cx) + (c.z - cz) * (c.z - cz), c.x, c.z)).filter(|c| c.0 <= j.raio * j.raio + 2).collect(); l.sort_unstable();
+        for (_, x, z) in l {
+            if !j.mundo.vizinhos(x, z, |c| c.iluminado) { continue; }
+            for y in 0..16 {
+                let Some(c) = j.mundo.chunk_mut(x, z) else { break }; if c.sujo & 1 << y == 0 { continue; } c.sujo &= !(1 << y);
+                let velho = self.malhas.get(&(x, z)).map_or(Pedacos::default(), |m| m[y as usize]); let mut novo = Pedacos::default();
+                if self.perto.copia(&j.mundo, x, y, z) { self.perto.monta(&j.mundo, BlockPos { x: x * 16, y: y * 16, z: z * 16 }, &mut self.saida); novo = Pedacos { solido: self.guarda(0), recorte: self.guarda(1), miolo: self.guarda(2), agua: self.guarda(3), vidro: self.guarda(4) }; self.refeitas += 1; }
+                for p in velho.todos() { self.solta(p); } self.malhas.entry((x, z)).or_default()[y as usize] = novo;
+                if !tem_tempo() { return false; }
+            }
+        }
+        true
+    }
+    pub fn desenha(&mut self, q: &mut Quadro, j: &Jogo, parcial: f32, mao: Option<usize>, fov: f32, visao: u8, pele: u8) {
+        let (yaw, pitch, olho) = camera(j, parcial, visao); let (forca, _) = j.ceu(parcial); let longe = j.raio as f32 * 16.0;
+        let giro = olhar(yaw, pitch); let m = vezes(&perspectiva(fov, 16.0 / 9.0, 0.05, (longe * 1.5 + 64.0).max(320.0)), &giro); let v = Visao::nova(&m); q.matriz(&m);
+        let Nevoa { dentro, ini, fim, cor: c } = nevoa(j, olho, parcial); let submerso = dentro != Meio::Ar; let ceu = c; let f = [16, 8, 0].map(|s| (c >> s & 255) as f32 / 255.0);
+        // sol e lua, sem névoa e atrás de tudo
+        q.vs(6, &[[0.0, 1.0, 0.0, 0.0], [forca, 0.04, 1.0, BRILHO], [4.0, -3.0, 0.0, 1.0]]); q.ps(0, &[[0.0; 4], [f[0], f[1], f[2], 0.0]]);
+        if !submerso {
+            self.soltos.clear(); let a = (j.tempo as f32 + parcial) / 24000.0 * core::f32::consts::TAU;
+            // clarão do nascer e do pôr do sol: um disco que sobe do horizonte para o lado do sol
+            let h = libm::sinf(a); let lado = if libm::cosf(a) >= 0.0 { 1.0 } else { -1.0 }; if h.abs() < 0.4 { let f = h / 0.4 * 0.5 + 0.5; let t = 1.0 - (1.0 - libm::sinf(f * core::f32::consts::PI)) * 0.99; let t = t * t; let k = |v: f32| (v * 255.0) as u32; let c = k(f * 0.3 + 0.7) << 16 | k(f * f * 0.7 + 0.2) << 8 | 51; let anel = |i: i32| { let g = i as f32 / 16.0 * core::f32::consts::TAU; vert([lado * libm::cosf(g) * 72.0, libm::cosf(g) * 24.0 * t, libm::sinf(g) * 72.0], tex::BRANCO, [0.5, 0.5], c) }; let meio = vert([lado * 60.0, 0.0, 0.0], tex::BRANCO, [0.5, 0.5], k(t) << 24 | c); for i in 0..16 { self.soltos.extend([meio, anel(i), anel(i + 1), anel(i + 1)]); } q.geral(&self.soltos, MISTURA, T_BLOCOS); self.soltos.clear(); }
+            let luzes = (1.0 - (h * 2.0 + 0.25)).clamp(0.0, 1.0); let luzes = luzes * luzes * 0.5; if luzes > 0.01 { let g = gira(2, a); let c = ((luzes * 255.0) as u32) << 24 | 0xFF_FFFF; for p in &self.estrelas { let p = aplica(&g, *p); self.soltos.push(vert([p[0], p[1], p[2]], tex::BRANCO, [0.5, 0.5], c)); } }
+            // sol e lua em quatro pedaços de 16 pontos, somados ao céu
+            for (t, k, tam) in [(tex::SOL_0, 0.0, 18.0f32), (tex::LUA0_0 + 4 * (j.dias % 8) as u16, core::f32::consts::PI, 12.0)] { let g = gira(2, a + k); let sol = k == 0.0; for i in 0..4u16 { for (x, y) in [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)] { let (u, w) = (f32::from(i % 2) + x - 1.0, f32::from(i / 2) + y - 1.0); let p = aplica(&g, [60.0, if sol { w } else { -w } * tam, if sol { u } else { -u } * tam]); let e = |v: f32| 0.002 + v * 0.996; self.soltos.push(vert([p[0], p[1], p[2]], t + i, [e(x), e(y)], !0)); } } }
+            q.geral(&self.soltos, MISTURA | SOMA, T_BLOCOS);
+        }
+        let k = 1.0 / (ini - fim); q.vs(6, &[[k, -k * fim, 0.0, 1.0]]);
+        let mut vis: Vec<(f32, i32, i32, usize, [f32; 3])> = Vec::new();
+        for ((x, z), s) in &self.malhas { for (y, p) in s.iter().enumerate() {
+            if p.todos().iter().all(|p| p.n == 0) { continue; }
+            let o = [(f64::from(x * 16) - olho[0]) as f32, (y as f64 * 16.0 - olho[1]) as f32, (f64::from(z * 16) - olho[2]) as f32]; let c = o.map(|v| v + 8.0); let h = c[0] * c[0] + c[2] * c[2];
+            if h < (longe + 12.0) * (longe + 12.0) && v.ve(o, o.map(|v| v + 16.0)) { vis.push((h + c[1] * c[1], *x, *z, y, o)); }
+        } }
+        vis.sort_unstable_by(|a, b| a.0.total_cmp(&b.0)); self.vistas = vis.len() as u32;
+        let lugar = |q: &mut Quadro, o: &[f32; 3]| q.vs(4, &[[o[0], o[1], o[2], 0.0], [1.0 / 256.0, 1.0 / 4096.0, 1.0 / (tex::ALTO * 8) as f32, 0.0]]);
+        for (_, x, z, y, o) in &vis { let p = self.malhas[&(*x, *z)][*y].solido; if p.n > 0 { lugar(q, o); q.cru(unsafe { self.base.add(p.p as usize) }, p.n, Z | Z_GRAVA | FUNDO_SOME, T_BLOCOS); } }
+        q.ps(0, &[[0.4, 0.0, 0.0, 0.0]]);
+        for (d, x, z, y, o) in &vis {
+            let s = self.malhas[&(*x, *z)][*y]; let v = [s.recorte, if *d < MIOLO * MIOLO { s.miolo } else { Pedaco::default() }]; if v[0].n + v[1].n == 0 { continue; } lugar(q, o);
+            for p in v { if p.n > 0 { q.cru(unsafe { self.base.add(p.p as usize) }, p.n, Z | Z_GRAVA | FUNDO_SOME | RECORTE, T_BLOCOS); } }
+        }
+        q.ps(0, &[[0.0; 4]]); self.mira(q, j, olho); self.soltos(q, j, olho, parcial); self.corpos(q, j, olho, parcial, &giro, (visao > 0 && mao.is_some()).then(|| (mao.unwrap_or(0), pele)));
+        // primeiro só a profundidade da água, depois a cor: uma face dela nunca aparece através da outra, e o fundo continua à vista
+        for e in if submerso { &[Z | Z_GRAVA | FUNDO_SOME | MISTURA][..] } else { &[Z | Z_GRAVA | FUNDO_SOME | SEM_COR, Z | Z_GRAVA | FUNDO_SOME | MISTURA] } { for (_, x, z, y, o) in vis.iter().rev() { let s = &self.malhas[&(*x, *z)][*y]; for (n, p) in [s.agua, s.vidro].into_iter().enumerate() { if p.n > 0 && (n == 0 || e & SEM_COR == 0) { lugar(q, o); q.cru(unsafe { self.base.add(p.p as usize) }, p.n, *e, T_BLOCOS); } } } }
+        if !submerso { self.nuvens(q, j, olho, parcial, forca, ceu); }
+        q.vs(6, &[[0.0, 1.0, 0.0, 0.0]]); if let Some(m) = mao.filter(|_| visao == 0) { self.mao(q, j, m, parcial, fov, forca, pele); }
+    }
+    /// Itens no chão: giram e sobem e descem.
+    fn soltos(&mut self, q: &mut Quadro, j: &Jogo, olho: [f64; 3], parcial: f32) {
+        let mut v = core::mem::take(&mut self.soltos); v.clear(); let forca = j.ceu(parcial).0;
+        for s in &j.soltos {
+            let d: [f32; 3] = core::array::from_fn(|i| (s.antes[i] + (s.pos[i] - s.antes[i]) * f64::from(parcial) - olho[i]) as f32); if d.iter().map(|v| v * v).sum::<f32>() > 32.0 * 32.0 || v.len() > 40_000 { continue; }
+            let t = s.idade as f32 + parcial; let sobe = libm::sinf(t / 10.0) * 0.1 + 0.1; let chato = modelo::plano(&j.mundo.reg, s.i); let k = if chato { 0.5 } else { 0.25 };
+            let q = s.pos.map(crate::mundo::floor_i32); let c = modelo::clarao(j.mundo.luz(BlockPos { x: q[0], y: q[1], z: q[2] }), forca);
+            for n in 0..(match s.i.n { 0..=1 => 1, 2..=16 => 2, 17..=32 => 3, 33..=48 => 4, _ => 5 }) { let e = n as f32; let m = vezes(&move_por([d[0], d[1] + sobe + if chato { 0.0 } else { 0.05 }, d[2]]), &vezes(&gira(1, t / 20.0), &vezes(&move_por(if chato { [0.0, 0.0, e * 0.08] } else { [e * 0.05, e * 0.04, e * 0.05] }), &vezes(&escala([k; 3]), &move_por([-0.5, 0.0, -0.5]))))); modelo::item(&j.mundo.reg, &j.posse.itens, &self.mascara, s.i, &m, c, &mut v); }
+        }
+        if !v.is_empty() { q.ps(0, &[[0.4, 0.0, 0.0, 0.0]]); q.geral(&v, Z | Z_GRAVA | FUNDO_SOME | RECORTE, T_BLOCOS); q.ps(0, &[[0.0; 4]]); } self.soltos = v;
+    }
+    /// Criaturas, jogador em terceira pessoa, flechas, TNT acesa e partículas.
+    fn corpos(&mut self, q: &mut Quadro, j: &Jogo, olho: [f64; 3], parcial: f32, giro: &Mat4, eu: Option<(usize, u8)>) {
+        let (mut v, mut w, mut z) = (core::mem::take(&mut self.corpos), core::mem::take(&mut self.soltos), core::mem::take(&mut self.claros)); v.clear(); w.clear(); z.clear(); let forca = j.ceu(parcial).0; let reg = &j.mundo.reg;
+        let longe = |p: [f32; 3], d: f32| p.iter().map(|v| v * v).sum::<f32>() > d * d; let onde = |a: [f64; 3], p: [f64; 3]| -> [f32; 3] { core::array::from_fn(|i| (a[i] + (p[i] - a[i]) * f64::from(parcial) - olho[i]) as f32) };
+        let luz = |p: [f64; 3]| { let q = p.map(crate::mundo::floor_i32); modelo::clarao(j.mundo.luz(BlockPos { x: q[0], y: q[1], z: q[2] }), forca) };
+        let mut bolas: Vec<([f32; 3], u16, f32)> = Vec::new();
+        // brilho branco por cima: a mesma malha, um fio mais perto da câmera
+        let clareia = |v: &[Vert], z: &mut Vec<Vert>, a: u32| z.extend(v.iter().map(|k| Vert { p: k.p.map(|x| x * 0.998), ..vert([0.0; 3], tex::BRANCO, [0.5, 0.5], a << 24 | 0xFF_FFFF) }));
+        for b in &j.bichos {
+            let p = onde(b.antes, b.pos); if longe(p, 64.0) || v.len() > 50_000 || aplica(giro, p)[2] > 4.0 { continue; } let c = luz([b.pos[0], b.pos[1] + b.tamanho().1 * 0.8, b.pos[2]]); let ini = v.len(); let m = corpo::bicho(b, p, parcial, c, &mut v);
+            if b.pavio > 0 && b.pavio / 4 % 2 == 1 { clareia(&v[ini..], &mut z, 0x80); } if b.tipo == Tipo::Esqueleto && b.vida > 0.0 { modelo::item(reg, &j.posse.itens, &self.mascara, crate::itens::p(261, 0, 1), &corpo::na_mao(&m, Jeito::Arco, false), c, &mut w); }
+            if b.fogo > 0 && b.vida > 0.0 { let (l, a) = b.tamanho(); fogo(p, l as f32, a as f32, giro, &mut w); }
+        }
+        if let Some((mao, pele)) = eu && !j.vida.morto {
+            let g = &j.jogador; let p = onde(g.antes, g.pos); let (tronco, pescoco, passo, forca) = g.postura(parcial); let i = j.posse.inv[mao]; let c = luz(g.olho(1.0));
+            let pose = Pose { anda: passo, quanto: forca, cabeca: [pescoco, g.pitch], tempo: j.tempo_total as f32 + parcial, golpe: if j.golpe >= 6 { 0.0 } else { (f32::from(j.golpe) + parcial) / 6.0 }, agachado: g.agachado, segura: !i.vazia(), mira: j.quadro_arco().is_some(), armadura: j.posse.armadura, pele };
+            let m = corpo::jogador(&pose, &move_por(p), tronco, c, !0, &mut v); if j.vida.fogo > 0 { fogo(p, 0.6, 1.8, giro, &mut w); }
+            for (e, i) in [i, j.posse.segunda].into_iter().enumerate() { if i.vazia() { continue; } let jeito = if i.id == 261 { Jeito::Arco } else if !modelo::plano(reg, i) { Jeito::Bloco } else if matches!(j.posse.itens.uso(i), crate::itens::Uso::Ferr(..) | crate::itens::Uso::Enxada(_)) || i.id == 280 { Jeito::Ferramenta } else { Jeito::Item }; let m = corpo::na_mao(&m[e], jeito, e == 1); match j.quadro_arco().filter(|_| i.id == 261 && j.esquerda == (e == 1)) { Some(t) => self.mascara.item(t, !0, &m, c, &mut w), None => modelo::item(reg, &j.posse.itens, &self.mascara, i, &m, c, &mut w) } }
+        }
+        for f in &j.flechas {
+            let p = onde(f.antes, f.pos); if longe(p, 64.0) { continue; } let c = luz(f.pos); let n = f.dir.map(|v| v as f32); let l = libm::sqrtf(n.iter().map(|v| v * v).sum::<f32>()).max(1e-4);
+            if f.i != 262 { bolas.push((p, j.posse.itens.textura(crate::itens::p(f.i, 0, 1)), c)); continue; } corpo::flecha(&vezes(&move_por(p), &vezes(&gira(1, libm::atan2f(n[0], n[2])), &gira(0, -libm::asinf((n[1] / l).clamp(-1.0, 1.0))))), c, &mut v);
+        }
+        for t in &j.caindo { let p = onde(t.antes, t.pos); if longe(p, 64.0) { continue; } modelo::bloco(reg, t.e, &move_por([p[0] - 0.5, p[1], p[2] - 0.5]), luz([t.pos[0], t.pos[1] + 0.5, t.pos[2]]), &mut w); }
+        // blocos empurrados por pistão, no meio do caminho
+        for t in &j.moveis {
+            use crate::blocos::{DIR, e, id, meta}; let q = [t.p.x, t.p.y, t.p.z].map(f64::from); let p = onde(q, q); if longe(p, 64.0) { continue; } let c = [0usize, 1, 2, 3, 4, 5].into_iter().map(|d| luz([q[0] + 0.5 + f64::from(DIR[d][0]), q[1] + 0.5 + f64::from(DIR[d][1]), q[2] + 0.5 + f64::from(DIR[d][2])])).fold(0.0, f32::max); let anda = |d: usize, k: f32| move_por(core::array::from_fn(|i| p[i] + DIR[d][i] as f32 * k));
+            if !t.parado { modelo::bloco(reg, t.e, &anda(t.d, t.falta(parcial)), c, &mut w); continue; }
+            modelo::bloco(reg, t.e | 8, &move_por(p), c, &mut w); let f = (meta(t.e) & 7) as usize; modelo::bloco(reg, e(34, f as u16 | if id(t.e) == 29 { 8 } else { 0 }), &anda(f, 1.0 - ((f32::from(t.t) - 1.0 + parcial).max(0.0) * 0.5).min(1.0)), c, &mut w);
+        }
+        for t in &j.pavios {
+            let p = onde(t.antes, t.pos); if longe(p, 64.0) { continue; } let f = 1.0 - (t.resta as f32 - parcial + 1.0) / 10.0; let k = if f > 0.0 { let f = f.min(1.0); 1.0 + f * f * f * f * 0.3 } else { 1.0 }; let ini = w.len();
+            modelo::bloco(reg, crate::blocos::e(crate::blocos::TNT, 0), &vezes(&move_por([p[0], p[1] + 0.49 * k, p[2]]), &vezes(&escala([k * 0.98; 3]), &move_por([-0.5; 3]))), luz([t.pos[0], t.pos[1] + 0.5, t.pos[2]]), &mut w); if t.resta / 5 % 2 == 0 { clareia(&w[ini..], &mut z, 0x90); }
+        }
+        let (d, c) = ([giro[0][0], giro[0][1], giro[0][2]], [giro[1][0], giro[1][1], giro[1][2]]);
+        for (p, t, k) in bolas { for (x, y) in [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)] { w.push(vert(core::array::from_fn(|i| p[i] + (d[i] * x + c[i] * y) * 0.25), t, [(x + 1.0) / 2.0, (1.0 - y) / 2.0], modelo::escurece(!0, k))); } }
+        for t in &j.partes {
+            let p = onde(t.antes, t.pos); if longe(p, 32.0) || w.len() > 60_000 { continue; } let (cel, o, l) = t.arte.lugar(t.idade, t.vida); let k = t.tamanho(parcial); let cor_ = if t.brilha { t.cor } else { modelo::escurece(t.cor, luz(t.pos)) };
+            for (x, y) in [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)] { w.push(vert(core::array::from_fn(|i| p[i] + (d[i] * x + c[i] * y) * k), cel, [o[0] + (x + 1.0) / 2.0 * l, o[1] + (1.0 - y) / 2.0 * l], cor_)); }
+        }
+        q.ps(0, &[[0.4, 0.0, 0.0, 0.0]]); if !v.is_empty() { q.geral(&v, Z | Z_GRAVA | FUNDO_SOME | RECORTE, T_BICHOS); } if !w.is_empty() { q.geral(&w, Z | Z_GRAVA | RECORTE, T_BLOCOS); } q.ps(0, &[[0.0; 4]]); if !z.is_empty() { q.geral(&z, Z | FUNDO_SOME | MISTURA, T_BLOCOS); }
+        self.corpos = v; self.soltos = w; self.claros = z;
+    }
+    /// Camada de nuvens a 192 blocos, 12 por ponto do desenho, 4 de altura.
+    fn nuvens(&mut self, q: &mut Quadro, j: &Jogo, olho: [f64; 3], parcial: f32, forca: f32, ceu: u32) {
+        const R: i32 = 24; let x = olho[0] + (f64::from(j.tempo_total) + f64::from(parcial)) * 0.03; let z = olho[2] + 4.0; let (cx, cz) = (crate::mundo::floor_i32(x / 12.0), crate::mundo::floor_i32(z / 12.0)); let o = [(f64::from(cx) * 12.0 - x) as f32, (192.0 - olho[1]) as f32, (f64::from(cz) * 12.0 - z) as f32];
+        let n = &self.nuvens; let tem = |x: i32, z: i32| { let (x, z) = ((x & 255) as usize, (z & 255) as usize); n[z * 32 + x / 8] >> (7 - x % 8) & 1 != 0 }; let v = &mut self.soltos; v.clear(); let luz = 0.1 + 0.9 * ((forca - 0.2) / 0.8);
+        for k in -R..=R { for i in -R..=R { if i * i + k * k > R * R || !tem(cx + i, cz + k) { continue; } let p = [o[0] + i as f32 * 12.0, o[1], o[2] + k as f32 * 12.0];
+            for (f, c) in CANTOS.iter().enumerate() { let (dx, dz) = [(0, 0), (0, 0), (0, -1), (0, 1), (-1, 0), (1, 0)][f]; if f > 1 && tem(cx + i + dx, cz + k + dz) || f == 0 && o[1] + 4.0 < 0.0 || f == 1 && o[1] > 0.0 { continue; } let s = (luz * [0.7, 1.0, 0.8, 0.8, 0.9, 0.9][f] * 255.0) as u32; for q in c { v.push(vert([p[0] + q[0] as f32 * 12.0, p[1] + q[1] as f32 * 4.0, p[2] + q[2] as f32 * 12.0], tex::BRANCO, [0.5, 0.5], 0xCC00_0000 | s << 16 | s << 8 | s)); } }
+        } }
+        let f = [16, 8, 0].map(|s| (ceu >> s & 255) as f32 / 255.0); let k = 1.0 / (190.0 - 290.0); q.vs(6, &[[k, -k * 290.0, 0.0, 1.0]]); q.ps(0, &[[0.0; 4], [f[0], f[1], f[2], 0.0]]); q.geral(v, Z | Z_GRAVA | FUNDO_SOME | MISTURA, T_BLOCOS);
+    }
+    /// Os itens das duas mãos, com as contas da 1.12.2. Ficam numa fatia bem próxima da profundidade para não entrar na parede.
+    fn mao(&mut self, q: &mut Quadro, j: &Jogo, mao: usize, parcial: f32, fov: f32, forca: f32, pele: u8) {
+        if j.vida.morto { return; }
+        for e in 0..2 { let i = if e == 0 { j.posse.inv[mao] } else { j.posse.segunda }; let t = &mut self.troca[e]; if i.id != t.0.id { t.1 -= 0.12; if t.1 <= 0.0 { t.0 = i; } } else { t.0 = i; t.1 = (t.1 + 0.12).min(1.0); } }
+        // com o arco puxado a outra mão some
+        for e in 0..2 { if j.quadro_arco().is_some() && j.esquerda != (e == 1) { continue; } self.uma_mao(q, j, e, parcial, fov, forca, pele); }
+        if j.vida.fogo > 0 { let v = &mut self.soltos; v.clear(); for i in 0..2 { let s = i as f32 * 2.0 - 1.0; let m = vezes(&move_por([-s * 0.24, -0.3, 0.0]), &gira(1, (s * 10.0).to_radians())); for (x, y) in [(-0.5, 0.5), (-0.5, -0.5), (0.5, -0.5), (0.5, 0.5)] { let p = aplica(&m, [x, y, -0.5]); v.push(vert([p[0], p[1], p[2]], tex::FOGO_1, [x + 0.5, 0.5 - y], 0xE6FF_FFFF)); } } let mut p = perspectiva(70.0, 16.0 / 9.0, 0.05, 8.0); for k in &mut p[2] { *k *= 0.05; } q.matriz(&p); q.geral(v, MISTURA, T_BLOCOS); }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn uma_mao(&mut self, q: &mut Quadro, j: &Jogo, e: usize, parcial: f32, fov: f32, forca: f32, pele: u8) {
+        use core::f32::consts::PI; let s = if e == 0 { 1.0 } else { -1.0 }; let (i, sobe) = (self.troca[e].0, self.troca[e].1); if e == 1 && i.vazia() { return; } let usa = j.comendo > 0 && j.esquerda == (e == 1);
+        let g = if j.golpe >= 6 || j.esquerda != (e == 1) { 0.0 } else { ((f32::from(j.golpe) + parcial) / 6.0).min(1.0) }; let (r, s1, s2) = (libm::sqrtf(g), libm::sinf(g * g * PI), libm::sinf(libm::sqrtf(g) * PI)); let gr = |e, a: f32| gira(e, a.to_radians());
+        let andou = -(j.jogador.andou as f32) * 0.6 * PI; let b = if j.jogador.no_chao { (j.jogador.vel[0].abs().max(j.jogador.vel[2].abs()) as f32 * 0.6).min(0.1) } else { 0.0 }; let balanco = move_por([libm::sinf(andou) * b * 0.5, -(libm::cosf(andou) * b).abs(), 0.0]);
+        let mut slot = T_BLOCOS; let v = &mut self.soltos; v.clear(); let o = j.jogador.olho(1.0).map(crate::mundo::floor_i32); let c = modelo::clarao(j.mundo.luz(BlockPos { x: o[0], y: o[1], z: o[2] }), forca);
+        let golpe = move_por([-0.4 * s * libm::sinf(r * PI), 0.2 * libm::sinf(r * PI * 2.0), -0.2 * libm::sinf(g * PI)]); let vira = |m: Mat4, l: &[Mat4]| l.iter().fold(m, |a, b| vezes(&a, b)); let lugar = move_por([0.56 * s, -0.52 - 0.6 * (1.0 - sobe), -0.72]);
+        if i.vazia() {
+            let m = vira(vezes(&balanco, &golpe), &[move_por([0.64, -0.6 - 0.6 * (1.0 - sobe), -0.72]), gr(1, 45.0 + s2 * 70.0), gr(2, -s1 * 20.0), move_por([-1.0, 3.6, 3.5]), gr(2, 120.0), gr(0, 200.0), gr(1, -135.0), move_por([5.6, 0.0, 0.0]), escala([1.0 / 16.0; 3])]);
+            corpo::braco_solto(pele, &m, c, v); slot = T_BICHOS;
+        } else {
+            let arco = j.quadro_arco().filter(|_| usa && i.id == 261); let m = if arco.is_some() {
+                let t = (j.comendo as f32 - 1.0 + parcial).max(0.0); let f = t / 20.0; let f = ((f * f + f * 2.0) / 3.0).min(1.0); let treme = if f > 0.1 { libm::sinf((t - 0.1) * 1.3) * (f - 0.1) * 0.004 } else { 0.0 };
+                vira(balanco, &[lugar, move_por([-0.278_568_2 * s, 0.183_443_87, 0.157_315_31]), gr(0, -13.935), gr(1, 35.3 * s), gr(2, -9.785 * s), move_por([0.0, treme, f * 0.04]), escala([1.0, 1.0, 1.0 + f * 0.2]), gr(1, -45.0 * s)])
+            } else if usa {
+                let f = 33.0 - j.comendo as f32 - parcial; let k = f / 32.0; let mexe = if k < 0.8 { (libm::cosf(f / 4.0 * PI) * 0.1).abs() } else { 0.0 }; let p = 1.0 - libm::powf(k.clamp(0.0, 1.0), 27.0); vira(balanco, &[move_por([p * 0.6 * -s, mexe - p * 0.5 + p * 0.3, 0.0]), gr(1, s * p * 90.0), gr(0, p * 10.0), gr(2, s * p * 30.0), lugar])
+            } else { vira(balanco, &[golpe, lugar, gr(1, s * (45.0 - s1 * 20.0)), gr(2, -s * s2 * 20.0), gr(0, -s2 * 80.0), gr(1, -45.0 * s)]) };
+            let m = if modelo::plano(&j.mundo.reg, i) { vira(m, &[move_por([1.13 / 16.0 * s, 3.2 / 16.0, 1.13 / 16.0]), gr(1, -90.0), gr(2, 25.0), escala([0.68; 3]), move_por([-0.5; 3])]) } else { vira(m, &[gr(1, if e == 0 { modelo::giro_mao(i) } else { 135.0 }), escala([0.4; 3]), move_por([-0.5; 3])]) };
+            if let Some(t) = arco { self.mascara.item(t, !0, &m, c, v); } else { modelo::item(&j.mundo.reg, &j.posse.itens, &self.mascara, i, &m, c, v); }
+        }
+        let mut p = perspectiva(fov.min(70.0), 16.0 / 9.0, 0.05, 8.0); for k in &mut p[2] { *k *= 0.05; } q.matriz(&p); q.ps(0, &[[0.4, 0.0, 0.0, 0.0]]); q.geral(v, Z | Z_GRAVA | FUNDO_SOME | RECORTE, slot); q.ps(0, &[[0.0; 4]]);
+    }
+    /// Contorno do bloco mirado e as rachaduras.
+    fn mira(&mut self, q: &mut Quadro, j: &Jogo, olho: [f64; 3]) {
+        let Some((p, _, _)) = j.alvo else { return }; let e = j.mundo.bloco(p); let o = [p.x, p.y, p.z]; let s = &mut self.soltos; s.clear();
+        let r: [f32; 3] = core::array::from_fn(|i| (f64::from(o[i]) - olho[i]) as f32); let racha = j.quebra.filter(|q| q.0 == p).map(|q| textura_racha(q.1));
+        let mut rachas = Vec::new(); j.mundo.reg.caixas(e, &|d| j.mundo.bloco(p.mais(d)), &mut |a, b| {
+            let (a, b) = (a.map(|v| f32::from(v) / 16.0 - 0.002), b.map(|v| f32::from(v) / 16.0 + 0.002));
+            for (f, c) in CANTOS.iter().enumerate() {
+                let w = c.map(|c| core::array::from_fn::<f32, 3, _>(|i| r[i] + if c[i] == 0 { a[i] } else { b[i] }));
+                if let Some(t) = racha { for (n, uv) in [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]].into_iter().enumerate() { rachas.push(vert(w[n], t, uv, !0)); } }
+                let _ = f; let m: [f32; 3] = core::array::from_fn(|i| (w[0][i] + w[2][i]) / 2.0);
+                for n in 0..4 { let (u, v) = (w[n], w[(n + 1) % 4]); let d = |x: [f32; 3]| core::array::from_fn::<f32, 3, _>(|i| x[i] + (m[i] - x[i]) * 0.018); for x in [u, v, d(v), d(u)] { s.push(vert(x, tex::BRANCO, [0.5, 0.5], 0x9000_0000)); } }
+            }
+        });
+        if !rachas.is_empty() { q.ps(0, &[[0.05, 0.0, 0.0, 0.0]]); q.geral(&rachas, Z | RECORTE | DOBRA, T_BLOCOS); q.ps(0, &[[0.0; 4]]); } q.geral(s, Z | MISTURA, T_BLOCOS);
+    }
+}
+/// De onde e para onde se olha: 0 dos olhos, 1 pelas costas, 2 de frente.
+fn camera(j: &Jogo, parcial: f32, visao: u8) -> (f32, f32, [f64; 3]) { let (mut yaw, mut pitch) = (j.jogador.yaw, j.jogador.pitch); if visao == 2 { yaw += 180.0; pitch = -pitch; } let mut olho = j.jogador.olho(parcial); if visao > 0 { olho = recua(j, olho, direcao(yaw, pitch)); } (yaw, pitch, olho) }
+#[derive(Clone, Copy, PartialEq)]
+enum Meio { Ar, Agua, Lava }
+struct Nevoa { dentro: Meio, ini: f32, fim: f32, cor: u32 }
+fn meio(j: &Jogo, o: [f64; 3]) -> Meio {
+    use crate::{blocos::{Forma, id}, malha::altura_liquido}; let q = o.map(crate::mundo::floor_i32); let p = BlockPos { x: q[0], y: q[1], z: q[2] }; let b = j.mundo.bloco(p); if j.mundo.reg.de(b).forma != Forma::Liquido { return Meio::Ar; }
+    let cheio = id(j.mundo.bloco(p.mais([0, 1, 0]))) / 2 == id(b) / 2; if !cheio && o[1] - f64::from(q[1]) > f64::from(altura_liquido(b)) { return Meio::Ar; } if matches!(id(b), 10 | 11) { Meio::Lava } else { Meio::Agua }
+}
+/// Neblina como no Java: na água a cor é a do bioma e a vista vai clareando em meio minuto; na lava quase não se vê.
+fn nevoa(j: &Jogo, olho: [f64; 3], parcial: f32) -> Nevoa {
+    let longe = j.raio as f32 * 16.0; let dentro = meio(j, olho);
+    match dentro {
+        Meio::Ar => Nevoa { dentro, ini: longe * 0.6, fim: longe * 0.98, cor: j.ceu(parcial).1 }, Meio::Lava => Nevoa { dentro, ini: 0.25, fim: 1.0, cor: 0xFF99_1A00 },
+        Meio::Agua => {
+            let v = j.vista_na_agua(); let (x, z) = (crate::mundo::floor_i32(olho[0]), crate::mundo::floor_i32(olho[2])); let mut s = [0.0f32; 3]; let mut perto = 1.0;
+            for (i, k) in [(0, 0), (-6, -6), (6, -6), (-6, 6), (6, 6)] { let b = j.mundo.chunk((x + i) >> 4, (z + k) >> 4).map_or(1, |c| c.bioma[(((z + k) & 15) * 16 + ((x + i) & 15)) as usize]); if (i, k) == (0, 0) && b == crate::biomas::PANTANO { perto = 0.85; } let c = crate::biomas::nevoa_na_agua(b); for (n, s) in s.iter_mut().enumerate() { *s += (c >> (16 - n * 8) & 255) as f32 / 5.0; } }
+            let k = 1.0 + (255.0 / s.iter().copied().fold(1.0, f32::max) - 1.0) * v; let c = s.map(|s| (s * k) as u32); Nevoa { dentro, ini: -8.0, fim: 96.0 * perto * v.max(0.25), cor: 0xFF00_0000 | c[0] << 16 | c[1] << 8 | c[2] }
+        }
+    }
+}
+/// Cor com que o quadro começa: o que não tem nada desenhado na frente fica com ela.
+pub fn fundo(j: &Jogo, visao: u8) -> u32 { nevoa(j, camera(j, 1.0, visao).2, 1.0).cor }
+/// Câmera até 4 blocos para trás, sem entrar em parede.
+fn recua(j: &Jogo, o: [f64; 3], d: [f32; 3]) -> [f64; 3] { let mut v = Vec::new(); let mut bom = o; for k in 1..=40 { let p: [f64; 3] = core::array::from_fn(|i| o[i] - f64::from(d[i]) * f64::from(k) * 0.1); v.clear(); j.mundo.solidos(p.map(|x| x - 0.12), p.map(|x| x + 0.12), &mut v); if !v.is_empty() { break; } bom = p; } bom }
+/// Chamas de quem queima, como no Java: faixas viradas para a câmera, cada uma mais alta, estreita e próxima que a anterior.
+fn fogo(p: [f32; 3], l: f32, a: f32, giro: &Mat4, v: &mut Vec<Vert>) {
+    let k = l * 1.4; let (d, n) = ([giro[0][0], giro[0][2]], [giro[2][0], giro[2][2]]); let t = libm::sqrtf(n[0] * n[0] + n[1] * n[1]).max(0.01); let n = [n[0] / t, n[1] / t]; let mut alto = a / k; let (mut y, mut m, mut z) = (0.0, 0.5, -0.3 + (alto as i32) as f32 * 0.02); let mut i = 0;
+    while alto > 0.0 && i < 20 { let t = if i % 2 == 0 { tex::FOGO } else { tex::FOGO_1 }; for (x, h) in [(-1.0, 1.4), (-1.0, 0.0), (1.0, 0.0), (1.0, 1.4)] { let u = if i / 2 % 2 == 0 { (1.0 - x) / 2.0 } else { (1.0 + x) / 2.0 }; v.push(vert([p[0] + (d[0] * x * m + n[0] * z) * k, p[1] + (y + h) * k, p[2] + (d[1] * x * m + n[1] * z) * k], t, [u, if h > 0.0 { 0.0 } else { 1.0 }], !0)); } alto -= 0.45; y += 0.45; m *= 0.9; z += 0.03; i += 1; }
+}
+/// Quatro cantos de cada estrela, sorteadas com a mesma conta e semente do Java.
+fn estrelas() -> Vec<[f32; 3]> {
+    let mut r: u64 = 10842 ^ 0x5_DEEC_E66D; let mut bits = |n: u32| { r = r.wrapping_mul(0x5_DEEC_E66D).wrapping_add(11) & 0xFFFF_FFFF_FFFF; r >> (48 - n) }; let mut v = Vec::new();
+    for _ in 0..1500 {
+        let mut f = || bits(24) as f32 / 16_777_216.0; let p = [f() * 2.0 - 1.0, f() * 2.0 - 1.0, f() * 2.0 - 1.0]; let tam = 0.15 + f() * 0.1; let q = p[0] * p[0] + p[1] * p[1] + p[2] * p[2]; if !(0.01..1.0).contains(&q) { continue; } let g = ((bits(26) << 27) + bits(27)) as f64 / (1u64 << 53) as f64 * core::f64::consts::TAU;
+        let l = 1.0 / libm::sqrtf(q); let d = p.map(|v| v * l); let h = libm::sqrtf(d[0] * d[0] + d[2] * d[2]).max(1e-4); let a = [d[2] / h, 0.0, -d[0] / h]; let b = [d[1] * a[2], d[2] * a[0] - d[0] * a[2], -d[1] * a[0]]; let (s, c) = (libm::sin(g) as f32, libm::cos(g) as f32);
+        let quatro = [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)].map(|(x, y)| { let (x, y) = ((x * c - y * s) * tam, (x * s + y * c) * tam); core::array::from_fn(|i| d[i] * 60.0 + (a[i] * x + b[i] * y) * 0.6) }); v.extend(quatro);
+    } v
+}
+fn vert(p: [f32; 3], t: u16, uv: [f32; 2], c: u32) -> Vert { Vert { p, uv: modelo::canto(t, [uv[0] * 16.0, uv[1] * 16.0]), c: cor(c) } }

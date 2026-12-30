@@ -2,3 +2,4 @@
 skia*
 build
 aseprite*
+__pycache__/

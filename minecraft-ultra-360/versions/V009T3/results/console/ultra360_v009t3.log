@@ -1,0 +1,913 @@
+Minecraft Ultra 360 V009T3, runtime 0.1
+video: memoria do fundo
+video: memoria das telas
+1/3 tela reservada
+video: VdInitializeEngines
+video: anel
+video: estado inicial da GPU
+video: TV largura, altura, entrelacado, 16:9, HD; area, tela 00000780 00000438 00000000 00000001 00000001 028001E0 00000000
+video: tabela de cores pronta
+video: tela no ar 1F8B0000 00000500 050002D0 00000001 00AAAAA0 00AAAAA0 000002D0
+2/3 fila da GPU, codigo 0
+video: primeira troca; tela, esperada, retornos 1F510000 1F510000 00000001
+3/3 runtime de mods iniciada
+PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 2714 ms
+PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+PASSOU Relógio - 997212 us do processador em 1 s do sistema
+PASSOU Registro em arquivo - GAME:\ultra360_v009t3.log
+FIM rodada 1, falhas 0
+abertura 3, dados salvos lidos
+mundos salvos: 0
+gravacao conferida
+texturas do pacote
+cena pronta
+controle 1 ligado
+jogador no controle 1
+GPU: quadro, comandos, desenhos, ms 00000001 00000391 00000004 00000003
+GPU: quadro, comandos, desenhos, ms 00000002 00000391 00000004 00000002
+GPU: quadro, comandos, desenhos, ms 00000003 00000391 00000004 00000002
+titulo pronto em 3292 ms: 465 malhas, 28531 KiB na GPU
+botao south
+tela Mods
+medida: 494 quadros, 200 ticks, 10009 ms, media 966 us, pior 974 us, 151 desenhos, 411336 vertices, memoria 22912 KiB
+botao east
+tela Título
+botao south
+tela Conquistas
+medida: 1094 quadros, 400 ticks, 20008 ms, media 819 us, pior 825 us, 165 desenhos, 346016 vertices, memoria 22976 KiB
+botao east
+tela Título
+botao south
+tela Ajuda e Opções
+botao south
+tela Teste do controle
+botao south
+botao west
+botao east
+botao north
+botao west
+vibra 1 0 5140
+vibra 1 0 65535
+botao rt
+vibra 1 0 5397
+vibra 1 0 0
+vibra 1 65535 0
+botao lt
+vibra 1 54484 0
+vibra 1 11822 0
+vibra 1 0 0
+botao rb
+medida: 1695 quadros, 600 ticks, 30010 ms, media 841 us, pior 7594 us, 1 desenhos, 1860 vertices, memoria 22976 KiB
+vibra 1 0 55769
+botao rt
+vibra 1 0 65535
+vibra 1 0 47802
+vibra 1 0 0
+vibra 1 0 25700
+vibra 1 0 49344
+botao rt
+vibra 1 0 58339
+vibra 1 0 65535
+vibra 1 0 41634
+vibra 1 0 0
+vibra 1 0 25957
+vibra 1 0 65535
+botao rt
+vibra 1 0 34438
+vibra 1 0 0
+vibra 1 49087 0
+botao lt
+vibra 1 65535 0
+vibra 1 5397 65535
+botao rt
+vibra 1 0 65535
+vibra 1 0 54741
+vibra 1 0 0
+vibra 1 0 59881
+botao rt
+vibra 1 0 65535
+vibra 1 0 0
+vibra 1 0 28784
+botao rt
+vibra 1 0 65535
+vibra 1 13364 65535
+vibra 1 65535 65535
+botao lt
+vibra 1 65535 45232
+vibra 1 65535 0
+vibra 1 65535 19275
+vibra 1 0 65535
+botao rt
+vibra 1 0 40349
+vibra 1 0 0
+vibra 1 0 257
+vibra 1 0 7196
+vibra 1 0 7710
+vibra 1 0 7453
+vibra 1 0 7710
+vibra 1 0 7967
+vibra 1 0 8224
+vibra 1 0 8481
+vibra 1 0 8995
+vibra 1 0 12336
+vibra 1 0 14649
+vibra 1 0 15420
+vibra 1 0 15677
+vibra 1 0 15934
+vibra 1 0 15677
+vibra 1 0 15934
+vibra 1 0 16448
+vibra 1 0 16705
+vibra 1 0 16962
+vibra 1 0 19018
+vibra 1 0 22616
+vibra 1 0 23901
+vibra 1 0 24672
+vibra 1 0 24929
+vibra 1 0 24672
+vibra 1 0 24929
+vibra 1 0 24672
+vibra 1 0 24929
+vibra 1 0 24672
+vibra 1 0 24929
+vibra 1 0 24672
+vibra 1 0 24929
+vibra 1 0 24672
+vibra 1 0 24929
+vibra 1 0 25186
+vibra 1 0 25443
+vibra 1 0 25186
+vibra 1 0 25443
+vibra 1 771 25443
+vibra 1 4626 25443
+vibra 1 5397 25443
+vibra 1 5654 25443
+vibra 1 12850 25443
+vibra 1 19018 25443
+vibra 1 19532 25443
+vibra 1 24158 25443
+vibra 1 31097 25443
+botao lt
+vibra 1 30840 25186
+vibra 1 31097 25443
+vibra 1 29812 25443
+vibra 1 31097 25443
+vibra 1 31097 25186
+vibra 1 31097 25443
+vibra 1 29812 25443
+vibra 1 30840 25443
+vibra 1 31097 25443
+vibra 1 30840 25443
+vibra 1 31097 25443
+vibra 1 30840 25443
+vibra 1 30583 25443
+vibra 1 30326 25443
+vibra 1 29555 25443
+vibra 1 28527 25443
+vibra 1 23387 25443
+vibra 1 19275 25443
+vibra 1 18247 25443
+vibra 1 11822 25443
+vibra 1 12079 25443
+vibra 1 11822 25443
+vibra 1 12079 25443
+vibra 1 12336 25443
+vibra 1 12079 25443
+vibra 1 12336 25443
+vibra 1 12079 25443
+vibra 1 12336 25443
+vibra 1 15420 25443
+vibra 1 20303 25443
+vibra 1 20817 25443
+vibra 1 21074 25443
+vibra 1 21331 25443
+vibra 1 21588 25443
+vibra 1 21331 25443
+vibra 1 23901 25443
+vibra 1 27242 25443
+botao lt
+vibra 1 28270 25443
+vibra 1 28013 25443
+vibra 1 28013 25186
+vibra 1 28013 25443
+vibra 1 27756 25443
+vibra 1 27499 25443
+vibra 1 27756 25443
+vibra 1 27499 25443
+vibra 1 27756 25443
+vibra 1 27499 25443
+vibra 1 27756 25443
+vibra 1 27499 25443
+vibra 1 27756 25443
+vibra 1 27499 25443
+vibra 1 27756 25443
+vibra 1 27499 25443
+vibra 1 27242 25443
+vibra 1 23387 25443
+vibra 1 23130 25443
+vibra 1 23387 25443
+vibra 1 23130 25443
+vibra 1 23387 25443
+vibra 1 23130 25443
+vibra 1 23387 25443
+vibra 1 23130 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+medida: 2304 quadros, 800 ticks, 40000 ms, media 1608 us, pior 4728 us, 1 desenhos, 1868 vertices, memoria 22976 KiB
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 23644 25443
+vibra 1 23387 25443
+vibra 1 31611 25443
+vibra 1 32382 25443
+vibra 1 32639 25443
+vibra 1 33153 25443
+vibra 1 32896 25443
+vibra 1 31868 25443
+vibra 1 22102 25443
+vibra 1 12336 25443
+vibra 1 5911 25443
+vibra 1 4626 25443
+vibra 1 0 25443
+vibra 1 0 25700
+vibra 1 0 25443
+vibra 1 0 6939
+vibra 1 0 0
+vibra 1 0 1799
+vibra 1 0 2570
+vibra 1 0 2827
+vibra 1 0 3084
+vibra 1 0 2827
+vibra 1 0 514
+vibra 1 0 0
+vibra 1 0 11308
+vibra 1 0 20817
+vibra 1 0 21845
+vibra 1 0 12593
+vibra 1 0 0
+vibra 1 2056 0
+vibra 1 3341 0
+vibra 1 10280 0
+vibra 1 12850 0
+vibra 1 13107 0
+vibra 1 13364 0
+vibra 1 13107 0
+vibra 1 13364 0
+vibra 1 13107 0
+vibra 1 13364 0
+vibra 1 13621 0
+vibra 1 22616 0
+vibra 1 24158 0
+vibra 1 24415 0
+vibra 1 33924 0
+botao lt
+vibra 1 41120 0
+vibra 1 41377 0
+vibra 1 41120 0
+vibra 1 41377 0
+vibra 1 41120 0
+vibra 1 41377 0
+vibra 1 40349 0
+vibra 1 40092 0
+vibra 1 39064 0
+vibra 1 38807 0
+vibra 1 39064 0
+vibra 1 38807 0
+vibra 1 39064 0
+vibra 1 38807 0
+vibra 1 39064 0
+vibra 1 38807 0
+vibra 1 39064 0
+vibra 1 44718 6682
+vibra 1 51914 21845
+vibra 1 63736 28270
+botao rt
+vibra 1 65535 33924
+vibra 1 65535 34438
+vibra 1 65535 34952
+vibra 1 65535 37265
+vibra 1 65535 48573
+vibra 1 65535 65535
+vibra 1 65535 63993
+vibra 1 65535 59367
+vibra 1 65535 52428
+vibra 1 65535 46774
+vibra 1 65535 46003
+vibra 1 65535 43947
+vibra 1 65535 43433
+vibra 1 65535 43176
+vibra 1 65535 42405
+vibra 1 65535 41120
+vibra 1 64507 40606
+vibra 1 56026 40606
+vibra 1 50115 40349
+vibra 1 49858 40349
+vibra 1 49858 40092
+vibra 1 50115 40092
+vibra 1 50115 39835
+vibra 1 49858 39835
+vibra 1 49858 40092
+vibra 1 49858 39835
+vibra 1 50115 39835
+vibra 1 49858 39835
+vibra 1 49858 40092
+vibra 1 49858 39835
+vibra 1 49858 40092
+vibra 1 49858 39835
+vibra 1 50115 40092
+vibra 1 49858 39835
+vibra 1 49858 40092
+vibra 1 49858 39835
+vibra 1 49858 40092
+vibra 1 49858 39835
+vibra 1 49601 39835
+vibra 1 49858 39835
+vibra 1 49601 39835
+vibra 1 48830 39835
+vibra 1 48573 39835
+vibra 1 45746 39835
+vibra 1 43176 39835
+vibra 1 39835 39835
+vibra 1 38550 39835
+vibra 1 35466 39835
+vibra 1 26985 39835
+vibra 1 24158 39835
+vibra 1 12593 39835
+vibra 1 12079 39835
+vibra 1 12336 39835
+vibra 1 12593 40092
+vibra 1 12593 39835
+vibra 1 14135 39835
+vibra 1 17219 39321
+vibra 1 27756 39321
+botao lt
+vibra 1 27756 37522
+vibra 1 28270 37008
+vibra 1 28270 34181
+vibra 1 28270 32896
+vibra 1 28270 32125
+vibra 1 31097 31611
+vibra 1 36751 31611
+vibra 1 37779 31097
+vibra 1 37522 30840
+vibra 1 37779 30583
+vibra 1 37779 29555
+vibra 1 37779 29041
+vibra 1 37779 28784
+vibra 1 37779 28527
+vibra 1 37779 26728
+vibra 1 37779 23901
+vibra 1 37779 22616
+vibra 1 37779 22359
+vibra 1 37779 22616
+vibra 1 37779 22359
+vibra 1 37779 21845
+vibra 1 37779 21074
+vibra 1 37779 16191
+vibra 1 37779 11565
+vibra 1 37522 7453
+vibra 1 37522 6425
+vibra 1 37522 6168
+vibra 1 37265 6425
+vibra 1 37522 6425
+vibra 1 37265 6425
+vibra 1 37522 6425
+vibra 1 37265 6425
+vibra 1 37522 6425
+vibra 1 37265 6682
+vibra 1 37265 8738
+vibra 1 37265 14906
+vibra 1 37265 18761
+vibra 1 35980 24158
+vibra 1 35980 24672
+vibra 1 35466 24672
+vibra 1 35209 25186
+vibra 1 34438 24929
+vibra 1 26471 24929
+vibra 1 26471 25186
+vibra 1 24929 24929
+vibra 1 14135 24929
+vibra 1 13364 24929
+vibra 1 13364 25443
+vibra 1 13621 25186
+vibra 1 13364 25186
+vibra 1 13621 25186
+vibra 1 13621 25443
+vibra 1 13621 25186
+vibra 1 13621 25443
+vibra 1 13364 25443
+vibra 1 13621 25443
+vibra 1 13364 25443
+vibra 1 13621 25443
+vibra 1 13878 25443
+vibra 1 14392 25443
+vibra 1 17990 25443
+vibra 1 26214 25443
+botao lt
+vibra 1 32125 25443
+vibra 1 41377 25186
+vibra 1 42405 25186
+vibra 1 42662 25186
+vibra 1 42662 25443
+vibra 1 42662 25186
+vibra 1 42662 25443
+vibra 1 42919 25443
+vibra 1 42662 25443
+vibra 1 42919 25443
+vibra 1 42919 25186
+vibra 1 42919 25443
+vibra 1 42662 25443
+vibra 1 42148 25443
+vibra 1 34695 25443
+vibra 1 34438 25443
+vibra 1 33667 25443
+vibra 1 33667 25186
+vibra 1 33410 25443
+vibra 1 33667 25443
+vibra 1 33667 25186
+vibra 1 33667 25443
+vibra 1 33410 25443
+vibra 1 33153 25443
+vibra 1 32896 25443
+vibra 1 29555 25443
+vibra 1 29041 25443
+vibra 1 25957 25443
+vibra 1 25700 25443
+vibra 1 25443 25443
+vibra 1 25700 25443
+vibra 1 25443 25443
+medida: 2917 quadros, 1000 ticks, 50001 ms, media 3365 us, pior 7967 us, 1 desenhos, 1872 vertices, memoria 22976 KiB
+vibra 1 16962 25443
+vibra 1 0 19275
+vibra 1 0 0
+botao rb
+botao lb
+vibra 1 0 8224
+vibra 1 0 65535
+botao rt
+vibra 1 6939 57311
+vibra 1 43947 0
+botao lt
+vibra 1 65535 0
+vibra 1 771 0
+vibra 1 0 0
+botao ls
+botao ls
+botao rs
+botao rs
+botao ls
+botao east
+botao rb
+botao lb
+vibra 1 7196 0
+vibra 1 44718 0
+botao lt
+vibra 1 63993 0
+vibra 1 65535 0
+vibra 1 55255 0
+vibra 1 0 0
+botao east
+tela Ajuda e Opções
+medida: 3518 quadros, 1200 ticks, 60002 ms, media 816 us, pior 5175 us, 148 desenhos, 384352 vertices, memoria 22976 KiB
+botao south
+tela Testes do sistema
+botao east
+tela Ajuda e Opções
+botao south
+botao east
+tela Título
+salvo
+botao south
+tela Servidores
+botao east
+tela Título
+botao south
+tela Escolha um mundo
+botao south
+tela Criar mundo
+medida: 4119 quadros, 1400 ticks, 70007 ms, media 868 us, pior 8590 us, 140 desenhos, 347188 vertices, memoria 22976 KiB
+botao south
+mundo 1 criado, semente 396040
+tela Mundo
+mundo pronto em 4529 ms: 520 malhas, 21304 KiB na GPU
+medida: 4572 quadros, 1600 ticks, 80013 ms, media 6856 us, pior 45920 us, 165 desenhos, 287444 vertices, memoria 21760 KiB
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+botao rt
+conquista 1
+medida: 5172 quadros, 1800 ticks, 90012 ms, media 2782 us, pior 7349 us, 246 desenhos, 385636 vertices, memoria 21760 KiB
+vibra 1 45874 42597
+vibra 1 0 0
+botao south
+botao ls
+botao south
+botao ls
+botao south
+botao south
+botao south
+medida: 5767 quadros, 2000 ticks, 100008 ms, media 3365 us, pior 12049 us, 197 desenhos, 273100 vertices, memoria 24192 KiB
+botao south
+botao ls
+botao rs
+botao ls
+botao ls
+botao rs
+botao ls
+botao ls
+botao ls
+botao south
+botao south
+botao lb
+botao lt
+botao rb
+botao rt
+botao select
+salvo
+mundo salvo
+medida: 6364 quadros, 2200 ticks, 110001 ms, media 4626 us, pior 14990 us, 277 desenhos, 433800 vertices, memoria 27392 KiB
+botao select
+medida: 6964 quadros, 2400 ticks, 120001 ms, media 5095 us, pior 10106 us, 190 desenhos, 240200 vertices, memoria 27456 KiB
+botao select
+botao select
+botao select
+botao select
+botao ls
+botao south
+botao south
+botao south
+botao south
+botao south
+medida: 7564 quadros, 2600 ticks, 130017 ms, media 12152 us, pior 25928 us, 233 desenhos, 279656 vertices, memoria 28864 KiB
+botao south
+botao south
+botao south
+botao south
+medida: 8162 quadros, 2800 ticks, 140014 ms, media 2323 us, pior 10465 us, 61 desenhos, 49492 vertices, memoria 29440 KiB
+medida: 8762 quadros, 3000 ticks, 150015 ms, media 3036 us, pior 16296 us, 61 desenhos, 48864 vertices, memoria 29440 KiB
+botao ls
+botao south
+botao south
+medida: 9361 quadros, 3200 ticks, 160013 ms, media 3349 us, pior 15915 us, 198 desenhos, 268712 vertices, memoria 29760 KiB
+botao south
+botao south
+botao ls
+mundo salvo
+medida: 9958 quadros, 3400 ticks, 170011 ms, media 4221 us, pior 14696 us, 177 desenhos, 166352 vertices, memoria 29952 KiB
+botao ls
+botao south
+botao south
+botao south
+botao ls
+botao ls
+botao ls
+botao ls
+botao select
+medida: 10557 quadros, 3600 ticks, 180009 ms, media 5916 us, pior 21115 us, 285 desenhos, 307128 vertices, memoria 29952 KiB
+botao select
+botao select
+botao ls
+botao south
+botao south
+botao south
+botao ls
+botao south
+botao south
+botao south
+medida: 11156 quadros, 3800 ticks, 190004 ms, media 7760 us, pior 20940 us, 219 desenhos, 274592 vertices, memoria 30016 KiB
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+medida: 11748 quadros, 4000 ticks, 200001 ms, media 7476 us, pior 19404 us, 265 desenhos, 281868 vertices, memoria 30016 KiB
+botao ls
+botao ls
+botao south
+botao south
+medida: 12346 quadros, 4200 ticks, 210015 ms, media 6853 us, pior 18644 us, 223 desenhos, 296564 vertices, memoria 30016 KiB
+botao south
+botao south
+botao south
+botao south
+botao rt
+botao rt
+botao ls
+botao south
+botao south
+medida: 12944 quadros, 4400 ticks, 220012 ms, media 8173 us, pior 21867 us, 206 desenhos, 250168 vertices, memoria 30016 KiB
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao ls
+botao south
+botao south
+botao south
+botao south
+botao south
+mundo salvo
+medida: 13540 quadros, 4600 ticks, 230004 ms, media 9551 us, pior 27038 us, 219 desenhos, 285596 vertices, memoria 30016 KiB
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao ls
+medida: 14120 quadros, 4800 ticks, 240001 ms, media 6470 us, pior 26889 us, 213 desenhos, 342720 vertices, memoria 30080 KiB
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao start
+tela Jogo pausado
+botao down
+medida: 14710 quadros, 5000 ticks, 250011 ms, media 7321 us, pior 29877 us, 218 desenhos, 351860 vertices, memoria 30464 KiB
+botao down
+botao south
+tela Ajuda e Opções
+botao down
+botao down
+botao down
+botao down
+botao south
+botao south
+botao east
+tela Jogo pausado
+botao south
+tela Ajuda e Opções
+botao down
+botao down
+botao down
+botao down
+botao south
+botao south
+botao south
+botao east
+tela Jogo pausado
+botao east
+tela Mundo
+medida: 15310 quadros, 5200 ticks, 260002 ms, media 2523 us, pior 18987 us, 235 desenhos, 383540 vertices, memoria 30464 KiB
+botao start
+tela Jogo pausado
+botao down
+botao down
+botao down
+botao south
+mundo salvo
+tela Título
+medida: 15529 quadros, 5282 ticks, 272622 ms, media 310807 us, pior 8973540 us, 4 desenhos, 1140 vertices, memoria 31936 KiB
+titulo pronto em 12245 ms: 465 malhas, 28531 KiB na GPU
+medida: 15866 quadros, 5430 ticks, 280008 ms, media 885 us, pior 908 us, 132 desenhos, 343584 vertices, memoria 31936 KiB
+botao south
+tela Skins
+botao east
+tela Título
+medida: 16466 quadros, 5630 ticks, 290004 ms, media 911 us, pior 923 us, 150 desenhos, 410628 vertices, memoria 31936 KiB
+botao south
+tela Escolha um mundo
+botao south
+tela Criar mundo
+botao south
+botao south
+botao south
+botao south
+mundo 2 criado, semente 661286
+tela Mundo
+conquista 1
+mundo pronto em 5299 ms: 642 malhas, 22144 KiB na GPU
+medida: 16894 quadros, 5830 ticks, 300007 ms, media 29301 us, pior 41934 us, 224 desenhos, 352428 vertices, memoria 30400 KiB
+botao south
+botao south
+botao south
+botao south
+botao south
+botao south
+botao rt
+botao rb
+botao lb
+botao lt
+botao south
+botao south
+botao south
+salvo
+mundo salvo
+vibra 1 45874 45874
+botao west
+botao west
+vibra 1 0 0
+botao south
+botao south
+vibra 1 45874 45874
+botao west
+botao west
+botao west
+vibra 1 0 0
+vibra 1 45874 45874
+botao west
+vibra 1 0 0
+vibra 1 45874 45874
+botao west
+botao west
+botao west
+medida: 17493 quadros, 6030 ticks, 310000 ms, media 3906 us, pior 18680 us, 221 desenhos, 283356 vertices, memoria 30464 KiB
+botao east
+vibra 1 0 0
+vibra 1 45874 42597
+botao rt
+botao rt
+vibra 1 0 0
+vibra 1 45874 42597
+botao rt
+vibra 1 0 0
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+botao rt
+vibra 1 45874 42597
+botao rt
+vibra 1 0 0
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+vibra 1 45874 42597
+botao rt
+vibra 1 0 0
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+botao rt
+botao rb
+botao lb
+botao rt
+botao lt
+botao select
+salvo
+mundo salvo
+botao select
+botao select
+botao start
+tela Jogo pausado
+botao east
+tela Mundo
+botao north
+medida: 18087 quadros, 6230 ticks, 320012 ms, media 5086 us, pior 25254 us, 236 desenhos, 393196 vertices, memoria 30464 KiB
+botao east
+botao north
+botao north
+botao east
+vibra 1 45874 45874
+botao west
+botao select
+vibra 1 0 0
+botao east
+botao select
+medida: 18681 quadros, 6430 ticks, 330009 ms, media 4306 us, pior 22619 us, 346 desenhos, 514364 vertices, memoria 30464 KiB
+botao select
+botao start
+tela Jogo pausado
+botao east
+tela Mundo
+botao rb
+botao rt
+botao lt
+salvo
+mundo salvo
+botao lb
+botao rb
+botao rt
+botao left
+botao up
+vibra 1 36044 36044
+botao down
+botao right
+vibra 1 0 0
+salvo
+mundo salvo
+botao up
+vibra 1 36044 36044
+botao down
+botao right
+vibra 1 0 0
+botao lb
+botao rt
+vibra 1 45874 42597
+vibra 1 0 0
+salvo
+mundo salvo
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+medida: 19279 quadros, 6630 ticks, 340011 ms, media 4978 us, pior 24113 us, 240 desenhos, 454412 vertices, memoria 30464 KiB
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+medida: 19877 quadros, 6830 ticks, 350010 ms, media 4954 us, pior 20536 us, 229 desenhos, 407076 vertices, memoria 30464 KiB
+botao lt
+botao lt
+botao lt
+botao lt
+botao lt
+botao start
+tela Jogo pausado
+botao down
+botao down
+botao down
+botao south
+mundo salvo
+tela Título
+medida: 20150 quadros, 6951 ticks, 360014 ms, media 34833 us, pior 40927 us, 90 desenhos, 282320 vertices, memoria 32000 KiB
+titulo pronto em 7706 ms: 465 malhas, 28531 KiB na GPU
+medida: 20699 quadros, 7151 ticks, 370001 ms, media 966 us, pior 977 us, 150 desenhos, 410808 vertices, memoria 32000 KiB
+medida: 21299 quadros, 7351 ticks, 380000 ms, media 948 us, pior 961 us, 132 desenhos, 343764 vertices, memoria 32000 KiB
+medida: 21900 quadros, 7551 ticks, 390015 ms, media 953 us, pior 964 us, 140 desenhos, 363656 vertices, memoria 32000 KiB
+medida: 22500 quadros, 7751 ticks, 400015 ms, media 945 us, pior 952 us, 132 desenhos, 343728 vertices, memoria 32000 KiB
+medida: 23100 quadros, 7951 ticks, 410014 ms, media 950 us, pior 957 us, 150 desenhos, 410772 vertices, memoria 32000 KiB
+medida: 23700 quadros, 8151 ticks, 420013 ms, media 957 us, pior 967 us, 147 desenhos, 384672 vertices, memoria 32000 KiB
+medida: 24300 quadros, 8351 ticks, 430012 ms, media 953 us, pior 961 us, 139 desenhos, 347164 vertices, memoria 32000 KiB
+medida: 24900 quadros, 8551 ticks, 440011 ms, media 963 us, pior 974 us, 155 desenhos, 399304 vertices, memoria 32000 KiB
+medida: 25500 quadros, 8751 ticks, 450010 ms, media 940 us, pior 950 us, 140 desenhos, 359668 vertices, memoria 32000 KiB
+medida: 26100 quadros, 8951 ticks, 460009 ms, media 935 us, pior 948 us, 155 desenhos, 399216 vertices, memoria 32000 KiB
+medida: 26700 quadros, 9151 ticks, 470008 ms, media 915 us, pior 932 us, 139 desenhos, 347024 vertices, memoria 32000 KiB
+medida: 27300 quadros, 9351 ticks, 480007 ms, media 910 us, pior 925 us, 147 desenhos, 384464 vertices, memoria 32000 KiB
+medida: 27900 quadros, 9551 ticks, 490005 ms, media 891 us, pior 900 us, 150 desenhos, 410556 vertices, memoria 32000 KiB
+medida: 28500 quadros, 9751 ticks, 500005 ms, media 865 us, pior 879 us, 132 desenhos, 343440 vertices, memoria 32000 KiB
+medida: 29100 quadros, 9951 ticks, 510004 ms, media 856 us, pior 865 us, 140 desenhos, 363332 vertices, memoria 32000 KiB
+botao down
+botao down
+botao down
+botao down
+botao down
+botao down
+medida: 29700 quadros, 10151 ticks, 520002 ms, media 1013 us, pior 4334 us, 132 desenhos, 343348 vertices, memoria 32000 KiB
+botao south
+tela Amigos
+botao east
+tela Título
+botao down
+botao south
+salvo
+saida: 29903 quadros, 10218 ticks, 523376 ms
+video: devolvendo a GPU
