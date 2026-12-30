@@ -807,11 +807,21 @@ void Menu::image(Surface& t, const Item& it, const Node& n, const Draw& d) {
         if (d.flags & 4) std::swap(q.v0, q.v1);
         float tw = img->w / img->ppu, th = img->h / img->ppu;
         if (d.w[0] == 2 && w > 0 && h > 0 && w * h < tw * th * 4096) {  // tiled at its own size
-            for (float y = 0; y < h; y += th)
-                for (float x = 0; x < w; x += tw) {
-                    float pw = std::min(tw, w - x), ph = std::min(th, h - y);
-                    blit(t, it.m, {q.x + x, q.y + y, pw, ph, 0, img->h * (1 - ph / th), img->w * (pw / tw), float(img->h)}, &b, float(b.w) / img->w, c, it.clip);
-                }
+            // the borders keep their size at the edges and only what is between them repeats
+            auto cut = [](float all, float whole, float lo, float hi, std::vector<Surface::Span>& out) {
+                out.clear();
+                if (lo + hi >= whole) lo = hi = 0;
+                if (lo + hi > all) { const float k = all / (lo + hi); lo *= k; hi *= k; }
+                if (lo > 0) out.push_back({0, lo, 0});
+                for (float x = lo, tile = whole - lo - hi; x < all - hi - 1e-4f; x += tile) out.push_back({x, std::min(tile, all - hi - x), lo});
+                if (hi > 0) out.push_back({all - hi, hi, whole - hi});
+            };
+            cut(w, tw, e[0] / img->ppu, e[2] / img->ppu, t.across);
+            cut(h, th, e[1] / img->ppu, e[3] / img->ppu, t.up);
+            const float ppu = img->ppu;
+            for (const auto& y : t.up)
+                for (const auto& x : t.across)
+                    blit(t, it.m, {q.x + x.at, q.y + y.at, x.size, y.size, x.from * ppu, img->h - (y.from + y.size) * ppu, (x.from + x.size) * ppu, img->h - y.from * ppu}, &b, float(b.w) / img->w, c, it.clip);
             return;
         }
         blit(t, it.m, q, &b, float(b.w) / img->w, c, it.clip);

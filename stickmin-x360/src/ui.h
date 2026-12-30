@@ -35,6 +35,8 @@ struct Surface {  // where a thread paints, and its scratch space
     Clip box{};
     std::vector<Char> chars;
     std::vector<Line> lines;
+    struct Span { float at, size, from; };  // a piece of a tiled sprite: in the renderer, and where it starts in the sprite (left or bottom)
+    std::vector<Span> across, up;
 };
 
 struct Bitmap { int w = 0, h = 0; const uint32_t* px = nullptr; };
