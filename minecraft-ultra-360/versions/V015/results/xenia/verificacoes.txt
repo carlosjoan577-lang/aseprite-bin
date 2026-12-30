@@ -1,0 +1,26 @@
+ULTRA360 PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 1188 ms
+ULTRA360 PASSOU Memória e marcação - vivos 1 -> 2501 -> 1, pilha 500
+ULTRA360 PASSOU Heap dentro do teto - 744 de 32768 KiB, 18787 objetos
+ULTRA360 PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+ULTRA360 PASSOU Relógio - 1002875 us do processador em 1 s do sistema
+ULTRA360 PASSOU Registro em arquivo - GAME:\ultra360_v015.log
+ULTRA360 PASSOU Programa Java - 300 de 300 iguais ao Java real, resumo D3214ACF, 948 ms
+ULTRA360 PASSOU Memória e marcação - vivos 4 -> 2504 -> 4, pilha 500
+ULTRA360 PASSOU Heap dentro do teto - 1488 de 32768 KiB, 37573 objetos
+ULTRA360 PASSOU Vídeo - fila da GPU, 12 retornos em 200 ms
+ULTRA360 PASSOU Relógio - 1003540 us do processador em 1 s do sistema
+ULTRA360 PASSOU Registro em arquivo - GAME:\ultra360_v015.log
+PASSOU abriu e desenhou pela fila da GPU
+PASSOU nenhum teste interno falhou
+PASSOU 300 resultados iguais ao Java real, comparados fora do XEX
+PASSOU botoes A, LS, RB, direcional e gatilho
+PASSOU passou pelas telas do menu, do mundo e da pausa
+PASSOU mundo gerado, iluminado e montado
+PASSOU titulo montado; mundo criado, salvo e fechado
+PASSOU mundo salvo na pasta
+PASSOU quebrou bloco; vibracao ligou e desligou
+PASSOU janela da mochila abriu e fechou
+PASSOU botao A repetiu os testes
+PASSOU 20 ticks por segundo
+PASSOU ajustes gravados na pasta
+PASSOU BACK + START saiu

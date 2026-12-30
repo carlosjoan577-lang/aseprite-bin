@@ -193,3 +193,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Problemas que ficam:** só as cadeiras do FNaF têm função, porque é o que o mod tem; escada de mão sem colisão; desempenho acima de 8 chunks sem medida no console.
 **XEX:** `versions/V014/out/ultra360_v014.xex`, SHA-256 `5d27a46c880a45b63635e752402ba777dd7261aad22d82430acd31fd5527ff9e`.
 **Próxima tarefa:** o que o teste da V014 no console mostrar; depois coletor de lixo da UMR e otimização.
+
+## V015 — 30/12/2026
+**Feito:** mods Sodium (só o menu) e Distant Horizons (motor próprio), saves por região com aviso de falha, semente digitada no teclado do Xbox, câmeras do FNaF. Detalhes em `versions/V015/README.md`.
+**Defeito corrigido no caminho:** faixa clara na água, na divisa entre o chunk de verdade e o terreno distante: faltava parede por baixo da superfície.
+**Testes:** 163 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14. No Xenia também: mundo antigo convertido e reaberto, falha de gravação provocada, teclado devolvendo o texto.
+**XEX:** `versions/V015/out/ultra360_v015.xex`, SHA-256 `58ed4a1f0faadba5c62a3bbb3eb774465f13491749217dadf2f81a8e5a1b10f9`. Console: não testado.
+**Próxima tarefa:** o que os testes da V014 e da V015 no console mostrarem; depois coletor de lixo da UMR e otimização.

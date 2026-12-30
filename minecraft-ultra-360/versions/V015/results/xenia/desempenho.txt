@@ -1,0 +1,4 @@
+Vista do alto, 8 chunks + terreno distante de 32:
+medida: 343 quadros, 600 ticks, 30023 ms, media 11685 us, pior 13430 us, 302 desenhos, 490852 vertices, memoria 64064 KiB, som 356 mudos
+Tablet do FNaF, 4 animatrônicos:
+medida: 131 quadros, 200 ticks, 10009 ms, media 20692 us, pior 54517 us, 230 desenhos, 356884 vertices, memoria 64768 KiB, som 270 mudos
