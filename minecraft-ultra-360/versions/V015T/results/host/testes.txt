@@ -1,6 +1,4 @@
 PASSOU floor e fmod iguais a glibc (0 diferencas)
 PASSOU cada ponto da tela tem um lugar so (0 erros)
 PASSOU memmove e memset (0 erros)
-/usr/lib/gcc-cross/powerpc-linux-gnu/13/../../../../powerpc-linux-gnu/bin/ld: /tmp/cc2dZMkk.o: in function `gpu_teste':
-lista_gpu.c:(.text+0x3020): undefined reference to `video_tela_cpu'
-collect2: error: ld returned 1 exit status
+PASSOU lista da GPU nas regras do console: 10021 pacotes, 750 desenhos, 0 erros

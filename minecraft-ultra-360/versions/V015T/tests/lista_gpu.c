@@ -33,7 +33,7 @@ uint32_t KeDelayExecutionThread(uint32_t a, uint32_t b, const int64_t *c) { retu
 static uint8_t g_hora[32]; uint8_t *const __imp_KeTimeStampBundle = g_hora;
 void plat_registra(const char *s) { puts(s); } uint32_t plat_us(void) { return 0; }
 void video_diz(const char *s, const uint32_t *v, int n) { } void video_estado(const char *s) { }
-uint32_t *video_tela(void) { return g_t; } void video_troca(void) { } uint32_t video_bloco(uint32_t x, uint32_t y) { return y * 32 + x; }
+uint32_t *video_tela(void) { return g_t; } uint32_t *video_tela_cpu(void) { return g_t; } void video_troca(void) { } uint32_t video_bloco(uint32_t x, uint32_t y) { return y * 32 + x; }
 void video_executa(uint32_t f, uint32_t n) { le((const uint32_t *)f, n); *g_marca = g_quadro; }
 int main(void) {
     g_t = aligned_alloc(4096, 1280 * 736 * 4); static uint32_t cor[64 * 64 + 32 * 32]; float k[16 * 4] = {0};
@@ -44,6 +44,7 @@ int main(void) {
         for (int m = 0; m < 2; m++) for (uint32_t e = 0; e < 64; e++) { gpu_estado(m, e, 1); gpu_desenha(e & 1 ? GPU_PRISMAS : GPU_TRIANGULOS, gpu_solto(24 * 12), 12); }
         gpu_janela(10, 10, 50, 50); gpu_fecha();
     }
+    for (int q = 0; q < 5; q++) if (gpu_teste()) return 3;
     if (g_desenhos < 5 * 129) { printf("  poucos desenhos: %u\n", g_desenhos); g_erros++; }
     printf("%s lista da GPU nas regras do console: %u pacotes, %u desenhos, %u erros\n", g_erros ? "FALHOU" : "PASSOU", g_pacotes, g_desenhos, g_erros);
     return g_erros != 0;
