@@ -71,6 +71,7 @@ bool prefs_dirty = false;
 std::vector<Voice> voices;
 int music_clip = -1;
 std::string next_scene;
+uint32_t ad_wanted = 0;  // AdManager that waits for the end of a video
 int want_scene = 0;  // build index of the scene to load when the frame is over
 
 uint32_t seed = 0x2545F491;
@@ -230,6 +231,7 @@ ui::Draw* draw_of(uint64_t p) {
     return d >= 0 ? &menu->draws[d] : nullptr;
 }
 
+bool hidden_prefab(int n);
 bool alive(uint64_t p) { return p && r64(p + 16) != 0; }
 
 // ---------- hierarchy
@@ -1834,6 +1836,10 @@ H(long_str) { ret(c, str(dec(int64_t(r64(c.x[0]))))); }
 H(byte_str) { ret(c, str(dec(r8(c.x[0])))); }
 H(float_str) { ret(c, str(general(asf(r32(c.x[0]))))); }
 H(float_str_f) { ret(c, str(format(asf(r32(c.x[0])), str(c.x[1])))); }
+// Videos in the place of the advertisements: only asked for by the buttons of the menu. In a fight the reward comes at once.
+H(ad_coins) { w32(c.x[0] + constant("AdManager.coins"), uint32_t(c.x[1])); ad_wanted = uint32_t(c.x[0]); trace("ad", -1, dec(int32_t(c.x[1]))); }
+H(ad_weapon) { w32(c.x[0] + constant("AdManager.weaponIndex"), uint32_t(c.x[1])); ad_wanted = uint32_t(c.x[0]); trace("ad weapon", -1, dec(int32_t(c.x[1]))); }
+H(daily_core) { static uint32_t k = klass("NiobiumStudios.DailyRewards"); for (const Comp& i : comps) if (i.klass == k && i.node >= 0 && !hidden_prefab(i.node)) return ret(c, i.ptr); ret(c, 0); }
 H(text_str) { ret(c, c.x[0]); }
 H(object_str) {
     uint32_t p = uint32_t(c.x[0]);
@@ -2234,6 +2240,8 @@ const Entry kEntries[] = {
     {"String.ToUpperInvariant", str_upper}, {"String.ToUpper", str_upper}, {"String.ToLower", str_lower}, {"String.Trim()", str_trim},
     {"String.Format(string,object)", str_format<1>}, {"String.Format(string,object,object)", str_format<2>}, {"String.Format(string,object,object,object)", str_format<3>}, {"String.Format(string,object[])", str_format_n},
     {"Int32.ToString()", int_str}, {"Int32.ToString(string)", int_str_f}, {"Int64.ToString()", long_str}, {"UInt64.ToString()", long_str}, {"Byte.ToString()", byte_str}, {"Single.ToString()", float_str}, {"Single.ToString(string)", float_str_f},
+    {"AdManager.ShowRewardVideo(int)", ad_coins}, {"AdManager.ShowRewardedWeaponAd(int)", ad_weapon}, {"AdManager.ShowVideo()", nothing}, {"AdManager.InitializeRewardedAds()", nothing}, {"AdManager.InitializeInterstitialAds()", nothing}, {"G:DailyRewardsCore<object>.get_instance()", daily_core},
+    {"SystemInfo.get_systemMemorySize", zero}, {"QualitySettings.set_resolutionScalingFixedDPIFactor", nothing}, {"SystemInfo.get_graphicsDeviceType", zero},
     {"Boolean.ToString", bool_str}, {"String.ToString()", text_str}, {"Object.ToString()", object_str}, {"Object.Equals(object)", op_eq}, {"Object.GetHashCode()", object_hash}, {"Char.ToString()", char_str}, {"Int32.Parse(string)", parse_int}, {"UInt64.Parse(string)", parse_long}, {"Int64.Parse(string)", parse_long}, {"Int32.TryParse(string,int)", try_int}, {"UInt64.TryParse(string,ulong)", try_long},
     {"Path.GetFileNameWithoutExtension", file_stem},
     {"DateTime.get_Now", now}, {"DateTime.get_UtcNow", now}, {"DateTime.get_Ticks", ticks}, {"DateTime.op_Subtraction(DateTime,DateTime)", date_minus}, {"DateTime.AddHours", add_hours}, {"DateTime.AddSeconds", add_seconds}, {"TimeSpan.get_Days", span_part<86400, 100000000>}, {"TimeSpan.get_Hours", span_part<3600, 24>},
@@ -2640,6 +2648,9 @@ void open_scene(int which, bool fresh) {
     adopt(map);
     main_eye = -1;
     for (int i : to) walk(i, [&](int k) { for (int c : objs[k].comps) if (comps[c].kind == kCamera && !std::strcmp(objs[k].tag, "MainCamera")) main_eye = c; });
+    // the loader scene leaves an AdManager behind that stays; here the menu's own takes the place, and its videos are always ready
+    static uint32_t ads = klass("AdManager");
+    if (fresh) for (int i : to) walk(i, [&](int k) { for (int c : objs[k].comps) if (comps[c].klass == ads) { menu->nodes[k].flags |= ui::kActive; w8(comps[c].ptr + constant("AdManager.CanInteract"), 1); } });
     menu->live = which == 2;
     menu->camera = ui::Camera{};
     menu->meshes.clear();
@@ -2651,6 +2662,8 @@ void open_scene(int which, bool fresh) {
     for (int i : to) if (menu->nodes[i].active()) on.push_back(i);
     wake(on);
 }
+
+bool hidden_prefab(int n) { while (menu->nodes[n].parent >= 0) n = menu->nodes[n].parent; return objs[n].prefab; }
 
 void run_starts() {
     std::stable_sort(starting.begin(), starting.end(), [](int a, int b) { return life(a).rank < life(b).rank; });
@@ -2683,12 +2696,19 @@ static uint32_t field(const char* name, uint32_t offset) {
 }
 bool poke(const char* name, uint32_t offset, uint32_t value) { uint32_t p = field(name, offset); if (p) w32(p, value); return p; }
 bool peek(const char* name, uint32_t offset, uint32_t& value) { uint32_t p = field(name, offset); if (p) value = r32(p); return p; }
+bool ad() { return ad_wanted; }
+void ad_done() {
+    uint32_t p = ad_wanted;
+    ad_wanted = 0;
+    if (p) send(p, constant("AdManager.reward"));
+}
 bool fighting() { return menu && menu->live; }
 
 // ---------- frame
 
 void step(float dt) {
     if (want_scene) open_scene(want_scene, false);
+    if (ad_wanted && menu->live) ad_done();
     run_starts();
     if (!loads.empty()) {
         std::vector<Load> now;

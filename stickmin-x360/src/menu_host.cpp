@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(s, "back")) unity::resume();
         else if (!std::strncmp(s, "stick:", 6)) { int pad = 0; float x = 0, y = 0; std::sscanf(s + 6, "%d,%f,%f", &pad, &x, &y); unity::stick(pad, x, y); }
         else if (!std::strncmp(s, "random", 6)) unity::fixed_random = false;
+        else if (!std::strcmp(s, "ad")) { if (!unity::ad()) { std::puts("NOT FOUND ad"); bad = 1; } unity::ad_done(); }
         else if (!std::strcmp(s, "buttons")) unity::buttons();
         else if (!std::strncmp(s, "poke:", 5)) {  // poke:GameManager,184,5
             char name[80]; unsigned at = 0; int v = 0;

@@ -57,9 +57,10 @@ class World:
     def adopted(w,pid,F=None):
         """objects of prefabs live in the scene: a reference to one brings in its whole tree"""
         e=w.e; F=F or e.F
-        if F==e.F or not pid or (F,pid) in e.obj: return w.mo(pid,F)
+        if F==e.F or not pid: return w.mo(pid,F)
         if (F,pid) in w.map: return w.mo(w.map[(F,pid)],e.F)
         v=DB.get((F,pid))
+        if (F,pid) in e.obj and not(v and v[0]!='GameObject' and v[1] and 'm_GameObject' in v[1]): return w.mo(pid,F)   # a component seen while the menu ran has no tree yet
         if v and v[1] and (v[0]=='GameObject' or 'm_GameObject' in v[1] and v[1]['m_GameObject']['m_PathID']):
             g=pid if v[0]=='GameObject' else v[1]['m_GameObject']['m_PathID']
             tr=lambda g:next(DB[(F,c['component']['m_PathID'])][1] for c in DB[(F,g)][1]['m_Component'] if DB[(F,c['component']['m_PathID'])][0] in('Transform','RectTransform'))

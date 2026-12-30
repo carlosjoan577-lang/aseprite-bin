@@ -58,6 +58,8 @@ std::vector<Voice>& sounds();  // one-shots started since the last call; the mix
 int music(float& volume);      // clip index, -1 when silent
 const char* scene();           // scene requested by the game that is not part of the port, null otherwise
 bool fighting();
+bool ad();          // a button of the menu asked for a video; ad_done() after it pays the reward
+void ad_done();
 void buttons();  // reports what press() can reach
 bool poke(const char* klass, uint32_t offset, uint32_t value);  // a field of the first live component; tests
 bool peek(const char* klass, uint32_t offset, uint32_t& value);

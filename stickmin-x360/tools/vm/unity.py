@@ -633,7 +633,7 @@ class U(Emu):
         for (fc,mn),l in byname.items():
             if sn(fc) in('S_FirebaseAnalytics','AdManager','FirebaseManager'):
                 for m in l:
-                    if m['a'] and (sn(fc)!='FirebaseManager' or mn.startswith('Log')) and mn not in('.ctor','.cctor') and not mn.startswith('get_') and ty(m['ret'])[0]=='void': e.patch(m['a'],e.ret)
+                    if m['a'] and (sn(fc)!='FirebaseManager' or mn.startswith('Log')) and mn not in('.ctor','.cctor') and not(sn(fc)=='AdManager' and mn in('Awake','set_Instance','UnlockWeapon','cmu')) and not mn.startswith('get_') and ty(m['ret'])[0]=='void': e.patch(m['a'],e.ret)
         def lmus(o,i):
             if e.rd(o+48,'<i')!=i and 0<=i<e.rd(e.q(o+32)+24,'<i'): e.wr(o+48,'<i',i); e.rec('music',i)
         T('musicManagAdress.LoadMusic',lmus)

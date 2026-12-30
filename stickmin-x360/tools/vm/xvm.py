@@ -176,6 +176,7 @@ def main():
     for (F,p),v in list(DB.items()):
         if F==e.F and v and v[1]: calls(v[1])
     extra.add(byname[('MenuManager','SetArrowMap')][0]['a'])
+    extra.add(byname[('AdManager','cmu')][0]['a'])   # MAX: the reward of a watched video
     funcs,sl=closure(e,extra)
     # static constructors run ahead of time; the network classes only register remote calls there
     def net(ti):
@@ -401,6 +402,8 @@ def main():
     for k,key in e.kinfo.items():
         if key[0]=='t' and isenum(key[1]) and types[key[1]]['img']==GAME:
             for v_,n_ in enum_of(key[1]): con['enum.%d.%d'%(k,v_)]=st(n_)
+    con['AdManager.reward']=byname[('AdManager','cmu')][0]['a']
+    for f_ in('CanInteract','coins','weaponIndex'): con['AdManager.'+f_]=off('AdManager',f_)
     con['time']=fl(e.t); con['fixed']=fl(e.fixed); con['fixed.rest']=fl(e.acc); con['UnityEngine.Input']=0
     # what the fight scene loads for each choice of the menu, by the names tools/xpack.py gives them
     fight=lambda cn,f:next(v[1] for k,v in DB.items() if k[0]=='level2' and v and v[0]==cn)[f]
