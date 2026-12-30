@@ -89,6 +89,7 @@ struct Draw {
     uint32_t effect, effect_color;
     float effect_x, effect_y;
     mutable float fit = 0;  // font size chosen by auto sizing
+    mutable uint32_t fit_of = 0;  // the text and box it was chosen for
 };
 
 struct Node {

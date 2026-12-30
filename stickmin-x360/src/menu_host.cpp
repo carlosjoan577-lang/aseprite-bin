@@ -17,6 +17,14 @@ static std::vector<uint8_t> file(const char* p) {
     return {std::istreambuf_iterator<char>(f), {}};
 }
 
+static const char* saved;  // STICK_SAVE=file keeps the progress between runs, like the console does
+static bool keep(const uint8_t* d, size_t n) {
+    std::FILE* f = std::fopen(saved, "wb");
+    const bool ok = f && std::fwrite(d, 1, n, f) == n;
+    if (f) std::fclose(f);
+    return ok;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: %s menu.xpk code.xpk [+seconds | object path | shot:out.ppm | dump | fight | targets]...\n", argv[0]); return 2; }
     auto a = file(argv[1]), b = file(argv[2]);
@@ -24,7 +32,15 @@ int main(int argc, char** argv) {
     vm::report = [](const char* s) { std::puts(s); };
     const char* e = menu.parse(a.data(), a.size());
     if (!e) e = vm::load(b.data(), b.size());
-    if (!e) { unity::fixed_random = true; e = unity::start(menu); }
+    if (!e) {
+        unity::fixed_random = true;
+        if ((saved = std::getenv("STICK_SAVE"))) {
+            auto d = file(saved);
+            if (!d.empty() && !unity::restore(d.data(), d.size())) std::fputs("unreadable save\n", stderr);
+            unity::save = keep;
+        }
+        e = unity::start(menu);
+    }
     if (e) { std::fprintf(stderr, "%s\n", e); return 1; }
     { std::string p = argv[1]; size_t cut = p.rfind('/'); art = std::fopen(((cut == std::string::npos ? "" : p.substr(0, cut + 1)) + "art.xpk").c_str(), "rb"); }
     menu.fetch = fetch;

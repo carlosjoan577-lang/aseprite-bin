@@ -561,6 +561,18 @@ int Menu::begin(draw::Target& t) {
         for (const Item& it : items_) {  // read what is missing before several threads need it
             int res = it.node < 0 ? meshes[~it.node].res : draws[nodes[it.node].draw].kind == kSprite || draws[nodes[it.node].draw].kind == kImage ? draws[nodes[it.node].draw].res : -1;
             if (res >= 0) load(images[res]);
+            if (it.node < 0) continue;
+            const Node& n = nodes[it.node];
+            const Draw& d = draws[n.draw];
+            if ((d.kind != kTmp && d.kind != kText) || !(d.flags & 2)) continue;
+            Hash h;  // auto sized text is measured again only when it changes
+            h.word(n.rect.w); h.word(n.rect.h); h.word(d.res);
+            for (uint32_t v : d.w) h.word(v);
+            h.add(d.text.data(), d.text.size());
+            if (d.fit > 0 && d.fit_of == h.h) continue;
+            d.fit_of = h.h;
+            Surface probe;
+            paint(probe, it);
         }
         return int(jobs_.size());
     }

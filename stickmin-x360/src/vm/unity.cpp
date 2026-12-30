@@ -207,7 +207,7 @@ uint32_t constant(const char* name) {
 }
 
 struct Offsets {
-    uint32_t dropdown_value, dropdown_event, bar_value, bar_event, toggle_on, interactable, sprite, fill, input_text, game, survival, menu, arrows;
+    uint32_t dropdown_value, dropdown_event, bar_value, bar_event, toggle_on, interactable, sprite, fill, input_text, game, survival, menu, arrows, button_event;
 } off;
 
 int node_of(uint64_t p) {
@@ -534,9 +534,12 @@ void hush(int n) {
     if (!routines.empty()) walk(n, [&](int k) { for (int c : objs[k].comps) if (comps[c].kind == kScript) for (Coroutine& r : routines) if (r.owner == comps[c].ptr) r.dead = true; });
 }
 
+// no advertising during fights: the "remove ads" badge stays in the menu only
+bool fight_ad(int n) { return menu->live && !std::strcmp(menu->nodes[n].name, "Noads"); }
+
 void set_active(int n, bool on) {
     ui::Node& d = menu->nodes[n];
-    if (d.active() == on) return;
+    if (d.active() == on || (on && fight_ad(n))) return;
     trace("active", n, on ? "1" : "0");
     bool was = menu->visible(n);
     std::vector<int> chain;
@@ -1497,7 +1500,12 @@ void set_word(Cpu& c, int kind_text, int kind_tmp, int kind_mesh, float v) {
 }
 H(font_size_i) { set_word(c, 2, 4, 3, float(i32(c, 1))); }
 H(font_size_f) { set_word(c, 2, 4, 3, gs(c, 0)); }
-H(alignment) { ui::Draw* d = draw_of(c.x[0]); if (d && d->kind == ui::kText) d->w[1] = uint32_t(c.x[1]); }
+H(alignment) {
+    ui::Draw* d = draw_of(c.x[0]);
+    if (d && d->kind == ui::kText) d->w[1] = uint32_t(c.x[1]);
+    if (d && d->kind == ui::kTmp) { d->w[2] = uint32_t(c.x[1]) & 0xFF; d->w[3] = uint32_t(c.x[1]) & 0xFF00; }
+    menu->dirty = true;
+}
 void sprite(uint32_t target, uint64_t s) {
     Comp& k = comp_of(target);
     if (k.kind == kImage) w64(target + off.sprite, s);
@@ -1540,8 +1548,13 @@ H(canvas_renderer) {
 }
 H(set_interactable) { w8(c.x[0] + off.interactable, b(c, 1)); }
 H(get_interactable) { ret(c, r8(c.x[0] + off.interactable)); }
+uint32_t click_event(const Comp& k) {  // the survival mode gives its cards a new event before every choice
+    const uint32_t own = r32(k.ptr + off.button_event);
+    return guest(own) && r32(own + 16) == 1 ? own : k.aux[0];
+}
+H(new_click_event) { w32(c.x[0] + 16, 1); }  // marks the events made by the game itself (this is m_Calls, a pointer otherwise)
 H(button_event) {  // Button.get_onClick: one event object per button
-    ret(c, comp_of(c.x[0]).aux[0]);
+    ret(c, click_event(comp_of(c.x[0])));
 }
 H(selectable_image) { for (int i : objs[node_of(c.x[0])].comps) if (comps[i].kind == kImage) return ret(c, comps[i].ptr); ret(c, 0); }
 H(add_listener) { listeners.push_back({uint32_t(c.x[0]), uint32_t(c.x[1])}); }
@@ -2135,7 +2148,7 @@ H(do_done) {
     for (Sequence& s : sequences) if (s.handle == c.x[0]) {
         uint64_t keep = c.x[0];
         Tween& t = tween(-1, kWait, 0, 0, 0, 0);
-        t.delay = s.cursor; t.t0 = s.t0; t.done = uint32_t(c.x[1]); t.sequence = s.handle;
+        t.delay = s.cursor; t.t0 = s.t0; t.real = s.real; t.done = uint32_t(c.x[1]); t.sequence = s.handle;
         c.x[0] = keep;
         return;
     }
@@ -2206,7 +2219,7 @@ const Entry kEntries[] = {
     {"SpriteRenderer.set_color", set_color}, {"SpriteRenderer.get_color", get_color}, {"TextMesh.set_color", set_color}, {"TextMesh.get_color", get_color},
     {"TMP_Text.set_text", set_text}, {"Text.set_text", set_text}, {"TextMesh.set_text", set_text}, {"TMP_Text.get_text", get_text}, {"Text.get_text", get_text}, {"TextMesh.get_text", get_text},
     {"TMP_InputField.set_text", set_input}, {"TMP_InputField.get_text", get_input}, {"Text.set_fontSize", font_size_i}, {"TextMesh.set_fontSize", font_size_i}, {"TMP_Text.set_fontSize", font_size_f},
-    {"Text.set_alignment", alignment}, {"Image.set_sprite", set_sprite}, {"Image.get_sprite", get_sprite}, {"SpriteRenderer.set_sprite", set_sprite}, {"SpriteRenderer.get_sprite", get_sprite},
+    {"Text.set_alignment", alignment}, {"TMP_Text.set_alignment", alignment}, {"TMP_Text.get_transform", transform}, {"ButtonClickedEvent..ctor", new_click_event}, {"Image.set_sprite", set_sprite}, {"Image.get_sprite", get_sprite}, {"SpriteRenderer.set_sprite", set_sprite}, {"SpriteRenderer.get_sprite", get_sprite},
     {"Image.set_fillAmount", set_fill}, {"Image.set_preserveAspect", set_aspect}, {"SpriteRenderer.set_flipX", set_flip}, {"Renderer.get_sortingOrder", get_order}, {"Renderer.set_sortingOrder", set_order},
     {"Renderer.set_sortingLayerName", nothing}, {"CanvasRenderer.SetAlpha", set_alpha_}, {"Graphic.CrossFadeAlpha", cross_fade}, {"Graphic.set_raycastTarget", raycast_target}, {"Graphic.get_canvasRenderer", canvas_renderer},
     {"Selectable.set_interactable", set_interactable}, {"Selectable.get_interactable", get_interactable}, {"Selectable.get_image", selectable_image}, {"Button.get_onClick", button_event},
@@ -2276,7 +2289,7 @@ const char* start(ui::Menu& m) {
     off = {constant("Dropdown.m_Value"), constant("Dropdown.m_OnValueChanged"), constant("Scrollbar.m_Value"), constant("Scrollbar.m_OnValueChanged"),
            constant("Toggle.m_IsOn"), constant("Selectable.m_Interactable"), constant("Image.m_Sprite"), constant("Image.m_FillAmount"),
            constant("TMP_InputField.m_Text"), constant("GameManager.instance"), constant("GameManager.Survival"), constant("MenuManager.instance"),
-           constant("MenuManager.SetArrowMap")};
+           constant("MenuManager.SetArrowMap"), constant("Button.m_OnClick")};
     clock_ = real_ = asf(constant("time"));
     h::make_walker();
     special_entry = h::special;
@@ -2412,8 +2425,8 @@ void click(int i) {
     switch (comps[i].kind) {
         case kButton: {
             if (!interactable(comps[i])) return;
-            uint32_t ev = comps[i].aux[0];
-            persist(p, 0);
+            uint32_t ev = h::click_event(comps[i]);
+            if (ev == comps[i].aux[0]) persist(p, 0);
             fire(ev);
             break;
         }
@@ -2657,6 +2670,7 @@ void open_scene(int which, bool fresh) {
     menu->dirty = true;
     finger = {};
     pressed = press_node = scroll = -1;
+    if (menu->live) for (int i : to) walk(i, [](int k) { if (fight_ad(k)) menu->nodes[k].flags &= ~uint32_t(ui::kActive); });
     if (menu->live) physics_start();
     std::vector<int> on;
     for (int i : to) if (menu->nodes[i].active()) on.push_back(i);

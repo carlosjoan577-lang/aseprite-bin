@@ -148,7 +148,7 @@ class Solver:
         g = d["m_GameObject"]["m_PathID"]
         canvas = s.comp(g, "Canvas")
         self.scale[t] = (d["m_LocalScale"]["x"], d["m_LocalScale"]["y"])
-        if canvas and (parent is None or canvas["m_RenderMode"] == 0 and not canvas["m_OverrideSorting"]):
+        if canvas and (parent is None or screen_space(canvas) and not canvas["m_OverrideSorting"]):
             k = self.canvas_scale(s.comp(g, "CanvasScaler"))
             self.rect[t] = (-W/k/2, -H/k/2, W/k, H/k)
             self.pos[t], self.scale[t] = (0.0, 0.0), (k, k)
@@ -405,6 +405,11 @@ class Out:
         return self.font_ids[ref]
 
 
+def screen_space(canvas):
+    """Overlay canvases, and camera ones without a camera, which Unity draws as overlays."""
+    return canvas["m_RenderMode"] == 0 or canvas["m_RenderMode"] == 1 and not canvas["m_Camera"]["m_PathID"]
+
+
 IMAGE, TMP, TEXT, SPRITE, MESH = range(1, 6)
 NODE_ACTIVE, NODE_CLIP, NODE_OVERLAY, NODE_UI = 1, 2, 4, 8
 CAMERA_Z, WORLD_SCALE = -10.0, 72.0  # pixels per unit
@@ -501,7 +506,7 @@ def export(assets, args):
         if canvas:
             # nested canvases with overridden sorting stay in their parent's space
             flags |= NODE_UI
-            if canvas["m_RenderMode"] == 0 and (parent < 0 or not canvas["m_OverrideSorting"]):
+            if screen_space(canvas) and (parent < 0 or not canvas["m_OverrideSorting"]):
                 flags |= NODE_OVERLAY
             order = canvas["m_SortingOrder"]
         for k in ("Mask", "RectMask2D"):
