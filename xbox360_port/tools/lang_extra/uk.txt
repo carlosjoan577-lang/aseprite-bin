@@ -1,0 +1,3 @@
+# Lines written for this port, used only where the translation mod has no line or left the English one. <game> <key>=<text>
+ctm not-used-f0_intro_genmono1=Генрі, радий бачити, що ти дістався цілим і неушкодженим.
+ctm not-used-f0_intro_genmono2=Дозволь представити тобі твій загін.

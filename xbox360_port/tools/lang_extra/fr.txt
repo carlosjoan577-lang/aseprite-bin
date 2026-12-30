@@ -1,0 +1,6 @@
+# Lines written for this port, used only where the translation mod has no line or left the English one. <game> <key>=<text>
+ctm e3_tv_checkitout=Hé les gars, venez voir ça ! Quelqu'un diffuse la télé ici !
+ctm f1_wolo_clearthroat=*hum hum*
+ctm h3_vent_crawlingecco=♫ Je rampe dans les conduits... ♫
+ctm not-used-f0_intro_genmono1=Henry, content de voir que tu es arrivé sain et sauf.
+ctm not-used-f0_intro_genmono2=Laisse-moi te présenter ton équipe.
