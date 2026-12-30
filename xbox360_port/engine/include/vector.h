@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -39,7 +40,7 @@ struct Shape { float bounds[4] = {0, 0, 0, 0}; std::vector<ShapePart> parts; };
 
 class ShapePack {
  public:
-  bool Open(std::vector<uint8_t> bytes, std::string* err);                      // whole pack in memory
+  bool Open(std::vector<uint8_t> bytes, std::string* err);                      // whole pack in memory, version 2 only
   bool OpenFile(class IFileSystem& fs, const std::string& path, std::string* err);  // index in memory, shape blobs streamed on demand
   const Shape* Get(uint16_t id);  // decoded lazily, cached; pointers stay valid until the next Trim()
   void Trim(size_t maxBytes = 48u << 20);  // call between frames: above maxBytes, forgets the shapes used longest ago
@@ -62,10 +63,18 @@ class ShapePack {
   uint16_t MorphShape(uint16_t ch, uint16_t ratio) const;  // nearest baked step, 0 if none
  private:
   std::vector<uint8_t> b_;
-  struct Ent { float bounds[4]; uint32_t off; uint32_t size; };
+  struct Ent { float bounds[4]; uint32_t off; uint32_t size; uint32_t raw; uint16_t at; };  // version 3: where its block is, and its place in it
   bool ParseHeader(const uint8_t* d, size_t n, uint32_t* morphOff, std::string* err);
   static std::unique_ptr<Shape> Decode(const uint8_t* d, size_t n, const Ent& e);
   const Shape* Keep(uint16_t id, std::unique_ptr<Shape> s);
+  // Version 3 (tools/pack_shapes.py): neighbours in the file share a deflated block, unpacked here into the shapes of version 2.
+  struct Block { uint32_t off = 0; std::vector<uint8_t> b; std::vector<uint32_t> at; };
+  static std::shared_ptr<const Block> OpenBlock(const uint8_t* d, const Ent& e);
+  std::shared_ptr<const Block> Held(uint32_t off) const;
+  void Hold(std::shared_ptr<const Block> b) const;
+  static constexpr size_t kBlocks = 24;           // the last ones used, some 64 KB each
+  uint32_t version_ = 2;
+  mutable std::mutex hold_; mutable std::vector<std::shared_ptr<const Block>> blocks_;  // newest last; both threads read
   class IFileSystem* fs_ = nullptr; std::string path_;
   std::unordered_map<uint16_t, Ent> index_;
   std::vector<Paint> paints_;

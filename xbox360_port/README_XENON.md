@@ -32,7 +32,7 @@ Hdd1/HenryStickmin/henry.xex
 Hdd1/HenryStickmin/baked/common/…  Henry/…  HenryFtC/…  HenryCtM/…  HenryCtM2/…
 ```
 
-Extraia com `7z x henry_data.7z.001` e confira com `sha256sum -c baked/SHA256SUMS`. São uns 2,5 GB em disco. HD interno é
+Extraia com `7z x henry_data.7z.001` e confira com `sha256sum -c baked/SHA256SUMS`. São uns 0,8 GB em disco. HD interno é
 melhor que USB: as formas são lidas durante a cena. Os saves vão para `hdd:/HenryStickmin/`; sem HD, para `save/` ao lado do `.xex`.
 
 ## 4. Controles

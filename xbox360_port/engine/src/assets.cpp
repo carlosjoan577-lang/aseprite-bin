@@ -17,4 +17,9 @@ bool DecodePng(const std::vector<uint8_t>& bytes, Image* out) {
   return true;
 }
 
+bool Unpack(const uint8_t* d, size_t n, size_t size, std::vector<uint8_t>* out) {
+  out->resize(size);
+  return stbi_zlib_decode_noheader_buffer(reinterpret_cast<char*>(out->data()), int(size), reinterpret_cast<const char*>(d), int(n)) == int(size);
+}
+
 }  // namespace hs

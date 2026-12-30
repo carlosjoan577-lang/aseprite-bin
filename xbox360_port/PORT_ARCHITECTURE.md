@@ -164,8 +164,13 @@ done
 python3 tools/bake_fallback_font.py LiberationSans-Regular.ttf LiberationSans-Bold.ttf baked/common
 python3 tools/bake_pointer.py baked/common
 python3 tools/bake_lang.py <inglês> baked "es=Español=<pasta>" ...   # legendas; ver o topo do script
-tools/pack_data.sh henry_data.7z
+tools/pack_data.sh henry_data.7z     # antes, tools/pack_shapes.py encolhe shapes.hvg e timeline.htl
 ```
+
+**Tamanho.** `bake_shapes.py` escreve a versão 2 do pacote (2,18 GB nos quatro SWFs); `pack_shapes.py` a converte na versão 3 (0,46 GB) sem mudar
+nenhuma coordenada: formas vizinhas no arquivo dividem um bloco de 64 KB, listas repetidas ficam uma vez só, vértices e índices viram diferenças
+em planos de bytes, e o bloco é comprimido (deflate). Cada bloco é aberto de novo e comparado ao gravar; as 143 136 formas foram comparadas também pelo motor. O motor lê
+as duas versões. `ShapePack` guarda os últimos 24 blocos abertos por pacote. Com o disco simulado de "Correções após os testes em console", o pior corte de cena foi de 584 para 502 ms.
 
 ## 6. Testes no PC
 

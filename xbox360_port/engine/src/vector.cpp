@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "assets.h"
 #include "byteorder.h"
 #include "platform.h"
 
@@ -31,17 +32,21 @@ bool ShapePack::ParseHeader(const uint8_t* d, size_t n, uint32_t* morphOff, std:
   Rd r(d, n);
   if (n < 20 || std::memcmp(d, "HVG1", 4) != 0) { if (err) *err = "bad HVG1 magic"; return false; }
   r.o = 4; uint32_t ver = r.u32(), ns = r.u32(), np = r.u32(); *morphOff = r.u32();
-  if (ver != 2 || ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
+  if ((ver != 2 && ver != 3) || ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
+  version_ = ver; uint32_t nb = 0; if (ver == 3) { nb = r.u32(); r.u32(); }
   std::vector<uint32_t> po(np);
   for (auto& x : po) x = r.u32();
   std::vector<std::pair<uint32_t, uint16_t>> order;
   for (uint32_t i = 0; i < ns; ++i) {
-    uint16_t id = r.u16(); r.u16(); Ent e{};
+    uint16_t id = r.u16(); Ent e{}; e.at = r.u16();
     for (auto& f : e.bounds) f = r.f32();
     e.off = r.u32(); index_[id] = e; order.emplace_back(e.off, id);
   }
-  std::sort(order.begin(), order.end());
-  for (size_t i = 0; i < order.size(); ++i) index_[order[i].second].size = (i + 1 < order.size() ? order[i + 1].first : *morphOff) - order[i].first;
+  if (ver == 3) {
+    std::vector<uint32_t> t(size_t(nb > ns ? 0 : nb) * 3); for (auto& x : t) x = r.u32();
+    for (auto& i : index_) { Ent& e = i.second; const size_t k = size_t(e.off) * 3; if (k + 2 >= t.size()) { if (err) *err = "bad block number"; return false; } e.off = t[k]; e.size = t[k + 1]; e.raw = t[k + 2]; }
+  } else std::sort(order.begin(), order.end());
+  if (ver == 2) for (size_t i = 0; i < order.size(); ++i) index_[order[i].second].size = (i + 1 < order.size() ? order[i + 1].first : *morphOff) - order[i].first;
   for (uint32_t off : po) {
     Rd q(d, n, off); Paint p;
     p.type = q.u8(); p.spread = q.u8(); p.interp = q.u8(); uint8_t nst = q.u8();
@@ -65,6 +70,7 @@ bool ShapePack::Open(std::vector<uint8_t> bytes, std::string* err) {
   b_ = std::move(bytes); fs_ = nullptr;
   uint32_t mo = 0;
   if (!ParseHeader(b_.data(), b_.size(), &mo, err)) return false;
+  if (version_ != 2) { if (err) *err = "packed shapes are read from the drive only"; return false; }
   if (mo > b_.size()) { if (err) *err = "bad morph offset"; return false; }
   return ParseMorphTable(b_.data() + mo, b_.size() - mo, &morphs_, err);
 }
@@ -75,6 +81,12 @@ bool ShapePack::OpenFile(IFileSystem& fs, const std::string& path, std::string* 
   if (!fs.ReadRange(path, 0, 20, &head) || head.size() < 20 || std::memcmp(head.data(), "HVG1", 4) != 0) { if (err) *err = "bad HVG1 magic"; return false; }
   uint32_t ns = ReadBE32(&head[8]), np = ReadBE32(&head[12]), mo = ReadBE32(&head[16]);
   if (ns > 200000 || np > 100000) { if (err) *err = "bad HVG1 header"; return false; }
+  if (ReadBE32(&head[4]) == 3) {  // everything but the blocks comes first, and its length is known
+    if (!fs.ReadRange(path, 24, 4, &head) || !fs.ReadRange(path, 0, ReadBE32(head.data()), &b_)) { if (err) *err = "truncated front"; return false; }
+    if (!ParseHeader(b_.data(), b_.size(), &mo, err)) return false;
+    if (mo > b_.size()) { if (err) *err = "bad morph offset"; return false; }
+    const bool ok = ParseMorphTable(b_.data() + mo, b_.size() - mo, &morphs_, err); b_ = {}; return ok;
+  }
   std::vector<uint8_t> tab;  // index + paint offsets tell us where the shape blobs start
   if (!fs.ReadRange(path, 20, size_t(np) * 4 + size_t(ns) * 24, &tab)) { if (err) *err = "truncated index"; return false; }
   uint32_t first = mo;
@@ -104,9 +116,7 @@ const Shape* ShapePack::Get(uint16_t id) {
   auto it = index_.find(id);
   if (it == index_.end()) return nullptr;
   if (!fs_) return Keep(id, Decode(b_.data() + it->second.off, b_.size() - it->second.off, it->second));
-  std::vector<uint8_t> blob;
-  if (!fs_->ReadRange(path_, it->second.off, it->second.size, &blob)) return nullptr;
-  return Keep(id, Decode(blob.data(), blob.size(), it->second));
+  std::vector<Loaded> got; ReadBatch({id}, &got); return got.empty() ? nullptr : Keep(id, std::move(got[0].shape));
 }
 
 const Shape* ShapePack::Keep(uint16_t id, std::unique_ptr<Shape> s) {
@@ -119,7 +129,7 @@ void ShapePack::Adopt(Loaded s) { Keep(s.id, std::move(s.shape)); }
 void ShapePack::Prefetch(uint16_t id) { if (loader_ && fs_ && !Cached(id) && !resident_.count(id) && index_.count(id)) loader_->Want(this, id); }
 
 std::vector<uint16_t> ShapePack::NextBatch(uint16_t first, std::vector<uint16_t> ids) const {
-  constexpr uint32_t kGap = 48u << 10, kMost = 512u << 10;  // reading over a small gap costs less than another seek
+  const uint32_t kGap = version_ == 3 ? 16u << 10 : 48u << 10, kMost = version_ == 3 ? 96u << 10 : 512u << 10;  // reading over a small gap costs less than another seek; packed, unpacking is what takes time
   auto off = [&](uint16_t i) { auto it = index_.find(i); return it == index_.end() ? 0u : it->second.off; };
   auto end = [&](uint16_t i) { auto it = index_.find(i); return it == index_.end() ? 0u : it->second.off + it->second.size; };
   std::sort(ids.begin(), ids.end(), [&](uint16_t a, uint16_t b) { return off(a) != off(b) ? off(a) < off(b) : a < b; });
@@ -130,6 +140,20 @@ std::vector<uint16_t> ShapePack::NextBatch(uint16_t first, std::vector<uint16_t>
   return std::vector<uint16_t>(ids.begin() + std::ptrdiff_t(lo), ids.begin() + std::ptrdiff_t(hi) + 1);
 }
 void ShapePack::ReadBatch(const std::vector<uint16_t>& ids, std::vector<Loaded>* out) const {
+  if (version_ == 3) {
+    std::map<uint32_t, std::pair<const Ent*, std::shared_ptr<const Block>>> need; uint32_t from = 0xFFFFFFFFu, to = 0; std::vector<uint8_t> b;
+    for (uint16_t i : ids) {
+      auto it = index_.find(i); if (it == index_.end()) return; const Ent& e = it->second; auto n = need.emplace(e.off, std::make_pair(&e, nullptr)); if (!n.second) continue;
+      if (!(n.first->second.second = Held(e.off))) { from = std::min(from, e.off); to = std::max(to, e.off + e.size); }
+    }
+    if (to > from && !fs_->ReadRange(path_, from, to - from, &b)) return;
+    for (auto& n : need) if (!n.second.second && (n.second.second = OpenBlock(b.data() + (n.first - from), *n.second.first))) Hold(n.second.second);
+    for (uint16_t i : ids) {
+      const Ent& e = index_.find(i)->second; const Block* k = need[e.off].second.get(); if (!k || size_t(e.at) + 1 >= k->at.size()) continue;
+      Loaded l; l.id = i; l.shape = Decode(k->b.data() + k->at[e.at], k->at[e.at + 1u] - k->at[e.at], e); if (l.shape) out->push_back(std::move(l));
+    }
+    return;
+  }
   uint32_t from = 0xFFFFFFFFu, to = 0;
   for (uint16_t i : ids) { auto it = index_.find(i); if (it == index_.end()) return; from = std::min(from, it->second.off); to = std::max(to, it->second.off + it->second.size); }
   std::vector<uint8_t> b; if (ids.empty() || !fs_ || !fs_->ReadRange(path_, from, to - from, &b)) return;
@@ -143,6 +167,50 @@ void ShapePack::Preload(const std::vector<uint16_t>& ids) {
     const std::vector<uint16_t> b = NextBatch(miss[0], miss); std::vector<Loaded> got; ReadBatch(b, &got); for (auto& s : got) Adopt(std::move(s));
     const std::unordered_set<uint16_t> done(b.begin(), b.end()); miss.erase(std::remove_if(miss.begin(), miss.end(), [&](uint16_t i) { return done.count(i) != 0; }), miss.end());
   }
+}
+
+std::shared_ptr<const ShapePack::Block> ShapePack::Held(uint32_t off) const {
+  std::lock_guard<std::mutex> l(hold_);
+  for (size_t i = blocks_.size(); i-- > 0;) if (blocks_[i]->off == off) { std::rotate(blocks_.begin() + std::ptrdiff_t(i), blocks_.begin() + std::ptrdiff_t(i) + 1, blocks_.end()); return blocks_.back(); }
+  return nullptr;
+}
+void ShapePack::Hold(std::shared_ptr<const Block> b) const {
+  std::lock_guard<std::mutex> l(hold_); if (blocks_.size() >= kBlocks) blocks_.erase(blocks_.begin()); blocks_.push_back(std::move(b));
+}
+
+// The layout is described in tools/pack_shapes.py.
+std::shared_ptr<const ShapePack::Block> ShapePack::OpenBlock(const uint8_t* d, const Ent& e) {
+  std::vector<uint8_t> raw; if (e.raw < 12 || e.raw > (1u << 28) || !Unpack(d, e.size, e.raw, &raw)) return nullptr;
+  Rd r(raw.data(), raw.size()); const size_t nv = r.u32(), ni = r.u32(), wide = r.u8(); r.u8(); const uint16_t shapes = r.u16();
+  if (nv > raw.size() || ni > raw.size() || wide < 2 || wide > 3 || 12 + nv * 4 + ni * wide > raw.size()) return nullptr;
+  const uint8_t* xl = raw.data() + 12; const uint8_t* il = xl + nv * 4; const uint8_t* ih = il + ni; const uint8_t* it = wide == 3 ? ih + ni : nullptr; r.o = 12 + nv * 4 + ni * wide;
+  auto k = std::make_shared<Block>(); k->off = e.off; std::vector<uint8_t>& o = k->b; o.reserve(raw.size() * 2); struct Run { size_t at, n; }; std::vector<Run> vs, is; size_t av = 0, ai = 0;
+  auto grow = [&](size_t n) { const size_t at = o.size(); o.resize(at + n); return at; };
+  auto again = [&](const std::vector<Run>& l, size_t back, size_t n) { if (back > l.size() || l[l.size() - back].n != n) return false; const size_t from = l[l.size() - back].at, at = grow(n); if (n) std::memcpy(&o[at], &o[from], n); return true; };
+  for (uint16_t s = 0; s < shapes; ++s) {
+    k->at.push_back(uint32_t(o.size())); const uint16_t parts = r.u16(); WriteBE32(&o[grow(4)], parts);
+    for (uint16_t p = 0; p < parts; ++p) {
+      if (!r.Need(36)) return nullptr; const uint8_t* h = r.p + r.o; const size_t head = grow(32); std::memcpy(&o[head], h, 32); r.o += 32; const uint16_t fv = r.u16(), fi = r.u16();
+      const size_t vc = ReadBE32(h + 8), ic = ReadBE32(h + 12); const bool big = ReadBE32(h + 16) & 1; const size_t in = ic * (big ? 4 : 2); if (vc > (1u << 24) || ic > (1u << 26)) return nullptr;
+      if (fv) { if (!again(vs, fv, vc * 4)) return nullptr; }
+      else {
+        if (av + vc > nv) return nullptr; const size_t at = grow(vc * 4); vs.push_back({at, vc * 4}); uint8_t* w = o.data() + at; uint32_t x = 0, y = 0;
+        for (size_t i = av; i < av + vc; ++i, w += 4) {
+          const uint32_t zx = xl[i] | uint32_t(xl[nv + i]) << 8, zy = xl[nv * 2 + i] | uint32_t(xl[nv * 3 + i]) << 8; x += (zx >> 1) ^ (0u - (zx & 1)); y += (zy >> 1) ^ (0u - (zy & 1));
+          w[0] = uint8_t(x >> 8); w[1] = uint8_t(x); w[2] = uint8_t(y >> 8); w[3] = uint8_t(y);
+        }
+        av += vc;
+      }
+      if (fi) { if (!again(is, fi, in)) return nullptr; }
+      else {
+        if (ai + ic > ni || ic % 3) return nullptr; const size_t at = grow(in); is.push_back({at, in}); uint8_t* w = o.data() + at; uint32_t a = 0, c = 0;
+        auto next = [&] { const uint32_t z = il[ai] | uint32_t(ih[ai]) << 8 | (it ? uint32_t(it[ai]) << 16 : 0); ++ai; return (z >> 1) ^ (0u - (z & 1)); };
+        auto put = [&](uint32_t v) { if (big) { WriteBE32(w, v); w += 4; } else { w[0] = uint8_t(v >> 8); w[1] = uint8_t(v); w += 2; } };
+        for (size_t i = 0; i < ic; i += 3) { a += next(); const uint32_t b = c + next(); c = b + next(); put(a); put(b); put(c); }
+      }
+    }
+  }
+  k->at.push_back(uint32_t(o.size())); return r.bad ? nullptr : k;
 }
 
 std::unique_ptr<Shape> ShapePack::Decode(const uint8_t* d, size_t n, const Ent& e) {
@@ -211,6 +279,7 @@ bool ReadSprite(Rd& r, SpriteDef* d, uint16_t* id, const TimelinePack& tp) {
 }  // namespace
 
 bool TimelinePack::Open(std::vector<uint8_t> bytes, std::string* err) {
+  if (bytes.size() > 8 && std::memcmp(bytes.data(), "HTZ1", 4) == 0) { std::vector<uint8_t> raw; if (!Unpack(bytes.data() + 8, bytes.size() - 8, ReadBE32(&bytes[4]), &raw)) { if (err) *err = "damaged timeline"; return false; } bytes = std::move(raw); }
   b_ = std::move(bytes); Rd r(b_.data(), b_.size());
   if (b_.size() < 32 || std::memcmp(b_.data(), "HTL1", 4) != 0) { if (err) *err = "bad HTL1 magic"; return false; }
   r.o = 4; if (r.u32() != 1) { if (err) *err = "bad HTL1 version"; return false; }

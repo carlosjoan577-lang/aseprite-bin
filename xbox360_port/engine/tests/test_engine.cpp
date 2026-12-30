@@ -36,6 +36,24 @@ static void TestIma() {
   CHECK(DecodeImaBlock(b, 8, 1, o) == 9); CHECK(o[0] == 100); CHECK(o[1] == 113); CHECK(o[2] == 115);
 }
 
+static void TestPackedShapes() {  // version 3 (tools/pack_shapes.py): two shapes in one block, the second with the lists of the first
+  MemFs fs; std::vector<uint8_t> raw, front; auto put = [](std::vector<uint8_t>& o, std::initializer_list<uint32_t> v, int n) { for (uint32_t x : v) for (int i = n; i-- > 0;) o.push_back(uint8_t(x >> (8 * i))); };
+  put(raw, {4, 6}, 4); put(raw, {2, 0}, 1); put(raw, {2}, 2);  // square (-32768,-32768) (32767,-32768) (32767,32767) (-32768,32767): steps -32768, -1, 0, 1 and -32768, 0, -1, 0
+  put(raw, {0xFF, 1, 0, 2, 0xFF, 0, 0, 0, 0xFF, 0, 1, 0, 0xFF, 0, 0, 0}, 1);
+  put(raw, {0, 2, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0}, 1);          // 0 1 2, 0 2 3
+  for (uint32_t s = 0; s < 2; ++s) { put(raw, {1}, 2); put(raw, {0, 0}, 1); put(raw, {0xFFFF}, 2); put(raw, {9 + s, 8, 7, 255}, 1); put(raw, {4, 6, 0, 0, 0, 0x3F800000}, 4); put(raw, {s, s}, 2); }
+  std::vector<uint8_t> z; put(z, {1, uint32_t(raw.size() & 255), uint32_t(raw.size() >> 8), uint32_t(~raw.size() & 255), uint32_t((~raw.size() >> 8) & 255)}, 1); z.insert(z.end(), raw.begin(), raw.end());  // stored
+  const uint32_t at = 28 + 2 * 24 + 12 + 4; put(front, {0x48564731, 3, 2, 0, at - 4, 1, at}, 4);
+  for (uint32_t s = 0; s < 2; ++s) { put(front, {100 + s, s}, 2); put(front, {0, 0, 0x477FFF00, 0x477FFF00, 0}, 4); }
+  put(front, {at, uint32_t(z.size()), uint32_t(raw.size()), 0}, 4); fs.f = front; fs.f.insert(fs.f.end(), z.begin(), z.end());
+  ShapePack p; std::string err; CHECK(p.OpenFile(fs, "x", &err));
+  for (uint16_t id = 100; id < 102; ++id) {
+    const Shape* s = p.Get(id); CHECK(s && s->parts.size() == 1); if (!s) return; const ShapePart& q = s->parts[0];
+    CHECK(q.rgba[0] == 9 + id - 100); CHECK((q.v == std::vector<float>{0, 0, 65535, 0, 65535, 65535, 0, 65535})); CHECK((q.idx == std::vector<uint32_t>{0, 1, 2, 0, 2, 3}));
+  }
+  for (size_t i = 0; i < z.size(); ++i) { MemFs bad; bad.f = fs.f; bad.f[at + i] ^= 0x55; ShapePack b; if (b.OpenFile(bad, "x", &err)) { b.Get(100); b.Get(101); } }  // damage must not crash it
+}
+
 static void TestMixer() {
   MemFs fs; auto u = [&](uint32_t v, int n) { for (int i = 0; i < n; ++i) fs.f.push_back(uint8_t(v >> (8 * i))); }; auto t = [&](const char* s) { fs.f.insert(fs.f.end(), s, s + 4); };
   const uint32_t blocks = 40, per = 505, size = 256;  // constant 16384: predictor 16384, index 0, nibble 0/8 alternating keeps it within a few units
@@ -208,6 +226,6 @@ static void TestReadAhead(const std::string& baked) {  // reading ahead changes 
 }
 
 int main(int argc, char** argv) {
-  TestIma(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestMenu(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
+  TestIma(); TestPackedShapes(); TestMixer(); TestSaves(); if (argc > 1) { TestGame(argv[1]); TestCrewmateBar(argv[1]); TestSync(argv[1]); TestSubtitles(argv[1]); TestMenu(argv[1]); TestReadAhead(argv[1]); } else std::printf("no data folder given: game tests skipped\n");
   std::printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }
