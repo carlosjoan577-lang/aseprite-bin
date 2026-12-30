@@ -219,3 +219,9 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** 171 do jogo em x86-64 e PowerPC, UMR, plataforma, pacotes, Xenia 14 de 14; mundo da V015 aberto.
 **XEX:** SHA-256 `42452d013cce482172b55cb395a85024e2e231d2c6e762108a025c1230fcd6b4`. Console: não testado.
 **Próxima tarefa:** resultado da V016 no console, sobretudo tropeços ao andar por terreno novo; se houver, gerar chunks em outra linha de execução. Depois, coletor de lixo da UMR.
+
+## Documentação das mecânicas — 30/12/2026
+**Feito:** `docs/MECANICAS.md`, referência do Minecraft Java 26.4.1 em 17 capítulos e um apêndice com todos os blocos e itens: tempo, luz, clima, jogador, combate, efeitos, blocos, redstone, transporte, itens, criaturas, geração, segredos, tela, chat e comandos. 151 mecânicas marcadas como escondidas, com índice em 14.10. Nenhuma mudança no jogo.
+**Fontes:** dados oficiais da 26.4.1, código do Horizon e Minecraft Wiki. Onde divergem, valem nesta ordem.
+**Conferência:** tabelas, remissões internas, nomes oficiais e ortografia verificados por script. Nada foi medido rodando o jogo oficial.
+**Próxima tarefa:** V017 só com mecânicas fiéis, seguindo este documento, quando for autorizada.

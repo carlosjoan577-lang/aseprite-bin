@@ -19,6 +19,8 @@ Projeto de um jogo no estilo Minecraft para Xbox 360, com base no [Horizon](http
 - [Comparação das bases](docs/BASELINE_COMPARISON.md)
 - [Proposta de arquitetura](ARCHITECTURE_PROPOSAL.md)
 - [Diário de trabalho](docs/WORK_LOG.md)
+- [Como o Minecraft Java 26.4.1 funciona](docs/MECANICAS.md): todas as mecânicas, com os números
+- [O que a réplica já tem e o que falta](docs/ANALISE_FIDELIDADE.md)
 - [Avisos de terceiros](THIRD_PARTY_NOTICES.md)
 
 ## Conversor de mods
