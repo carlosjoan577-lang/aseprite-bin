@@ -29,6 +29,7 @@ pub mod reserva;
 pub mod ruidos;
 pub mod corpo;
 pub mod criativo;
+pub mod ia;
 pub mod gerador;
 pub mod tex;
 pub mod gui;

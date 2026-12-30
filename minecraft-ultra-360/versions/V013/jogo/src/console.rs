@@ -76,6 +76,12 @@ fn menus() -> Option<Menus> {
     let p: Vec<u32> = v[CAB..].chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect(); if !gpu::textura(menu::T_MENU, l as u32, a as u32, 1, &p[..l * a]) || !gpu::textura(menu::T_INTRO, il as u32, ia as u32, 1, &p[l * a..]) { registra("AVISO sem memoria para os menus"); return None; }
     registra(&format!("menus do pacote, {q} telas de abertura")); Some(Menus { folha: [il as f32, ia as f32], telas: (0..q).map(|t| core::array::from_fn(|k| i(5 + t * 4 + k) as f32)).collect() })
 }
+/// Mobs do pacote do jogador. Sem ele ficam as oito criaturas de sempre.
+fn mobs_do_pacote() {
+    let nome = b"GAME:\\ultra360_mobs.bin\0"; let (mut v, mut n) = (Vec::new(), 0); loop { let k = parte(nome, n, &mut v, 1 << 20); if k <= 0 || n > 24 << 20 { break; } n += k as usize; } if n == 0 { registra("sem ultra360_mobs.bin: so as oito criaturas basicas"); return; }
+    let Some((mut m, ini, l, a)) = crate::mobs::abre(&v) else { registra("AVISO ultra360_mobs.bin nao serve"); return }; let p: Vec<u32> = v[ini..].chunks_exact(4).take((l * a) as usize).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect(); drop(v);
+    if p.len() != (l * a) as usize || !gpu::textura(menu::T_MOBS, l, a, 1, &p) { registra("AVISO sem memoria para os mobs"); return; } registra(&format!("mobs do pacote: {}", m.esp.len())); crate::ia::ajusta(&mut m); crate::mobs::guarda(m);
+}
 const PELE: &CStr = c"GAME:\\ultra360_skin.bin";
 /// As pastas do Xbox para a busca de skins.
 struct Armazens;
@@ -93,11 +99,11 @@ fn prepara() -> Result<(Cenario, Letras, Fitas, Vec<u32>), &'static str> {
     if !gpu::textura(gui::T_LETRAS, 512, 512, 1, &letras) { return Err("sem memoria para as letras"); }
     let d = desenhos(); registra(&format!("texturas {}", d.de)); let mascara = Mascara::nova(&d.atlas); let (t, n) = cena::niveis(d.atlas, 512, 5); let mut peles = d.peles; peles.resize(512 * corpo::FOLHA as usize, 0);
     if !gpu::textura(gui::T_BLOCOS, 512, tex::ALTO as u32, n, &t) || !gpu::textura(gui::T_GUI, 512, 256, 1, &d.folha) || !gpu::textura(menu::T_BICHOS, 512, corpo::FOLHA as u32, 1, &peles) { return Err("sem memoria para as texturas"); }
-    Ok((Cenario::novo(d.nuvens, mascara).ok_or("sem memoria para o mundo")?, Letras::nova(&d.folha), Fitas::nova(&d.fitas), peles))
+    mobs_do_pacote(); Ok((Cenario::novo(d.nuvens, mascara).ok_or("sem memoria para o mundo")?, Letras::nova(&d.folha), Fitas::nova(&d.fitas), peles))
 }
 /// Sons do pacote do jogador. A música é lida aos poucos, um pedaço por quadro, para não travar a imagem.
 struct Audio { mesa: Mesa, maestro: Maestro, musicas: u32, lendo: Option<(u32, Vec<u8>)>, tick: u32, r: u32 }
-const PEDACO: usize = 64 << 10; const SONS_MAX: usize = 8 << 20;
+const PEDACO: usize = 64 << 10; const SONS_MAX: usize = 16 << 20;
 fn musica_nome(n: u32) -> Vec<u8> { format!("GAME:\\ultra360_musica_{n:02}.bin\0").into_bytes() }
 fn parte(nome: &[u8], de: usize, v: &mut Vec<u8>, max: usize) -> i32 { v.resize(de + max, 0); let n = unsafe { arq_parte(nome.as_ptr().cast(), de as u32, v[de..].as_mut_ptr(), max as u32) }; v.truncate(de + n.max(0) as usize); n }
 impl Audio {

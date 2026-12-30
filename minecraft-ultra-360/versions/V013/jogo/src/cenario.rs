@@ -6,7 +6,7 @@ struct Pedaco { p: u32, n: u32 }
 #[derive(Clone, Copy, Default)]
 struct Pedacos { solido: Pedaco, recorte: Pedaco, miolo: Pedaco, agua: Pedaco, vidro: Pedaco }
 impl Pedacos { fn todos(self) -> [Pedaco; 5] { [self.solido, self.recorte, self.miolo, self.agua, self.vidro] } }
-pub struct Cenario { base: *mut u8, pub reserva: Reserva, malhas: BTreeMap<(i32, i32), [Pedacos; 16]>, perto: Perto, saida: Saida, soltos: Vec<Vert>, pub refeitas: u32, pub vistas: u32, pub cheio: bool, nuvens: Vec<u8>, mascara: Mascara, troca: [(Pilha, f32); 2], estrelas: Vec<[f32; 3]>, corpos: Vec<Vert>, claros: Vec<Vert> }
+pub struct Cenario { base: *mut u8, pub reserva: Reserva, malhas: BTreeMap<(i32, i32), [Pedacos; 16]>, perto: Perto, saida: Saida, soltos: Vec<Vert>, pub refeitas: u32, pub vistas: u32, pub cheio: bool, nuvens: Vec<u8>, mascara: Mascara, troca: [(Pilha, f32); 2], estrelas: Vec<[f32; 3]>, corpos: Vec<Vert>, claros: Vec<Vert>, animas: BTreeMap<u32, crate::mobs::Anima>, quadro: u32, mobs: [Vec<Vert>; 2] }
 /// Até onde se desenha o miolo das copas, em blocos.
 const MIOLO: f32 = 56.0;
 /// Brilho padrão do Java recente (0 escuro, 1 claro).
@@ -14,7 +14,7 @@ const BRILHO: f32 = 0.5;
 /// Memória das malhas: pede a maior e, se o console não tiver, fica com a menor.
 const TAM: [u32; 3] = [96 << 20, 72 << 20, 48 << 20];
 impl Cenario {
-    pub fn novo(nuvens: Vec<u8>, mascara: Mascara) -> Option<Self> { let (tam, base) = TAM.into_iter().map(|t| (t, gpu::memoria(t))).find(|m| !m.1.is_null())?; Some(Self { base, reserva: Reserva::nova(tam), malhas: BTreeMap::new(), perto: Perto::novo(), saida: Saida::default(), soltos: Vec::new(), refeitas: 0, vistas: 0, cheio: false, nuvens, mascara, troca: [(NADA, 1.0); 2], estrelas: estrelas(), corpos: Vec::new(), claros: Vec::new() }) }
+    pub fn novo(nuvens: Vec<u8>, mascara: Mascara) -> Option<Self> { let (tam, base) = TAM.into_iter().map(|t| (t, gpu::memoria(t))).find(|m| !m.1.is_null())?; Some(Self { base, reserva: Reserva::nova(tam), malhas: BTreeMap::new(), perto: Perto::novo(), saida: Saida::default(), soltos: Vec::new(), refeitas: 0, vistas: 0, cheio: false, nuvens, mascara, troca: [(NADA, 1.0); 2], estrelas: estrelas(), corpos: Vec::new(), claros: Vec::new(), animas: BTreeMap::new(), quadro: 0, mobs: [Vec::new(), Vec::new()] }) }
     fn solta(&mut self, p: Pedaco) { if p.n > 0 { self.reserva.solta(p.p, p.n * 16); } }
     pub fn esquece(&mut self, c: (i32, i32)) { if let Some(v) = self.malhas.remove(&c) { for p in v { for p in p.todos() { self.solta(p); } } } }
     /// Joga fora todas as malhas, para trocar de mundo.
@@ -95,14 +95,16 @@ impl Cenario {
         let mut bolas: Vec<([f32; 3], u16, f32)> = Vec::new();
         // brilho branco por cima: a mesma malha, um fio mais perto da câmera
         let clareia = |v: &[Vert], z: &mut Vec<Vert>, a: u32| z.extend(v.iter().map(|k| Vert { p: k.p.map(|x| x * 0.998), ..vert([0.0; 3], tex::BRANCO, [0.5, 0.5], a << 24 | 0xFF_FFFF) }));
+        let [mut mv, mut mc] = core::mem::take(&mut self.mobs); mv.clear(); mc.clear(); self.quadro = self.quadro.wrapping_add(1); let agora = self.quadro;
         for b in &j.bichos {
-            let p = onde(b.antes, b.pos); if longe(p, 64.0) || v.len() > 50_000 || aplica(giro, p)[2] > 4.0 { continue; } let c = luz([b.pos[0], b.pos[1] + b.tamanho().1 * 0.8, b.pos[2]]); let ini = v.len(); let m = corpo::bicho(b, p, parcial, c, &mut v);
-            if b.pavio > 0 && b.pavio / 4 % 2 == 1 { clareia(&v[ini..], &mut z, 0x80); } if b.tipo == Tipo::Esqueleto && b.vida > 0.0 { modelo::item(reg, &j.posse.itens, &self.mascara, crate::itens::p(261, 0, 1), &corpo::na_mao(&m, Jeito::Arco, false), c, &mut w); }
+            let p = onde(b.antes, b.pos); if longe(p, 64.0) || v.len() + mv.len() > 50_000 || aplica(giro, p)[2] > 4.0 { continue; } let c = luz([b.pos[0], b.pos[1] + b.tamanho().1 * 0.8, b.pos[2]]); let ini = v.len(); let m = if crate::ia::com_modelo(b) { let a = self.animas.entry(b.x.id).or_default(); a.visto = agora; crate::ia::desenha(b, a, b.x.id != 0 && b.x.id == j.ia.montado, p, parcial, c, &mut mv, &mut mc) } else { Some(corpo::bicho(b, p, parcial, c, &mut v)) };
+            if b.pavio > 0 && b.pavio / 4 % 2 == 1 { clareia(&v[ini..], &mut z, 0x80); } if let (Some(i), Some(m)) = (b.segura(), m) { modelo::item(reg, &j.posse.itens, &self.mascara, i, &corpo::na_mao(&m, if i.id == 261 { Jeito::Arco } else { Jeito::Ferramenta }, false), c, &mut w); }
             if b.fogo > 0 && b.vida > 0.0 { let (l, a) = b.tamanho(); fogo(p, l as f32, a as f32, giro, &mut w); }
         }
+        if agora % 256 == 0 { self.animas.retain(|_, a| agora.wrapping_sub(a.visto) < 256); }
         if let Some((mao, pele)) = eu && !j.vida.morto {
             let g = &j.jogador; let p = onde(g.antes, g.pos); let (tronco, pescoco, passo, forca) = g.postura(parcial); let i = j.posse.inv[mao]; let c = luz(g.olho(1.0));
-            let pose = Pose { anda: passo, quanto: forca, cabeca: [pescoco, g.pitch], tempo: j.tempo_total as f32 + parcial, golpe: if j.golpe >= 6 { 0.0 } else { (f32::from(j.golpe) + parcial) / 6.0 }, agachado: g.agachado, segura: !i.vazia(), mira: j.quadro_arco().is_some(), armadura: j.posse.armadura, pele };
+            let pose = Pose { anda: passo, quanto: forca, cabeca: [pescoco, g.pitch], tempo: j.tempo_total as f32 + parcial, golpe: if j.golpe >= 6 { 0.0 } else { (f32::from(j.golpe) + parcial) / 6.0 }, agachado: g.agachado, sentado: j.ia.montado != 0, segura: !i.vazia(), mira: j.quadro_arco().is_some(), armadura: j.posse.armadura, pele };
             let m = corpo::jogador(&pose, &move_por(p), tronco, c, !0, &mut v); if j.vida.fogo > 0 { fogo(p, 0.6, 1.8, giro, &mut w); }
             for (e, i) in [i, j.posse.segunda].into_iter().enumerate() { if i.vazia() { continue; } let jeito = if i.id == 261 { Jeito::Arco } else if !modelo::plano(reg, i) { Jeito::Bloco } else if matches!(j.posse.itens.uso(i), crate::itens::Uso::Ferr(..) | crate::itens::Uso::Enxada(_)) || i.id == 280 { Jeito::Ferramenta } else { Jeito::Item }; let m = corpo::na_mao(&m[e], jeito, e == 1); match j.quadro_arco().filter(|_| i.id == 261 && j.esquerda == (e == 1)) { Some(t) => self.mascara.item(t, !0, &m, c, &mut w), None => modelo::item(reg, &j.posse.itens, &self.mascara, i, &m, c, &mut w) } }
         }
@@ -128,7 +130,8 @@ impl Cenario {
             for (x, y) in [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)] { w.push(vert(core::array::from_fn(|i| p[i] + (d[i] * x + c[i] * y) * k), cel, [o[0] + (x + 1.0) / 2.0 * l, o[1] + (1.0 - y) / 2.0 * l], cor_)); }
         }
         q.ps(0, &[[0.4, 0.0, 0.0, 0.0]]); if !v.is_empty() { q.geral(&v, Z | Z_GRAVA | FUNDO_SOME | RECORTE, T_BICHOS); } if !w.is_empty() { q.geral(&w, Z | Z_GRAVA | RECORTE, T_BLOCOS); } q.ps(0, &[[0.0; 4]]); if !z.is_empty() { q.geral(&z, Z | FUNDO_SOME | MISTURA, T_BLOCOS); }
-        self.corpos = v; self.soltos = w; self.claros = z;
+        if !mv.is_empty() { q.ps(0, &[[0.4, 0.0, 0.0, 0.0]]); q.geral(&mv, Z | Z_GRAVA | FUNDO_SOME | RECORTE, crate::menu::T_MOBS); q.ps(0, &[[0.0; 4]]); } if !mc.is_empty() { q.geral(&mc, Z | FUNDO_SOME | MISTURA, crate::menu::T_MOBS); }
+        self.corpos = v; self.soltos = w; self.claros = z; self.mobs = [mv, mc];
     }
     /// Camada de nuvens a 192 blocos, 12 por ponto do desenho, 4 de altura.
     fn nuvens(&mut self, q: &mut Quadro, j: &Jogo, olho: [f64; 3], parcial: f32, forca: f32, ceu: u32) {

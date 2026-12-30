@@ -12,8 +12,8 @@ const fn pc(uv: [f32; 2], de: [f32; 3], tam: [f32; 3], pivo: [f32; 3]) -> Peca {
 #[derive(Clone, Copy, Debug)]
 pub struct Pose { pub anda: f32, pub quanto: f32, /// Cabeça em relação ao corpo, em graus
     pub cabeca: [f32; 2], pub tempo: f32, /// Golpe de 0 a 1
-    pub golpe: f32, pub agachado: bool, pub segura: bool, pub mira: bool, pub armadura: [Pilha; 4], pub pele: u8 }
-impl Default for Pose { fn default() -> Self { Self { anda: 0.0, quanto: 0.0, cabeca: [0.0; 2], tempo: 0.0, golpe: 0.0, agachado: false, segura: false, mira: false, armadura: [crate::itens::NADA; 4], pele: PELE } } }
+    pub golpe: f32, pub agachado: bool, pub sentado: bool, pub segura: bool, pub mira: bool, pub armadura: [Pilha; 4], pub pele: u8 }
+impl Default for Pose { fn default() -> Self { Self { anda: 0.0, quanto: 0.0, cabeca: [0.0; 2], tempo: 0.0, golpe: 0.0, agachado: false, sentado: false, segura: false, mira: false, armadura: [crate::itens::NADA; 4], pele: PELE } } }
 fn caixa(p: &Peca, m: &Mat4, luz: f32, cor_: u32, v: &mut Vec<Vert>) {
     let m = vezes(m, &vezes(&move_por(p.pivo), &vezes(&gira(2, p.rot[2]), &vezes(&gira(1, p.rot[1]), &gira(0, p.rot[0]))))); let [dx, dy, dz] = p.tam; let base = if p.pele & SKIN != 0 { [(p.pele % 8) as f32 * 64.0, (SKINS + usize::from(p.pele % 32 / 8) * 64) as f32] } else { [(p.pele % 8) as f32 * 64.0, TOPO + (p.pele / 8) as f32 * 32.0] };
     for (f, c) in CANTOS.iter().enumerate() {
@@ -40,7 +40,7 @@ fn gente(p: &Pose, magro: bool) -> Vec<Peca> {
         Peca { rot: cab, ..pc([0.0, 0.0], [-4.0, -8.0, -4.0], [8.0; 3], [0.0, cy, 0.0]) }, Peca { rot: [cx, corpo, 0.0], ..pc([16.0, 16.0], [-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], [0.0; 3]) },
         Peca { rot: [b[0], by[0], bz[0]], ..pc([40.0, 16.0], if magro { [-1.0, -2.0, -1.0] } else { [-3.0, -2.0, -2.0] }, [l, 12.0, l], pivo[0]) }, Peca { rot: [b[1], by[1], bz[1]], espelho: true, ..pc([40.0, 16.0], if magro { [-1.0, -2.0, -1.0] } else { [-1.0, -2.0, -2.0] }, [l, 12.0, l], pivo[1]) },
         Peca { rot: [c * 1.4 * q, 0.0, 0.0], ..pc([0.0, 16.0], if magro { [-1.0, 0.0, -1.0] } else { [-2.0, 0.0, -2.0] }, [l, 12.0, l], [-if magro { 2.0 } else { 1.9 }, py, pz]) }, Peca { rot: [-c * 1.4 * q, 0.0, 0.0], espelho: true, ..pc([0.0, 16.0], if magro { [-1.0, 0.0, -1.0] } else { [-2.0, 0.0, -2.0] }, [l, 12.0, l], [if magro { 2.0 } else { 1.9 }, py, pz]) }];
-    if !magro { v.push(Peca { infla: 0.5, uv: [32.0, 0.0], ..v[0] }); } v
+    if p.sentado { v[4].rot = [-1.413_716_7, 0.314_159_3, 0.078_539_8]; v[5].rot = [-1.413_716_7, -0.314_159_3, -0.078_539_8]; v[2].rot[0] -= 0.628; v[3].rot[0] -= 0.628; } if !magro { v.push(Peca { infla: 0.5, uv: [32.0, 0.0], ..v[0] }); } v
 }
 /// Peças da armadura por cima do corpo: capacete, peitoral, calça e botas.
 fn veste(p: &Pose, v: &mut Vec<Peca>) {
@@ -70,9 +70,9 @@ fn pecas(b: &Bicho, p: &Pose) -> Vec<Peca> {
             for i in 0..4 { let f = i as f32; let (y, z) = ([pi / 4.0, pi / 8.0, -pi / 8.0, -pi / 4.0][i], [pi / 4.0, 0.581_194_64, 0.581_194_64, pi / 4.0][i]); let fase = [0.0, pi, pi / 2.0, pi * 1.5][i]; let (dy, dz) = (-(libm::cosf(a * 2.0 + fase) * 0.4) * p.quanto, (libm::sinf(a + fase) * 0.4).abs() * p.quanto);
                 v.push(Peca { rot: [0.0, y + dy, -z + dz], ..pc([18.0, 0.0], [-15.0, -1.0, -1.0], [16.0, 2.0, 2.0], [-4.0, 15.0, 2.0 - f]) }); v.push(Peca { rot: [0.0, -y - dy, z - dz], ..pc([18.0, 0.0], [-1.0, -1.0, -1.0], [16.0, 2.0, 2.0], [4.0, 15.0, 2.0 - f]) }); }
         }
-        Tipo::Zumbi | Tipo::Esqueleto => { v = gente(&Pose { mira: p.mira, golpe: 0.0, ..*p }, b.tipo == Tipo::Esqueleto); if b.tipo == Tipo::Zumbi { let g = libm::sinf(p.golpe * core::f32::consts::PI); for (n, q) in v[2..4].iter_mut().enumerate() { let s = if n == 0 { 1.0 } else { -1.0 }; q.rot = [-core::f32::consts::FRAC_PI_2 + g * 1.2 - libm::sinf((1.0 - (1.0 - p.golpe) * (1.0 - p.golpe)) * core::f32::consts::PI) * 0.4 + s * libm::sinf(p.tempo * 0.067) * 0.05, -s * (0.1 - g * 0.6), s * (libm::cosf(p.tempo * 0.09) * 0.05 + 0.05)]; } } }
+        _ => { v = gente(&Pose { mira: p.mira, golpe: 0.0, ..*p }, b.tipo == Tipo::Esqueleto); if b.tipo == Tipo::Zumbi { let g = libm::sinf(p.golpe * core::f32::consts::PI); for (n, q) in v[2..4].iter_mut().enumerate() { let s = if n == 0 { 1.0 } else { -1.0 }; q.rot = [-core::f32::consts::FRAC_PI_2 + g * 1.2 - libm::sinf((1.0 - (1.0 - p.golpe) * (1.0 - p.golpe)) * core::f32::consts::PI) * 0.4 + s * libm::sinf(p.tempo * 0.067) * 0.05, -s * (0.1 - g * 0.6), s * (libm::cosf(p.tempo * 0.09) * 0.05 + 0.05)]; } } }
     }
-    let pele = [2, 3, 4, 5, 6, 7, 8, 9][b.tipo as usize]; for q in &mut v { q.pele = if q.pele == 1 { 1 } else if b.tipo == Tipo::Ovelha { 2 } else { pele }; } v
+    let pele = [2, 3, 4, 5, 6, 7, 8, 9][b.tipo.0 as usize]; for q in &mut v { q.pele = if q.pele == 1 { 1 } else if b.tipo == Tipo::Ovelha { 2 } else { pele }; } v
 }
 /// Do corpo (1/16, y para baixo, frente em -z) para o mundo, com os pés na origem.
 fn base(yaw: f32, tam: f32) -> Mat4 { let k = tam / 16.0; vezes(&gira(1, (180.0 - yaw).to_radians()), &vezes(&escala([-k, -k, k]), &move_por([0.0, -24.0, 0.0]))) }

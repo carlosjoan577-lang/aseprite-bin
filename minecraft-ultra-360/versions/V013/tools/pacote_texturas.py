@@ -89,7 +89,7 @@ CELULAS.update({c + "_stained_glass": 288 + i for i, c in enumerate("black blue 
 CELULAS.update({n: int(c) for t, _, n, c, _, _ in texturas.NOVAS if t == "b" and c != "-"}); FITA_CORES = "white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green black".split()
 CELULAS.update({"leito_%s_%s" % (c, f): 643 + 6 * i + j for i, c in enumerate(FITA_CORES) for j, f in enumerate(texturas.LEITO)}, **{"leito_red_" + f: c for f, c in zip(texturas.LEITO, (134, 149, 150, 135, 152, 151))})
 PETALAS = 880 # quatro quantidades, cada uma em quatro posições
-CELULAS_ITEM = dict(charcoal=168, emerald=186, bone_meal=191, red_bed=45, mutton=388, cooked_mutton=389, **{n: int(c) for t, _, n, c, _, _ in texturas.NOVAS if t == "i"})
+CELULAS_ITEM = dict(charcoal=168, emerald=186, bone_meal=191, red_bed=45, mutton=388, cooked_mutton=389, **{n: int(c) for t, _, n, c, _, _ in texturas.NOVAS if t == "i" and c != "-"})
 COURO = dict(capacete=144, peitoral=160, calca=176, botas=192) # a camada que não é tingida
 def converte_pasta(pasta):
     T = {k: v.copy() for k, v in texturas.T.items()}; im, pos = {}, {}

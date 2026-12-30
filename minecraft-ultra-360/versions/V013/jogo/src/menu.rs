@@ -13,7 +13,8 @@ pub struct Mod { pub nome: &'static str, pub para: &'static str, pub sobre: &'st
 pub const MODS: [Mod; 2] = [Mod { nome: "FNaF Universe", para: "Forge 1.12.2", sobre: "84 blocos, 40 máquinas e 55 criaturas", pronto: false }, Mod { nome: "Bookworm", para: "Forge 1.12.2", sobre: "Biblioteca que o FNaF Universe usa", pronto: false }];
 const FRASES: [&str; 14] = ["Faça um mundo mais feliz!", "Feito do zero!", "Roda no Xbox 360!", "Agora com cerejeiras!", "Cuidado com o creeper!", "Cem por cento quadrado!", "Também tem mods!", "Não cave para baixo!", "Criado em Rust!", "Sem JVM!", "Vacas dão leite!", "Leve uma tocha!", "Diamantes lá no fundo!", "Bom dia, minerador!"];
 /// Folha do menu, como `tools/pacote_menus.py` monta: painel das skins, abas trocadas, logotipo, botões e seta.
-pub const T_MENU: i32 = 5; pub const T_INTRO: i32 = 6; pub const FOLHA_MENU: [f32; 2] = [1120.0, 816.0];
+pub const T_MENU: i32 = 5; pub const T_INTRO: i32 = 6; /// Peles dos mobs do pacote
+pub const T_MOBS: i32 = 7; pub const FOLHA_MENU: [f32; 2] = [1120.0, 816.0];
 const PAINEL: [f32; 4] = [80.0, 18.0, 1120.0, 620.0];
 pub const DIFICULDADES: [&str; 4] = ["Pacífico", "Fácil", "Normal", "Difícil"];
 /// O que a lista de mundos mostra de cada um.

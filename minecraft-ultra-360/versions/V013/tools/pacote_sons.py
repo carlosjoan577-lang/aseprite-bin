@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """pacote_sons.py pasta_res saida: monta ultra360_sons.bin e ultra360_musica_NN.bin com os sons do jogo do próprio jogador.
 
-`pasta_res` tem audio/*.xwb e TitleUpdate/{audio,sounds}. Precisa de ffmpeg e gcc. Nada disto entra no repositório nem no XEX.
+`pasta_res` tem audio/*.xwb e TitleUpdate/{audio,sounds}. Precisa de ffmpeg e gcc.
+Com SITE=PASTA na frente, as vozes dos mobs recentes saem de PASTA/sounds.json e PASTA/sounds/*.ogg. Nada disto entra no repositório nem no XEX.
 """
-import concurrent.futures as cf, glob, os, re, struct, subprocess, sys, tempfile
+import concurrent.futures as cf, glob, json, os, re, struct, subprocess, sys, tempfile
 T = "TitleUpdate/sounds/"; J = T + "java121/"; M = J + "mob/"
 # nome no jogo: (origem, velocidade). Origem com "/" é um arquivo sem o número; sem "/" é o nome no banco XWB.
 SONS = {}
@@ -18,7 +19,7 @@ SONS.update(bloco_metal=(J + "dig/stone", 1.5), passo_metal=(J + "step/stone", 1
 for a, b, v, d, m in (("ovelha", "sheep", "ambient", "ambient", "ambient"), ("vaca", "cow", "ambient", "hurt", "hurt"), ("porco", "pig", "ambient", "ambient", "death"), ("galinha", "chicken", "ambient", "hurt", "hurt"), ("zumbi", "zombie", "ambient", "hurt", "death"), ("esqueleto", "skeleton", "ambient", "hurt", "death"), ("aranha", "spider", "ambient", "ambient", "death")):
     for s, k in (("", v), ("_dor", d), ("_morre", m)): SONS[a + s] = (M + b + "/" + k, 1)
 SONS.update(creeper_dor=(M + "creeper/hurt", 1), creeper_morre=(M + "creeper/death", 1))
-TAXA = 32000; TAXA_MUSICA = 24000; MUSICAS = 12 # as doze primeiras do banco; as outras são discos
+TAXA_MOB = 22050; TAXA = 32000; TAXA_MUSICA = 24000; MUSICAS = 12 # as doze primeiras do banco; as outras são discos
 def banco(f):
     """Sons de um XWB do Xbox 360 como arquivos RIFF: nome, RIFF."""
     d = open(f, "rb").read(); assert d[:4] == b"DNBW"; seg = [struct.unpack(">II", d[12 + 8 * i:20 + 8 * i]) for i in range(5)]; n = struct.unpack(">I", d[seg[0][0] + 4:seg[0][0] + 8])[0]
@@ -27,6 +28,21 @@ def banco(f):
         if w & 3 != 1: continue
         ex = struct.pack("<HIIIIIIIBBH", 1, 3 if c == 2 else 4, dur, 65536, 0, dur, 0, 0, 0, 4, (ta + 65535) // 65536); h = struct.pack("<HHIIHHH", 0x166, c, r, r * c * 2, 2048, 16, 34) + ex
         yield nome, b"RIFF" + struct.pack("<I", ta + len(h) + 20) + b"WAVEfmt " + struct.pack("<I", len(h)) + h + b"data" + struct.pack("<I", ta) + d[seg[4][0] + po:][:ta]
+OUTRO = dict(cave_spider="spider", mooshroom="cow", camel_husk="camel", sulfur_cube="slime", trader_llama="llama") # quem usa a voz de outro
+RAIVA = dict(enderman="stare", wolf="growl", warden="roar", ghast="warn", evoker="prepare_summon", horse="angry", donkey="angry", mule="angry", llama="angry", piglin="angry", bee="loop_aggressive", zombified_piglin="angry")
+def sons_do_site(site, nomes):
+    """Nome no jogo: arquivos, pelos eventos entity.MOB.* do sounds.json. Poucas gravações de cada, para caber na memória."""
+    j = json.load(open(os.path.join(site, "sounds.json"))); sai = {}
+    def ev(e, n):
+        v = []
+        for q in j.get(e, {}).get("sounds", []): v += ev(q["name"].split(":")[-1], n) if isinstance(q, dict) and q.get("type") == "event" else [(q["name"] if isinstance(q, dict) else q).split(":")[-1]]
+        return v[:n]
+    for m in nomes[8:]:
+        k = m if any(e.startswith("entity.%s." % m) for e in j) else OUTRO.get(m, m); k2 = OUTRO.get(m, m)
+        for fim, es, n in (("", ["ambient", "ambient_land", "idle", "idle_air", "ambient_water", "ambient_without_item", "loop"], 3), ("_dor", ["hurt", "hurt_land"], 2), ("_morre", ["death", "death_land"], 1), ("_raiva", [RAIVA.get(m, "angry")], 1), ("_pulo", ["jump"], 2)):
+            v = next((v for q in (k, k2) for e in es if (v := ev("entity.%s.%s" % (q, e), n))), [])
+            if v: sai[m + fim] = v
+    return sai
 def cifra(tmp, chave, dado, taxa):
     """RIFF ou caminho para (amostras, ADPCM)."""
     f = dado
@@ -45,12 +61,19 @@ def main():
             for i, c in enumerate(k):
                 if c not in feito: feito[c] = ex.submit(cifra, tmp, c, c if "/" in de else b[c], TAXA)
                 lista.append((nome if len(k) == 1 else "%s.%d" % (nome, i + 1), c, vel))
+        if os.environ.get("SITE"):
+            t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../jogo/src/mobs.rs")).read(); nomes = re.findall(r'"(\w+)"', re.search(r"NOMES: \[&str; \d+\] = \[(.*?)\]", t, re.S).group(1)); achou = sons_do_site(os.environ["SITE"], nomes); print("sem voz:", [n for n in nomes[8:] if n not in achou])
+            for nome, v in achou.items():
+                v = [f for f in (os.path.join(os.environ["SITE"], "sounds", a + ".ogg") for a in v) if os.path.isfile(f)]
+                for i, c in enumerate(v):
+                    if c not in feito: feito[c] = ex.submit(cifra, tmp, c, c, TAXA_MOB)
+                    lista.append((nome if len(v) == 1 else "%s.%d" % (nome, i + 1), c, TAXA_MOB / TAXA))
         ini = 8 + 36 * len(lista); dados = bytearray(); onde = {}; cab = b"U3S1" + struct.pack(">I", len(lista))
         for nome, c, vel in lista:
             if c not in onde: n, a = feito[c].result(); onde[c] = (n, ini + len(dados)); dados += a
-            n, o = onde[c]; assert len(nome) < 24; cab += nome.encode().ljust(24, b"\0") + struct.pack(">III", min(int(TAXA * vel), 48000), n, o)
+            n, o = onde[c]; assert len(nome) < 24; cab += nome.encode().ljust(24, b"\0") + struct.pack(">III", min(round(TAXA * vel), 48000), n, o)
         open(os.path.join(sai, "ultra360_sons.bin"), "wb").write(cab + dados); print("%d sons, %d KiB" % (len(lista), (len(cab) + len(dados)) // 1024))
         m = list(banco(os.path.join(res, "audio/streamed.xwb")))[:MUSICAS]
         for i, r in enumerate(ex.map(lambda e: cifra(tmp, "musica" + e[0], e[1], TAXA_MUSICA), m)): open(os.path.join(sai, "ultra360_musica_%02d.bin" % i), "wb").write(b"U3M1" + struct.pack(">II", TAXA_MUSICA, r[0]) + r[1])
         print("%d músicas" % len(m))
-main()
+if __name__ == "__main__": main()

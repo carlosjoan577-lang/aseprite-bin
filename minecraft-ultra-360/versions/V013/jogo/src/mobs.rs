@@ -36,6 +36,7 @@ struct Anim { volta: u32, fim: f32, tempo: Option<u32>, peso: u32, limpa: bool, 
 type Toca = (u32, usize, u32);
 struct Estado { toca: Vec<Toca>, sai: Vec<(usize, u32)>, entra: u32, deixa: u32 }
 struct Controle { ini: usize, estados: Vec<Estado> }
+#[derive(Default)]
 pub struct Modelo { nvars: usize, nossos: usize, braco: usize, ini: u32, pre: u32, esc: [u32; 3], geos: Vec<Geo>, peles: Vec<[f32; 4]>, camadas: Vec<Camada>, anims: Vec<Anim>, ctls: Vec<Controle>, toca: Vec<Toca> }
 pub struct Especie { pub nome: String, pub variantes: u32, pub fases: [Option<Fase>; 4], pub saques: Vec<Saque>, pub corpo: Modelo }
 impl core::fmt::Debug for Especie { fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result { f.write_str(&self.nome) } }
@@ -186,6 +187,12 @@ fn cubo(q: &Cubo, m: &Mat4, mais: f32, pele: [f32; 4], folha: [f32; 2], luz: f32
         let u = q.uv[f]; let (l, a) = (u[2] - u[0], u[3] - u[1]); if l == 0.0 || a == 0.0 || (0..3).any(|i| chato[i] && i != [1, 1, 2, 2, 0, 0][f]) { continue; } let s = if brilha { 1.0 } else { SOMBRA[[1, 0, 2, 3, 4, 5][f]].max(0.55) * luz }; let k = cor(escurece(tinge, s)); let e = [0.02 * l.signum(), 0.02 * a.signum()];
         for q in c { let [x, y, z] = q.map(|v| v as f32); let s1 = match f { 3 => 1.0 - x, 4 => 1.0 - z, 5 => z, _ => x }; let t = if f < 2 { 1.0 - z } else { y }; v.push(Vert { p: ponta[(q[0] | q[1] << 1 | q[2] << 2) as usize], uv: [(pele[0] + (u[0] + e[0] + s1 * (l - 2.0 * e[0])) * pele[2]) / folha[0], (pele[1] + (u[1] + e[1] + t * (a - 2.0 * e[1])) * pele[3]) / folha[1]], c: k }); }
     }
+}
+/// Pacote só com comportamento, para os testes que não podem trazer o do jogador.
+#[cfg(test)]
+pub fn de_teste(muda: impl Fn(&str, &mut Especie)) -> Mobs {
+    let esp = NOMES.iter().enumerate().map(|(i, n)| { let mut e = Especie { nome: (*n).into(), variantes: 1, fases: [Some(Fase { larg: 0.6, alt: 0.9, vida: 10.0, vel: 0.25, ataque: 3.0, alcance: 16.0, escala: 1.0, familia: if (4..8).contains(&i) { 2 } else { 0 }, ..Default::default() }), None, None, None], saques: Vec::new(), corpo: Modelo::default() }; muda(n, &mut e); e }).collect();
+    Mobs { cod: Vec::new(), esp, biomas: Default::default(), folha: [1.0; 2] }
 }
 #[cfg(test)]
 mod testes {
