@@ -30,6 +30,8 @@ pub fn bloco(r: &Registro, s: Estado, m: &Mat4, clarao: f32, v: &mut Vec<Vert>) 
 pub struct Mascara(Vec<[u16; 16]>);
 impl Mascara {
     pub fn nova(atlas: &[u32]) -> Self { Self((0..atlas.len() / 256).map(|t| core::array::from_fn(|y| (0..16).filter(|x| atlas[(t / 32 * 16 + y) * 512 + t % 32 * 16 + x] >> 24 > 127).fold(0, |m, x| m | 1 << x))).collect()) }
+    /// Troca uma célula por uma figura de 16 por 16.
+    pub fn poe(&mut self, t: u16, px: &[u32]) { if let Some(m) = self.0.get_mut(usize::from(t)) { *m = core::array::from_fn(|y| (0..16).filter(|x| px.get(y * 16 + x).is_some_and(|c| c >> 24 > 127)).fold(0, |m, x| m | 1 << x)); } }
     fn tem(&self, t: u16, x: i32, y: i32) -> bool { (0..16).contains(&x) && (0..16).contains(&y) && self.0[t as usize][y as usize] >> x & 1 != 0 }
     /// Desenho em pé, de 0 a 1 em x e y, com 1/16 de espessura no meio de z.
     pub fn item(&self, t: u16, c: u32, m: &Mat4, clarao: f32, v: &mut Vec<Vert>) {

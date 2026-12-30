@@ -8,9 +8,9 @@ pub const FEITO_MONSTRO: u32 = 1 << 0;
 pub const FEITOS: [(&str, &str, u16, &[u16]); 12] = [("Caçador de monstros", "Derrote um monstro", 276, &[]), ("Madeira!", "Pegue um tronco de árvore", 17, &[17, 162]), ("Mãos à obra", "Tenha uma bancada de trabalho", 58, &[58]), ("Hora de minerar", "Faça uma picareta de madeira", 270, &[270]), ("Ficando melhor", "Faça uma picareta de pedra", 274, &[274]), ("Assunto quente", "Tenha uma fornalha", 61, &[61]),
     ("Adquirindo ferragens", "Derreta um lingote de ferro", 265, &[265]), ("Padeiro", "Faça um pão", 297, &[297]), ("Diamantes!", "Consiga um diamante", 264, &[264]), ("Hora do combate", "Tenha uma espada", 268, &[268, 272, 267, 283, 276]), ("Cobrindo-se", "Vista uma peça de armadura", 307, &[]), ("Bons sonhos", "Durma em uma cama", 355, &[])];
 pub const FEITO_VESTIU: u32 = 1 << 10; pub const FEITO_DORMIU: u32 = 1 << 11;
-/// Um mod que o jogo conhece. `pronto`: já está dentro deste XEX.
-pub struct Mod { pub nome: &'static str, pub para: &'static str, pub sobre: &'static str, pub pronto: bool }
-pub const MODS: [Mod; 2] = [Mod { nome: "FNaF Universe", para: "Forge 1.12.2", sobre: "84 blocos, 40 máquinas e 55 criaturas", pronto: false }, Mod { nome: "Bookworm", para: "Forge 1.12.2", sobre: "Biblioteca que o FNaF Universe usa", pronto: false }];
+/// Um mod que o jogo conhece. Só dá para ligar o que tem pacote na pasta do jogo.
+pub struct Mod { pub nome: &'static str, pub para: &'static str, pub sobre: &'static str }
+pub const MODS: [Mod; 2] = [Mod { nome: "FNaF Universe", para: "Forge 1.12.2", sobre: "53 animatrônicos, 43 blocos e 2 itens" }, Mod { nome: "Bookworm", para: "Forge 1.12.2", sobre: "Biblioteca do FNaF Universe, no mesmo pacote" }];
 const FRASES: [&str; 14] = ["Faça um mundo mais feliz!", "Feito do zero!", "Roda no Xbox 360!", "Agora com cerejeiras!", "Cuidado com o creeper!", "Cem por cento quadrado!", "Também tem mods!", "Não cave para baixo!", "Criado em Rust!", "Sem JVM!", "Vacas dão leite!", "Leve uma tocha!", "Diamantes lá no fundo!", "Bom dia, minerador!"];
 /// Folha do menu, como `tools/pacote_menus.py` monta: painel das skins, abas trocadas, logotipo, botões e seta.
 pub const T_MENU: i32 = 5; pub const T_INTRO: i32 = 6; /// Peles dos mobs do pacote
@@ -34,12 +34,14 @@ pub fn linhas(s: &Sessao) -> Vec<(String, bool)> {
         Pagina::Mundos => s.mundos.iter().enumerate().map(|(i, m)| (m.map_or_else(|| format!("Mundo {}: criar novo", i + 1), |m| format!("Mundo {}: {}, dia {}", i + 1, if m.criativo { "criativo" } else { "sobrevivência" }, m.dias + 1)), true)).collect(),
         Pagina::Criar => vec![("Criar mundo".into(), true), (format!("Modo de jogo: {}", if s.novo.0 { "Criativo" } else { "Sobrevivência" }), true), (format!("Dificuldade: {}", DIFICULDADES[s.novo.1 as usize & 3]), true), (format!("Semente: {}", s.novo.2), true)],
         Pagina::Apagar => t(&["Não, voltar", "Sim, apagar para sempre"]),
-        Pagina::Mods => MODS.iter().enumerate().map(|(i, m)| (format!("{}: {}", m.nome, if !m.pronto { "ainda não incluído" } else if s.mods >> i & 1 != 0 { "ligado" } else { "desligado" }), m.pronto)).collect(),
+        Pagina::Mods => MODS.iter().enumerate().map(|(i, m)| (format!("{}: {}", m.nome, if !s.pacotes[i] { "falta o pacote" } else if s.mods >> i & 1 != 0 { "ligado" } else { "desligado" }), s.pacotes[i])).collect(),
         Pagina::Opcoes => { let mut v = t(&["Controles e câmera", "Teste do controle", "Testes do sistema"]); v.push((format!("Mostrar desempenho: {}", if s.medidas { "sim" } else { "não" }), true)); if s.no_mundo { v.push((format!("Dificuldade: {}", DIFICULDADES[s.jogo.dificuldade as usize & 3]), true)); } v }
         Pagina::Pausa => t(&["Voltar ao jogo", "Conquistas", "Ajuda e Opções", "Salvar e sair para o título"]), Pagina::Skins => s.skins.lista().iter().map(|k| (k.nome.clone(), true)).collect(), _ => Vec::new(),
     }
 }
 impl Sessao {
+    /// Liga ou desliga um mod. O FNaF Universe precisa do Bookworm: ligar um traz o outro, desligar o Bookworm leva os dois.
+    fn troca_mod(&mut self, i: usize) { self.mods = match (i, self.mods >> i & 1) { (0, 0) => 3, (0, _) => self.mods & !1, (_, 0) => self.mods | 2, _ => 0 }; self.eventos.push(format!("mods ligados: {}", MODS.iter().enumerate().filter(|m| self.mods >> m.0 & 1 != 0).map(|m| m.1.nome).collect::<Vec<_>>().join(", "))); }
     /// Põe a seta na skin em uso, se ela estiver nesta aba.
     fn acha_em_uso(&mut self) { let soma = self.skins.ativa.soma; self.selecao = self.skins.lista().iter().position(|k| k.soma == soma).unwrap_or(0); }
     fn clique(&mut self) { self.jogo.sons.push(crate::som::Pedido { nome: "clique".into(), pos: None, vol: 0.25, tom: 1.0 }); }
@@ -63,7 +65,7 @@ impl Sessao {
             (Pagina::Titulo, 0) => self.vai(Pagina::Mundos), (Pagina::Titulo, 1) => self.vai(Pagina::Servidores), (Pagina::Titulo, 2) => self.vai(Pagina::Mods), (Pagina::Titulo, 3) | (Pagina::Pausa, 1) => self.vai(Pagina::Conquistas), (Pagina::Titulo, 4) | (Pagina::Pausa, 2) => self.vai(Pagina::Opcoes), (Pagina::Titulo, 5) => self.vai(Pagina::Amigos), (Pagina::Titulo, 6) => self.sair = true, (Pagina::Titulo, _) => self.vai(Pagina::Skins),
             (Pagina::Mundos, i) => { self.vaga_mundo = i; if self.mundos[i].is_some() { self.pedido = Some(Pedido::Abre(i)); } else { self.novo.2 = if self.aberturas == 1 && i == 0 { 360 } else { self.ms.wrapping_mul(2_654_435_761).rem_euclid(1_000_000) }; self.vai(Pagina::Criar); } }
             (Pagina::Criar, 0) => self.pedido = Some(Pedido::Cria { vaga: self.vaga_mundo, semente: self.novo.2, criativo: self.novo.0, dificuldade: self.novo.1 }), (Pagina::Criar, 1) => self.novo.0 ^= true, (Pagina::Criar, 2) => self.novo.1 = (self.novo.1 + 1) % 4, (Pagina::Criar, _) => self.novo.2 = (self.novo.2 * 31 + 17) % 1_000_000,
-            (Pagina::Apagar, 1) => { self.pedido = Some(Pedido::Apaga(self.vaga_mundo)); self.mundos[self.vaga_mundo] = None; self.vai(Pagina::Mundos); } (Pagina::Apagar, _) => self.vai(Pagina::Mundos), (Pagina::Mods, i) => { self.mods ^= 1 << i; self.muda_depois(); } (Pagina::Skins, i) => if self.skins.usa(i) { self.clique(); self.eventos.push(format!("skin em uso: {}", self.skins.ativa.nome)); }
+            (Pagina::Apagar, 1) => { self.pedido = Some(Pedido::Apaga(self.vaga_mundo)); self.mundos[self.vaga_mundo] = None; self.vai(Pagina::Mundos); } (Pagina::Apagar, _) => self.vai(Pagina::Mundos), (Pagina::Mods, i) => { self.troca_mod(i); self.clique(); self.muda_depois(); } (Pagina::Skins, i) => if self.skins.usa(i) { self.clique(); self.eventos.push(format!("skin em uso: {}", self.skins.ativa.nome)); }
             (Pagina::Opcoes, 0) => self.vai(Pagina::Ajustes), (Pagina::Opcoes, 1) => self.vai(Pagina::Controle), (Pagina::Opcoes, 2) => self.vai(Pagina::Testes), (Pagina::Opcoes, 3) => { self.medidas ^= true; self.muda_depois(); } (Pagina::Opcoes, _) => self.jogo.dificuldade = (self.jogo.dificuldade + 1) % 4,
             (Pagina::Pausa, 0) => self.vai(Pagina::Mover), (Pagina::Pausa, _) => self.pedido = Some(Pedido::Volta), _ => {}
         }

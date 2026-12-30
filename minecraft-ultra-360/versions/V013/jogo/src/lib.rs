@@ -13,6 +13,7 @@ mod gpu;
 pub mod cena;
 pub mod gpu_medida;
 pub mod bichos;
+pub mod fnaf;
 pub mod biomas;
 pub mod blocos;
 pub mod formas;

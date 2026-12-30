@@ -1,5 +1,5 @@
 //! Mobs do pacote externo `ultra360_mobs.bin`: leitura, máquina de expressões, animação e malha. Sem o pacote só existem as oito criaturas de sempre.
-use crate::{cena::{CANTOS, SOMBRA}, gui::{Vert, cor}, mat4::{Mat4, UM, aplica, escala, gira, move_por, vezes}, modelo::escurece};
+use crate::{bichos::Tipo, cena::{CANTOS, SOMBRA}, gui::{Vert, cor}, mat4::{Mat4, UM, aplica, escala, gira, move_por, vezes}, modelo::escurece};
 use alloc::{boxed::Box, collections::BTreeMap, string::String, vec, vec::Vec};
 /// O que as expressões perguntam, na ordem de `QUERIES` em tools/molang.py.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,8 +25,9 @@ impl Fase { pub fn tem(&self, m: u32) -> bool { self.marcas & m != 0 } }
 pub const NAO_QUEIMA: u32 = 1; pub const QUEIMA_NO_SOL: u32 = 2; pub const ESCALA_PAREDE: u32 = 4; pub const MONTAVEL: u32 = 1 << 8;
 #[derive(Clone, Copy, Debug)]
 pub struct Saque { pub i: (u16, u16), pub de: u8, pub a: u8, pub chance: f32, pub assado: (u16, u16) }
-struct Cubo { o: [f32; 3], t: [f32; 3], infla: f32, p: [f32; 3], r: [f32; 3], uv: [[f32; 4]; 6] }
-struct Osso { n: usize, pai: usize, p: [f32; 3], r: [f32; 3], cubos: Vec<Cubo> }
+/// `m` é o giro próprio, já pronto.
+pub(crate) struct Cubo { o: [f32; 3], t: [f32; 3], infla: f32, m: Option<Mat4>, uv: [[f32; 4]; 6] }
+pub(crate) struct Osso { n: usize, pai: usize, p: [f32; 3], r: [f32; 3], cubos: Vec<Cubo> }
 struct Geo { tam: [f32; 2], ossos: Vec<Osso> }
 struct Camada { se: u32, geo: u32, pele: u32, marcas: u32, ve: Vec<(u32, Vec<u32>)> }
 struct Chave { t: f32, curva: bool, a: [u32; 3], b: [u32; 3] }
@@ -45,15 +46,16 @@ impl core::fmt::Debug for Especie { fn fmt(&self, f: &mut core::fmt::Formatter<'
 pub struct Nasce { pub classe: u8, pub mob: u8, pub peso: u32, pub de: u8, pub a: u8 }
 pub struct Mobs { cod: Vec<u32>, pub esp: Vec<Especie>, /// Por bioma: clima (1 temperado, 2 quente, 3 frio) e quem nasce
     pub biomas: BTreeMap<u8, (u8, Vec<Nasce>)>, folha: [f32; 2] }
-struct Le<'a> { d: &'a [u32], i: usize, ok: bool }
+pub(crate) struct Le<'a> { d: &'a [u32], pub(crate) i: usize, pub(crate) ok: bool }
+impl<'a> Le<'a> { pub(crate) fn novo(d: &'a [u32]) -> Self { Self { d, i: 0, ok: true } } }
 impl Le<'_> {
-    fn i(&mut self) -> u32 { let v = self.d.get(self.i).copied(); self.i += 1; self.ok &= v.is_some(); v.unwrap_or(0) }
-    fn n(&mut self, max: usize) -> usize { let v = self.i() as usize; if v > max { self.ok = false; 0 } else { v } }
+    pub(crate) fn i(&mut self) -> u32 { let v = self.d.get(self.i).copied(); self.i += 1; self.ok &= v.is_some(); v.unwrap_or(0) }
+    pub(crate) fn n(&mut self, max: usize) -> usize { let v = self.i() as usize; if v > max { self.ok = false; 0 } else { v } }
     fn f(&mut self) -> f32 { let v = f32::from_bits(self.i()); if v.is_finite() { v } else { self.ok = false; 0.0 } }
-    fn fs<const N: usize>(&mut self) -> [f32; N] { core::array::from_fn(|_| self.f()) }
-    fn is<const N: usize>(&mut self) -> [u32; N] { core::array::from_fn(|_| self.i()) }
+    pub(crate) fn fs<const N: usize>(&mut self) -> [f32; N] { core::array::from_fn(|_| self.f()) }
+    pub(crate) fn is<const N: usize>(&mut self) -> [u32; N] { core::array::from_fn(|_| self.i()) }
     fn item(&mut self) -> (u16, u16) { let v = self.i(); ((v >> 16) as u16, v as u16) }
-    fn lista<T>(&mut self, max: usize, mut f: impl FnMut(&mut Self) -> T) -> Vec<T> { let n = self.n(max); let mut v = Vec::with_capacity(n); for _ in 0..n { if !self.ok { break; } v.push(f(self)); } v }
+    pub(crate) fn lista<T>(&mut self, max: usize, mut f: impl FnMut(&mut Self) -> T) -> Vec<T> { let n = self.n(max); let mut v = Vec::with_capacity(n); for _ in 0..n { if !self.ok { break; } v.push(f(self)); } v }
     fn largo(&mut self) -> u64 { let a = self.i(); u64::from(a) << 32 | u64::from(self.i()) }
     fn toca(&mut self) -> Vec<Toca> { self.lista(256, |l| (l.i(), l.i() as usize, l.i())) }
     fn fase(&mut self) -> Option<Fase> {
@@ -61,9 +63,11 @@ impl Le<'_> {
         Some(Fase { larg: v[0], alt: v[1], vida: v[2].max(1.0), vel: v[3], ataque: v[4], alcance: v[5], escala: v[6], firme: v[7], na_agua: v[8], no_ar: v[9], marcas: self.i(), meio: self.i() as u8, jeito: self.i() as u8, familia: self.largo(), cria: self.lista(16, Self::item), doma: self.lista(16, Self::item), chance: self.f(),
             metas: self.lista(96, |l| Meta { prio: l.i() as u8, tipo: l.i() as u8, v: l.f(), d: l.f(), a: l.f(), b: l.f(), sim: l.largo(), nao: l.largo(), itens: l.lista(16, Self::item) }) })
     }
+    pub(crate) fn ossos(&mut self) -> Vec<Osso> { self.lista(256, |l| Osso { n: l.i() as usize, pai: l.i() as usize, p: l.fs(), r: l.fs(), cubos: l.lista(2048, |l| { let (o, t, infla, p, r) = (l.fs(), l.fs(), l.f(), l.fs::<3>(), l.fs()); Cubo { o, t, infla, m: (r != [0.0; 3]).then(|| vezes(&move_por(p), &vezes(&giro(r), &move_por(p.map(|x| -x))))), uv: core::array::from_fn(|_| l.fs()) } }) }) }
+    pub(crate) fn especie(&mut self) -> Especie { let r = self; let n: Vec<u8> = r.is::<6>().iter().flat_map(|v| v.to_be_bytes()).take_while(|b| *b != 0).collect(); let fim = r.i() as usize; let fim = r.i + fim; let e = Especie { nome: String::from_utf8(n).unwrap_or_default(), variantes: r.i().max(1), fases: core::array::from_fn(|_| r.fase()), saques: r.lista(64, |r| Saque { i: r.item(), de: r.i() as u8, a: r.i() as u8, chance: r.f(), assado: r.item() }), corpo: r.modelo() }; r.ok &= r.i == fim && e.fases[0].is_some(); e }
     fn modelo(&mut self) -> Modelo {
         let c: [u32; 8] = self.is(); let (nvars, nossos) = (c[0] as usize, c[1] as usize); self.ok &= nvars < 512 && nossos < 256;
-        let geos = self.lista(64, |l| Geo { tam: l.fs(), ossos: l.lista(256, |l| Osso { n: l.i() as usize, pai: l.i() as usize, p: l.fs(), r: l.fs(), cubos: l.lista(256, |l| Cubo { o: l.fs(), t: l.fs(), infla: l.f(), p: l.fs(), r: l.fs(), uv: core::array::from_fn(|_| l.fs()) }) }) });
+        let geos = self.lista(64, |l| Geo { tam: l.fs(), ossos: l.ossos() });
         let peles = self.lista(256, |l| l.is::<4>().map(|v| v as f32)); let camadas = self.lista(32, |l| Camada { se: l.i(), geo: l.i(), pele: l.i(), marcas: l.i(), ve: l.lista(128, |l| (l.i(), l.lista(256, Self::i))) });
         let anims = self.lista(512, |l| Anim { volta: l.i(), fim: l.f(), tempo: Some(l.i()).filter(|v| *v != !0), peso: l.i(), limpa: l.i() != 0, canais: l.lista(1024, |l| Canal { osso: l.i() as usize, c: l.i(), chaves: l.lista(1024, |l| Chave { t: l.f(), curva: l.i() != 0, a: l.is(), b: l.is() }) }) });
         let ctls = self.lista(256, |l| Controle { ini: l.i() as usize, estados: l.lista(64, |l| Estado { toca: l.toca(), sai: l.lista(64, |l| (l.i() as usize, l.i())), entra: l.i(), deixa: l.i() }) }); let toca = self.toca(); let (na, nc) = (anims.len(), ctls.len());
@@ -75,15 +79,26 @@ impl Le<'_> {
 }
 /// Quantas espécies o jogo conhece, na ordem do empacotador; as oito primeiras são as de sempre.
 pub const NOMES: [&str; 85] = ["sheep", "cow", "pig", "chicken", "zombie", "skeleton", "creeper", "spider", "allay", "armadillo", "axolotl", "bat", "bee", "blaze", "bogged", "breeze", "camel", "camel_husk", "cat", "cave_spider", "cod", "copper_golem", "creaking", "dolphin", "donkey", "drowned", "enderman", "endermite", "evoker", "fox", "frog", "ghast", "glow_squid", "goat", "guardian", "happy_ghast", "hoglin", "horse", "husk", "iron_golem", "llama", "magma_cube", "mooshroom", "mule", "nautilus", "ocelot", "panda", "parched", "parrot", "phantom", "piglin", "piglin_brute", "pillager", "polar_bear", "pufferfish", "rabbit", "ravager", "salmon", "shulker", "silverfish", "skeleton_horse", "slime", "sniffer", "snow_golem", "squid", "stray", "strider", "sulfur_cube", "tadpole", "tropical_fish", "turtle", "vex", "villager", "vindicator", "wandering_trader", "warden", "witch", "wither_skeleton", "wolf", "zoglin", "zombie_horse", "zombie_nautilus", "zombie_villager", "zombified_piglin", "frostbite"];
+/// Confere o começo de um pacote e devolve o código, os dados, onde começa a folha, a largura e a altura dela.
+pub(crate) fn cabeca(d: &[u8], marca: &[u8; 4]) -> Option<(Vec<u32>, Vec<u32>, usize, u32, u32)> {
+    let u = |i: usize| d.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])); if d.get(..4)? != marca || u(4)? != crate::salvo::crc(&[&d[8..]]) { return None; }
+    let (l, a, nc, nd) = (u(8)?, u(12)?, u(16)? as usize, u(20)? as usize); if l > 4096 || a > 4096 || nc > 1 << 20 || nd > 1 << 22 || d.len() != 24 + (nc + nd + (l * a) as usize) * 4 { return None; }
+    let p = |i: usize, n: usize| d[i..i + n * 4].chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect::<Vec<u32>>(); Some((p(24, nc), p(24 + nc * 4, nd), 24 + (nc + nd) * 4, l, a))
+}
 /// Lê o pacote. Devolve os mobs e onde começam os pontos da folha (ARGB), com largura e altura dela.
 pub fn abre(d: &[u8]) -> Option<(Mobs, usize, u32, u32)> {
-    let u = |i: usize| d.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])); if d.get(..4)? != b"U3B1" || u(4)? != crate::salvo::crc(&[&d[8..]]) { return None; }
-    let (l, a, nc, nd) = (u(8)?, u(12)?, u(16)? as usize, u(20)? as usize); if l > 4096 || a > 4096 || nc > 1 << 20 || nd > 1 << 22 || d.len() != 24 + (nc + nd + (l * a) as usize) * 4 { return None; }
-    let p = |i: usize, n: usize| d[i..i + n * 4].chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect::<Vec<u32>>(); let cod = p(24, nc); let dados = p(24 + nc * 4, nd); let mut r = Le { d: &dados, i: 0, ok: true };
+    let (cod, dados, ini, l, a) = cabeca(d, b"U3B1")?; let mut r = Le::novo(&dados);
     let biomas = r.lista(256, |r| (r.i() as u8, (r.i() as u8, r.lista(128, |r| { let v: [u32; 5] = r.is(); Nasce { classe: v[0] as u8, mob: v[1] as u8, peso: v[2], de: v[3] as u8, a: v[4] as u8 } })))).into_iter().collect();
-    let esp = r.lista(NOMES.len(), |r| { let n: Vec<u8> = r.is::<6>().iter().flat_map(|v| v.to_be_bytes()).take_while(|b| *b != 0).collect(); let fim = r.i() as usize; let fim = r.i + fim; let e = Especie { nome: String::from_utf8(n).unwrap_or_default(), variantes: r.i().max(1), fases: core::array::from_fn(|_| r.fase()), saques: r.lista(64, |r| Saque { i: r.item(), de: r.i() as u8, a: r.i() as u8, chance: r.f(), assado: r.item() }), corpo: r.modelo() }; r.ok &= r.i == fim && e.fases[0].is_some(); e });
-    (r.ok && r.i == nd && esp.len() == NOMES.len() && esp.iter().zip(NOMES).all(|(e, n)| e.nome == n)).then_some((Mobs { cod, esp, biomas, folha: [l as f32, a as f32] }, 24 + (nc + nd) * 4, l, a))
+    let esp = r.lista(NOMES.len(), Le::especie);
+    (r.ok && r.i == dados.len() && esp.len() == NOMES.len() && esp.iter().zip(NOMES).all(|(e, n)| e.nome == n)).then_some((Mobs { cod, esp, biomas, folha: [l as f32, a as f32] }, ini, l, a))
 }
+/// A espécie `n`, deste pacote ou do mod ligado. Número sem dono vira o primeiro mob.
+impl Mobs { pub fn de(&'static self, n: Tipo) -> &'static Especie { let k = usize::from(n.0); self.esp.get(k).or_else(|| crate::fnaf::fnaf()?.esp.get(k - NOMES.len())).unwrap_or(&self.esp[0]) } }
+/// De onde o desenho tira as expressões e a folha.
+#[derive(Clone, Copy)]
+pub struct Fonte<'a> { pub cod: &'a [u32], pub folha: [f32; 2], pub esp: &'a Especie, /// Caixa menor que isto, em 1/16, não aparece desta distância
+    pub minimo: f32 }
+impl Mobs { pub fn fonte(&'static self, n: Tipo, minimo: f32) -> Fonte<'static> { match crate::fnaf::fnaf().filter(|_| usize::from(n.0) >= NOMES.len()) { Some(f) => Fonte { cod: &f.cod, folha: f.folha, esp: self.de(n), minimo }, None => Fonte { cod: &self.cod, folha: self.folha, esp: self.de(n), minimo: 0.0 } } } }
 #[cfg(not(test))]
 static MOBS: core::sync::atomic::AtomicPtr<Mobs> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
 #[cfg(not(test))]
@@ -159,10 +174,10 @@ impl Palco<'_> {
 fn giro(r: [f32; 3]) -> Mat4 { let mut m = UM; for e in [2, 1, 0] { if r[e] != 0.0 { m = vezes(&m, &gira(e, r[e].to_radians())); } } m }
 /// Desenha o mob `n`. `base` leva do corpo (1/16, y para baixo, 24 é o chão) ao mundo, sem a escala do modelo. Devolve onde fica o item da mão.
 #[allow(clippy::too_many_arguments)]
-pub fn desenha(mobs: &Mobs, n: usize, q: &mut Dados, est: &mut Anima, [golpe, estado]: [f32; 2], base: impl Fn([f32; 3]) -> Mat4, luz: f32, tinge: u32, v: &mut Vec<Vert>, claro: &mut Vec<Vert>) -> Option<Mat4> {
-    let m = &mobs.esp.get(n)?.corpo; let Anima { v: vars, t, acabou, ctl, r, relogio, .. } = est; let novo = vars.len() != m.nvars || t.len() != m.anims.len(); if novo { *vars = vec![f32::NAN; m.nvars]; *t = vec![0.0; m.anims.len()]; *acabou = vec![false; m.anims.len()]; *ctl = vec![(usize::MAX, 0.0); m.ctls.len()]; *r |= 1; *relogio = q[C::LifeTime as usize]; }
+pub fn desenha(fonte: Fonte, q: &mut Dados, est: &mut Anima, [golpe, estado]: [f32; 2], base: impl Fn([f32; 3]) -> Mat4, luz: f32, tinge: u32, v: &mut Vec<Vert>, claro: &mut Vec<Vert>) -> Option<Mat4> {
+    let m = &fonte.esp.corpo; let Anima { v: vars, t, acabou, ctl, r, relogio, .. } = est; let novo = vars.len() != m.nvars || t.len() != m.anims.len(); if novo { *vars = vec![f32::NAN; m.nvars]; *t = vec![0.0; m.anims.len()]; *acabou = vec![false; m.anims.len()]; *ctl = vec![(usize::MAX, 0.0); m.ctls.len()]; *r |= 1; *relogio = q[C::LifeTime as usize]; }
     let dt = (q[C::LifeTime as usize] - *relogio).clamp(0.0, 0.25); *relogio = q[C::LifeTime as usize]; q[C::DeltaTime as usize] = dt; if let [a, _, b, ..] = &mut vars[..] { *a = golpe; *b = estado; }
-    let mut c = Conta { cod: &mobs.cod, q, v: vars, r }; if novo { c.vale(m.ini, 0.0); } c.vale(m.pre, 0.0);
+    let mut c = Conta { cod: fonte.cod, q, v: vars, r }; if novo { c.vale(m.ini, 0.0); } c.vale(m.pre, 0.0);
     let ativas: Vec<(&Camada, usize)> = m.camadas.iter().filter_map(|k| (c.vale(k.se, 0.0) != 0.0).then(|| (k, (c.vale(k.geo, 0.0).max(0.0) as usize).min(m.geos.len() - 1)))).collect(); let (mut rest, mut lugar) = (vec![[0.0; 3]; m.nossos], vec![[0.0; 3]; m.nossos]); if let Some(a) = ativas.first() { let l = &m.geos[a.1].ossos; for o in l { rest[o.n] = o.r; let q = l.get(o.pai).map_or([0.0; 3], |p| p.p); lugar[o.n] = [o.p[0] - q[0], q[1] - o.p[1], o.p[2] - q[2]]; } }
     let mut p = Palco { m, c, t, acabou, ctl, pose: Pose { rot: vec![[0.0; 3]; m.nossos], pos: vec![[0.0; 3]; m.nossos], esc: vec![[1.0; 3]; m.nossos], solto: vec![false; m.nossos] }, base: rest, lugar, dt }; p.toca(&m.toca, 1.0, 0);
     let Palco { mut c, pose, .. } = p; let mundo = base(m.esc.map(|e| c.vale(e, 1.0))); let mut mao = None;
@@ -176,17 +191,22 @@ pub fn desenha(mobs: &Mobs, n: usize, q: &mut Dados, est: &mut Anima, [golpe, es
             a = vezes(&a, &giro(core::array::from_fn(|i| o.r[i] + r[i]))); if e != [1.0; 3] { a = vezes(&a, &escala(e)); } let a = vezes(&a, &move_por(o.p.map(|x| -x))); if o.n == m.braco && mao.is_none() { mao = Some(vezes(&a, &move_por(o.p))); } ms.push(a);
         }
         let para = if k.marcas & 4 != 0 { &mut *claro } else { &mut *v }; let (uf, vf) = (pele[2] / g.tam[0], pele[3] / g.tam[1]); let luz = if k.marcas & 1 != 0 { 1.0 } else { luz };
-        for (o, (a, ve)) in g.ossos.iter().zip(ms.iter().zip(&ve)) { if *ve { for q in &o.cubos { cubo(q, a, 0.0, [pele[0], pele[1], uf, vf], mobs.folha, luz, k.marcas & 1 != 0, tinge, para); } } }
+        for (o, (a, ve)) in g.ossos.iter().zip(ms.iter().zip(&ve)) { if *ve { for q in &o.cubos { if fonte.minimo > 0.0 && q.t.iter().all(|t| *t < fonte.minimo) { continue; } cubo(q, a, [pele[0], pele[1], uf, vf], fonte.folha, luz, k.marcas & 1 != 0, tinge, para); } } }
     } mao
 }
 #[allow(clippy::too_many_arguments)]
-fn cubo(q: &Cubo, m: &Mat4, mais: f32, pele: [f32; 4], folha: [f32; 2], luz: f32, brilha: bool, tinge: u32, v: &mut Vec<Vert>) {
-    let m = if q.r == [0.0; 3] { *m } else { vezes(m, &vezes(&move_por(q.p), &vezes(&giro(q.r), &move_por(q.p.map(|x| -x))))) }; let inf = q.infla + mais; let chato: [bool; 3] = core::array::from_fn(|i| q.t[i] + 2.0 * inf < 0.001);
+fn cubo(q: &Cubo, m: &Mat4, pele: [f32; 4], folha: [f32; 2], luz: f32, brilha: bool, tinge: u32, v: &mut Vec<Vert>) {
+    let m = q.m.map_or(*m, |g| vezes(m, &g)); let inf = q.infla; let chato: [bool; 3] = core::array::from_fn(|i| q.t[i] + 2.0 * inf < 0.001);
     let ponta: [[f32; 3]; 8] = core::array::from_fn(|n| { let r = aplica(&m, core::array::from_fn(|i| q.o[i] - inf + if n >> i & 1 == 1 { q.t[i] + 2.0 * inf } else { 0.0 })); [r[0], r[1], r[2]] });
     for (f, c) in CANTOS.iter().enumerate() {
         let u = q.uv[f]; let (l, a) = (u[2] - u[0], u[3] - u[1]); if l == 0.0 || a == 0.0 || (0..3).any(|i| chato[i] && i != [1, 1, 2, 2, 0, 0][f]) { continue; } let s = if brilha { 1.0 } else { SOMBRA[[1, 0, 2, 3, 4, 5][f]].max(0.55) * luz }; let k = cor(escurece(tinge, s)); let e = [0.02 * l.signum(), 0.02 * a.signum()];
         for q in c { let [x, y, z] = q.map(|v| v as f32); let s1 = match f { 3 => 1.0 - x, 4 => 1.0 - z, 5 => z, _ => x }; let t = if f < 2 { 1.0 - z } else { y }; v.push(Vert { p: ponta[(q[0] | q[1] << 1 | q[2] << 2) as usize], uv: [(pele[0] + (u[0] + e[0] + s1 * (l - 2.0 * e[0])) * pele[2]) / folha[0], (pele[1] + (u[1] + e[1] + t * (a - 2.0 * e[1])) * pele[3]) / folha[1]], c: k }); }
     }
+}
+/// Um desenho parado em faces soltas, para os blocos dos mods: os ossos já dobrados, cantos e pontos da folha.
+pub(crate) fn faces(ossos: &[Osso]) -> Vec<crate::fnaf::Face> {
+    let mut ms: Vec<Mat4> = Vec::new(); let mut v = Vec::new(); for o in ossos { let pai = ms.get(o.pai).copied().unwrap_or(UM); ms.push(vezes(&pai, &vezes(&move_por(o.p), &vezes(&giro(o.r), &move_por(o.p.map(|x| -x)))))); }
+    let mut solto = Vec::new(); for (o, m) in ossos.iter().zip(&ms) { for q in &o.cubos { solto.clear(); cubo(q, m, [0.0, 0.0, 1.0, 1.0], [1.0; 2], 1.0, true, !0, &mut solto); v.extend(solto.chunks_exact(4).map(|c| crate::fnaf::Face { p: core::array::from_fn(|i| c[i].p), uv: core::array::from_fn(|i| c[i].uv) })); } } v
 }
 /// Pacote só com comportamento, para os testes que não podem trazer o do jogador.
 #[cfg(test)]
@@ -198,14 +218,19 @@ pub fn de_teste(muda: impl Fn(&str, &mut Especie)) -> Mobs {
 mod testes {
     use super::*;
     /// `MOBS_PACOTE` e `MOBS_SAIDA`: escreve a malha de cada mob para `tools/ver_mobs.py`. Sem eles não faz nada.
+    /// Com o pacote do FNaF saem as criaturas e depois os blocos; `MOBS_ESTADO` 1 é o susto e 2 o duto.
     #[test]
     fn malhas_do_pacote() {
-        let (Ok(a), Ok(s)) = (std::env::var("MOBS_PACOTE"), std::env::var("MOBS_SAIDA")) else { return }; let d = std::fs::read(a).unwrap(); let (m, ..) = abre(&d).expect("o pacote não serve"); let mut o: Vec<u8> = Vec::new(); let bebe = std::env::var("MOBS_BEBE").is_ok(); let anda = std::env::var("MOBS_ANDA").is_ok();
-        for n in 0..m.esp.len() {
-            let mut e = Anima::default(); let (mut v, mut w) = (Vec::new(), Vec::new()); let f = m.esp[n].fases[usize::from(bebe && m.esp[n].fases[1].is_some())].as_ref().unwrap(); let k = f.escala.max(0.05) / 16.0;
-            for i in 0..20 { v.clear(); w.clear(); let mut q: Dados = [0.0; NC]; q[C::LifeTime as usize] = 1.0 + i as f32 * 0.05; q[C::IsBaby as usize] = f32::from(u8::from(bebe)); q[C::IsOnGround as usize] = 1.0; q[C::IsAlive as usize] = 1.0; q[C::Health as usize] = f.vida; q[C::ModelScale as usize] = 1.0; q[C::Propriedade as usize] = 4.0; if matches!(m.esp[n].nome.as_str(), "slime" | "magma_cube") { q[C::Variant as usize] = 2.0; } if f.meio == 1 { q[C::IsInWater as usize] = 1.0; q[C::IsOnGround as usize] = 0.0; } if anda { q[C::IsMoving as usize] = 1.0; q[C::ModifiedMoveSpeed as usize] = 0.8; q[C::ModifiedDistanceMoved as usize] = i as f32 * 0.4; q[C::GroundSpeed as usize] = 2.0; }
-                desenha(&m, n, &mut q, &mut e, [0.0, 3.0], |s| vezes(&gira(1, core::f32::consts::PI), &vezes(&escala([-k * s[0], -k * s[1], k * s[2]]), &move_por([0.0, -24.0, 0.0]))), 1.0, !0, &mut v, &mut w); }
-            o.extend(((v.len() + w.len()) as u32).to_be_bytes()); for x in v.iter().chain(&w) { for f in x.p.iter().chain(&x.uv) { o.extend(f.to_be_bytes()); } o.extend(x.c.to_be_bytes()); }
-        } std::fs::write(s, o).unwrap();
+        let (Ok(a), Ok(s)) = (std::env::var("MOBS_PACOTE"), std::env::var("MOBS_SAIDA")) else { return }; let d = std::fs::read(a).unwrap(); let mut o: Vec<u8> = Vec::new(); let bebe = std::env::var("MOBS_BEBE").is_ok(); let anda = std::env::var("MOBS_ANDA").is_ok(); let estado = std::env::var("MOBS_ESTADO").map_or(3.0, |v| v.parse().unwrap());
+        let mut junta = |l: &[&Vec<Vert>]| { o.extend((l.iter().map(|v| v.len()).sum::<usize>() as u32).to_be_bytes()); for x in l.iter().flat_map(|v| v.iter()) { for f in x.p.iter().chain(&x.uv) { o.extend(f.to_be_bytes()); } o.extend(x.c.to_be_bytes()); } };
+        let (cod, folha, esp, moveis); if d.starts_with(b"U3F1") { let (m, ..) = crate::fnaf::abre(&d).expect("o pacote não serve"); (cod, folha, esp, moveis) = (m.cod, m.folha, m.esp, m.moveis); } else { let (m, ..) = abre(&d).expect("o pacote não serve"); (cod, folha, esp, moveis) = (m.cod, m.folha, m.esp, Vec::new()); }
+        for e_ in &esp {
+            let mut e = Anima::default(); let (mut v, mut w) = (Vec::new(), Vec::new()); let f = e_.fases[usize::from(bebe && e_.fases[1].is_some())].as_ref().unwrap(); let k = f.escala.max(0.05) / 16.0;
+            for i in 0..20 { v.clear(); w.clear(); let mut q: Dados = [0.0; NC]; q[C::LifeTime as usize] = 1.0 + i as f32 * 0.05; q[C::IsBaby as usize] = f32::from(u8::from(bebe)); q[C::IsOnGround as usize] = 1.0; q[C::IsAlive as usize] = 1.0; q[C::Health as usize] = f.vida; q[C::ModelScale as usize] = 1.0; q[C::Propriedade as usize] = 4.0; if matches!(e_.nome.as_str(), "slime" | "magma_cube") { q[C::Variant as usize] = 2.0; } if f.meio == 1 { q[C::IsInWater as usize] = 1.0; q[C::IsOnGround as usize] = 0.0; } if anda { q[C::IsMoving as usize] = 1.0; q[C::ModifiedMoveSpeed as usize] = 0.8; q[C::ModifiedDistanceMoved as usize] = i as f32 * 0.4; q[C::GroundSpeed as usize] = 2.0; }
+                desenha(Fonte { cod: &cod, folha, esp: e_, minimo: 0.0 }, &mut q, &mut e, [0.0, estado], |s| vezes(&gira(1, core::f32::consts::PI), &vezes(&escala([-k * s[0], -k * s[1], k * s[2]]), &move_por([0.0, -24.0, 0.0]))), 1.0, !0, &mut v, &mut w); }
+            junta(&[&v, &w]);
+        }
+        for m in &moveis { let v: Vec<Vert> = m.viradas(0).flat_map(|(p, uv, s)| core::array::from_fn::<Vert, 4, _>(|i| Vert { p: p[i].map(|v| v / 16.0), uv: [uv[i][0] / folha[0], uv[i][1] / folha[1]], c: cor(escurece(!0, s)) })).collect(); junta(&[&v]); }
+        std::fs::write(s, o).unwrap();
     }
 }

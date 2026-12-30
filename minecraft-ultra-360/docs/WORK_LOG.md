@@ -177,3 +177,10 @@ V001, com os critérios de `ARCHITECTURE_PROPOSAL.md`.
 **Testes:** jogo 126/126 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. Console: NÃO TESTADO.
 **XEX:** `versions/V012/out/ultra360_v012.xex`, SHA-256 `6626ef12b4cce9df8aa147e310a04119b19d33d1046f453796bbde45d91c0d4c`.
 **Próxima tarefa:** o que o teste da V012 no console mostrar; depois V013, começo da runtime de mods.
+
+## V013 — 30/12/2026
+**Feito:** 85 mobs, FNaF Universe por conversão antecipada, voo no criativo, skins que não apareciam. Detalhes em `versions/V013/README.md`.
+**Achado na conferência final:** o mundo andava durante a tela de carregamento, e um animatrônico matava o jogador antes da primeira imagem. Corrigido.
+**Testes:** jogo 150/150 (x86-64 e PowerPC emulado), UMR, plataforma e pacote sem falhas; Xenia 14/14. O teste do Xenia passou a esperar 2 s depois de o mundo abrir: na primeira vez o emulador pausa cerca de 1 s ali (na segunda entrada não pausa). Console: NÃO TESTADO.
+**XEX:** `versions/V013/out/ultra360_v013.xex`, SHA-256 `ba36f1b2a98a0c72297f2fd645e43f3ed1a089439d5dbca9d16568503b44bb4e`.
+**Próxima tarefa:** o que o teste da V013 no console mostrar; depois otimização e coletor de lixo da UMR.

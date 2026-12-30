@@ -143,7 +143,7 @@ impl Mundo {
             if !self.carregado(p) { v.push([x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + 1.0, z as f64 + 1.0]); continue; } // fora do que já foi gerado ninguém passa
             let e = self.bloco(p); if e == 0 || !self.reg.solido(e) { continue; }
             let cerca = matches!(self.reg.de(e).forma, crate::blocos::Forma::Cerca | crate::blocos::Forma::Muro | crate::blocos::Forma::Portao);
-            self.reg.caixas(e, &|d| self.bloco(p.mais(d)), &mut |i, j| {
+            self.reg.batidas(e, &|d| self.bloco(p.mais(d)), &mut |i, j| {
                 let k = |b: i32, v: u8| f64::from(b) + f64::from(v) / 16.0;
                 let mut c = [k(x, i[0]), k(y, i[1]), k(z, i[2]), k(x, j[0]), k(y, j[1]), k(z, j[2])];
                 if cerca { c[4] = y as f64 + 1.5; }

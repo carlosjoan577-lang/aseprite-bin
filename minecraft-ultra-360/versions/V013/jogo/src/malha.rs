@@ -10,7 +10,8 @@ const fn k(x: i32, y: i32, z: i32) -> usize { ((y + 1) * 324 + (z + 1) * 18 + x 
 #[derive(Default)]
 pub struct Saida { pub solido: Vec<VertMundo>, pub recorte: Vec<VertMundo>, /// Faces entre duas folhas: só fazem falta de perto
     pub miolo: Vec<VertMundo>, pub agua: Vec<VertMundo>, /// Vidro colorido e gelo, por cima da água
-    pub vidro: Vec<VertMundo> }
+    pub vidro: Vec<VertMundo>, /// Blocos dos mods, na folha deles
+    pub modelos: Vec<VertMundo> }
 fn vezes(c: u32, k: f32) -> u32 { let f = |s: u32| ((c >> s & 255) as f32 * k) as u32 & 255; 0xFF00_0000 | f(16) << 16 | f(8) << 8 | f(0) }
 impl Perto {
     pub fn novo() -> Self { Self { b: vec![0; 5832].into(), l: vec![0; 5832].into(), cor: [[0; 4]; 256] } }
@@ -40,7 +41,7 @@ impl Perto {
         match r.de(e).tinta { Tinta::Nao => !0, Tinta::Talo => { let m = u32::from(meta(e) & 7); 0xFF00_0000 | (m * 32) << 16 | (255 - m * 8) << 8 | m * 4 } Tinta::Fio => crate::formas::cor_fio(meta(e)), Tinta::Grama => if id(e) == ALTA && !matches!(meta(e) & 7, 2 | 3) { !0 } else { c[0] }, Tinta::Agua => c[2], Tinta::Folha => if id(e) == NENUFAR { 0xFF20_8030 } else if id(e) == FOLHAS { match meta(e) & 3 { 1 => 0xFF61_9961, 2 => 0xFF80_A755, _ => c[1] } } else { c[1] } }
     }
     pub fn monta(&self, m: &Mundo, origem: BlockPos, s: &mut Saida) {
-        s.solido.clear(); s.recorte.clear(); s.miolo.clear(); s.agua.clear(); s.vidro.clear(); let r = &m.reg;
+        s.solido.clear(); s.recorte.clear(); s.miolo.clear(); s.agua.clear(); s.vidro.clear(); s.modelos.clear(); let r = &m.reg;
         for y in 0..16 { for z in 0..16 { for x in 0..16 {
             let e = self.b[k(x, y, z)]; if e == 0 { continue; }
             let b = r.de(e); let p = [x, y, z];
@@ -79,6 +80,9 @@ impl Perto {
                 }
                 Forma::Chao => { let l = self.l[k(x, y, z)]; let c = self.tinta(r, e, x, z); for (f, h) in [(1, 1.0), (0, 0.98)] { let v = CANTOS[f].map(|c| [c[0] as f32 * 16.0, h, c[2] as f32 * 16.0]); self.quad(&mut s.recorte, p, v, [0, 0, 16, 16], r.textura(e, f), [l; 4], [c; 4]); } }
                 Forma::EscadaMao => { let (l, f) = (self.l[k(x, y, z)], [0, 0, 2, 3, 4, 5, 0, 0][(meta(e) & 7) as usize]); let c = CANTOS[f]; let v = c.map(|c| core::array::from_fn(|i| if i == [1, 1, 2, 2, 0, 0][f] { if f % 2 == 0 { 15.2 } else { 0.8 } } else { c[i] as f32 * 16.0 })); self.quad(&mut s.recorte, p, v, [0, 0, 16, 16], r.textura(e, f), [l; 4], [vezes(!0, SOMBRA[f]); 4]); }
+                Forma::Outra => if let Some(k_) = crate::fnaf::movel_de(e) {
+                    let l = self.l[k(x, y, z)]; for (w, uv, c) in k_.viradas(usize::from(meta(e))) { let c = vezes(!0, c); for n in 0..4 { s.modelos.push(VertMundo::novo(core::array::from_fn(|i| p[i] * 256 + (w[n][i] * 16.0) as i32), uv[n].map(|v| (v * 8.0) as i32), [(l >> 4) * 17, (l & 15) * 17], c)); } }
+                }
                 f => {
                     let olha = |d: [i32; 3]| self.b[k(x + d[0], y + d[1], z + d[2])]; let l0 = self.l[k(x, y, z)]; let vidro = matches!(id(e), 160 | 165 | 562); let furado = !matches!(f, Forma::Laje | Forma::Escada | Forma::Bau | Forma::Arada | Forma::Camada | Forma::Cerca | Forma::Muro | Forma::Portao | Forma::Placa | Forma::Botao | Forma::Tapete | Forma::Pistao | Forma::Cabeca | Forma::Bigorna);
                     let claro = matches!(f, Forma::Fogo | Forma::Fio | Forma::Trilho);

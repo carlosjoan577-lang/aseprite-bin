@@ -84,11 +84,11 @@ pub fn jogo(t: &mut Tela, j: &Jogo, mao: usize, tick: u32, nome: f32) {
 pub fn origem(j: Janela) -> (f32, f32) { let (l, a) = j.tamanho(); (libm::floorf((L - l as f32) / 2.0), libm::floorf((A - a as f32) / 2.0)) }
 pub fn janela(t: &mut Tela, j: &Jogo, vaga: usize, pose: &corpo::Pose) {
     let Some(w) = j.posse.janela else { return }; let (x, y) = origem(w); let (l, a) = w.tamanho(); let v = w.vagas(); let p = &j.posse;
-    t.cheio(0.0, 0.0, L + 1.0, A, 0xC010_1010); if let Janela::Criativo(s) = w { for i in (0..criativo::ABAS).filter(|i| *i != s) { aba(t, j, x, y, i, false); } } t.painel(x, y, l as f32, a as f32);
+    t.cheio(0.0, 0.0, L + 1.0, A, 0xC010_1010); if let Janela::Criativo(s) = w { for i in (if s < criativo::ABA_MOD { 0..criativo::ABAS } else { criativo::ABA_MOD..criativo::abas() }).filter(|i| *i != s) { aba(t, j, x, y, i, false); } } t.painel(x, y, l as f32, a as f32);
     let titulo = 0x404040;
     match w {
         Janela::Criativo(s) => {
-            aba(t, j, x, y, s, true); if s == criativo::BUSCA { t.texto(x + 8.0, y + 6.0, titulo, "Buscar"); t.cheio(x + 80.0, y + 4.0, 90.0, 12.0, 0xFF00_0000); t.sombra(x + 82.0, y + 6.0, 0xFFFFFF, &format!("{}_", p.cat.busca)); t.painel(x + 197.0, y + 12.0, 112.0, 94.0); } else if s != criativo::SOBREVIVENCIA { t.texto(x + 8.0, y + 6.0, titulo, criativo::ABA[s as usize].0); }
+            aba(t, j, x, y, s, true); if s == criativo::BUSCA { t.texto(x + 8.0, y + 6.0, titulo, "Buscar"); t.cheio(x + 80.0, y + 4.0, 90.0, 12.0, 0xFF00_0000); t.sombra(x + 82.0, y + 6.0, 0xFFFFFF, &format!("{}_", p.cat.busca)); t.painel(x + 197.0, y + 12.0, 112.0, 94.0); } else if s != criativo::SOBREVIVENCIA { t.texto(x + 8.0, y + 6.0, titulo, &criativo::aba(s).0); }
             if s == criativo::SOBREVIVENCIA { t.cheio(x + 73.0, y + 6.0, 32.0, 43.0, 0xFF00_0000); } else {
                 t.cheio(x + 174.0, y + 17.0, 14.0, 112.0, 0xFF8B_8B8B); t.cheio(x + 174.0, y + 17.0, 13.0, 1.0, 0xFF37_3737); t.cheio(x + 174.0, y + 17.0, 1.0, 111.0, 0xFF37_3737); t.cheio(x + 175.0, y + 128.0, 13.0, 1.0, !0); t.cheio(x + 187.0, y + 18.0, 1.0, 111.0, !0);
                 let n = p.cat.sobra(); let k = y + 18.0 + if n == 0 { 0.0 } else { libm::floorf(95.0 * p.cat.linha as f32 / n as f32) }; let (c, r) = if n == 0 { (0xFF8B_8B8B, 0xFF76_7676) } else { (0xFFC6_C6C6, 0xFF8B_8B8B) }; t.cheio(x + 175.0, k, 12.0, 15.0, 0xFF55_5555); t.cheio(x + 175.0, k, 11.0, 14.0, !0); t.cheio(x + 176.0, k + 1.0, 10.0, 13.0, c); for q in 0..5 { t.cheio(x + 177.0, k + 3.0 + q as f32 * 2.0, 8.0, 1.0, r); }
@@ -116,7 +116,7 @@ pub fn janela(t: &mut Tela, j: &Jogo, vaga: usize, pose: &corpo::Pose) {
     if let Janela::Criativo(a) = w { let s = if a == criativo::SOBREVIVENCIA { "LB / RB Abas    A Pegar    X Metade    Y Mover    B Fechar" } else { "LB / RB Abas    A Pegar um    X Pegar 64    Y Pôr na barra    B Fechar" }; t.meio(L / 2.0, A - 12.0, 0xFFFFFF, s); return; }
     let s = if p.mao.vazia() { "A Pegar    X Metade    Y Mover    B Fechar" } else { "A Colocar    X Colocar um    B Fechar" }; t.meio(L / 2.0, A - 16.0, 0xFFFFFF, s);
 }
-fn aba(t: &mut Tela, j: &Jogo, x: f32, y: f32, i: u8, escolhida: bool) { let (_, (id, d), c) = criativo::ABA[i as usize]; let cima = i <= criativo::BUSCA; let x = x + if c == 6 { 169.0 } else { c as f32 * 27.0 }; let y = if cima { y - 28.0 } else { y + 132.0 }; t.aba(x, y, cima, escolhida); t.item(j, x + 5.0, y + if cima { 9.0 } else { 7.0 }, crate::itens::p(id, d, 1)); }
+fn aba(t: &mut Tela, j: &Jogo, x: f32, y: f32, i: u8, escolhida: bool) { let (_, (id, d), c) = criativo::aba(i); let cima = i <= criativo::BUSCA || i >= criativo::ABA_MOD; let x = x + if c == 6 { 169.0 } else { c as f32 * 27.0 }; let y = if cima { y - 28.0 } else { y + 132.0 }; t.aba(x, y, cima, escolhida); t.item(j, x + 5.0, y + if cima { 9.0 } else { 7.0 }, crate::itens::p(id, d, 1)); }
 /// Caixa roxa com o nome do item.
 fn dica(t: &mut Tela, x: f32, y: f32, s: &str) {
     let l = t.l.largura(s); let x = (x + 4.0).min(L - l - 6.0); let c = 0xF010_0010; t.cheio(x - 3.0, y - 4.0, l + 6.0, 16.0, c); t.cheio(x - 4.0, y - 3.0, l + 8.0, 14.0, c);

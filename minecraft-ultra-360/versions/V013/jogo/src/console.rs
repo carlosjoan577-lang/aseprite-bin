@@ -82,6 +82,15 @@ fn mobs_do_pacote() {
     let Some((mut m, ini, l, a)) = crate::mobs::abre(&v) else { registra("AVISO ultra360_mobs.bin nao serve"); return }; let p: Vec<u32> = v[ini..].chunks_exact(4).take((l * a) as usize).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect(); drop(v);
     if p.len() != (l * a) as usize || !gpu::textura(menu::T_MOBS, l, a, 1, &p) { registra("AVISO sem memoria para os mobs"); return; } registra(&format!("mobs do pacote: {}", m.esp.len())); crate::ia::ajusta(&mut m); crate::mobs::guarda(m);
 }
+const FNAF: &[u8] = b"GAME:\\ultra360_fnaf.bin\0"; const FNAF_SONS: &[u8] = b"GAME:\\ultra360_fnaf_sons.bin\0";
+fn inteiro(nome: &[u8], max: usize) -> Vec<u8> { let (mut v, mut n) = (Vec::new(), 0); loop { let k = parte(nome, n, &mut v, 1 << 20); if k <= 0 || n > max { return v; } n += k as usize; } }
+/// Lê o FNaF Universe quando ele é ligado. Fica na memória até o jogo fechar; desligar só o esconde.
+fn fnaf_do_pacote(c: &mut Cenario, audio: Option<&mut Audio>) -> bool {
+    if crate::mobs::mobs().is_none() { registra("AVISO o FNaF precisa do ultra360_mobs.bin"); return false; } let t = unsafe { plat_ms() }; let v = inteiro(FNAF, 24 << 20); let Some((m, ini, l, a)) = crate::fnaf::abre(&v) else { registra("AVISO ultra360_fnaf.bin nao serve"); return false }; let p: Vec<u32> = v[ini..].chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect(); drop(v);
+    if !gpu::textura(crate::fnaf::T_FNAF, l, a, 1, &p) { registra("AVISO sem memoria para o FNaF"); return false; } drop(p);
+    for (n, f) in m.figuras.iter().enumerate() { let t = crate::fnaf::celula(n as u16); c.figura(t, f); let (px, _) = cena::niveis(f.clone(), 16, 5); let (mut i, mut l) = (0, 16u32); for k in 0..5 { gpu::textura_parte(gui::T_BLOCOS, k, u32::from(t % 32) * l, u32::from(t / 32) * l, l, &px[i..]); i += (l * l) as usize; l /= 2; } }
+    let sons = audio.is_some_and(|a| a.mesa.junta(inteiro(FNAF_SONS, SONS_MAX))); registra(&format!("FNaF Universe: {} criaturas, {} blocos, {} itens, sons {}, {} ms", m.esp.len(), m.moveis.len(), m.itens.len(), if sons { "sim" } else { "nao" }, unsafe { plat_ms() }.wrapping_sub(t))); crate::fnaf::guarda(m); true
+}
 const PELE: &CStr = c"GAME:\\ultra360_skin.bin";
 /// As pastas do Xbox para a busca de skins.
 struct Armazens;
@@ -158,6 +167,7 @@ extern "C" fn jogo_laco() {
     { let mut v = alloc::vec![0; skins::TAM_GRAVADA + 1]; let n = unsafe { arq_le(PELE.as_ptr(), v.as_mut_ptr(), v.len() as u32) }; let salva = skins::Skin::le(&v[..n.max(0) as usize]); registra(&match &salva { Some(k) => format!("skin salva: {}", k.nome), None => "skin do pacote de texturas".into() }); s.skins.comeca(&peles, salva); drop(peles); }
     let mut audio = Audio::abre();
     let mut dono = None;
+    { let mut v = Vec::new(); s.pacotes = [parte(FNAF, 0, &mut v, 16) == 16; 2]; } let mut fnaf = None; // ainda não tentou ler
     registra("cena pronta");
     let (mut completo, mut carga_em, mut vibrou, mut pausas) = (false, ms, 0u32, 0u32);
     let mut antes = unsafe { plat_ms() }; // o tempo de carregar não conta como jogo
@@ -186,6 +196,7 @@ extern "C" fn jogo_laco() {
         if core::mem::take(&mut s.skins.muda) { let v = s.skins.ativa.grava(); registra(if unsafe { arq_grava(PELE.as_ptr(), v.as_ptr(), v.len() as u32) } == 0 { "skin guardada" } else { "AVISO a skin nao foi guardada" }); }
         let aberta = (s.pagina == Pagina::Skins).then_some(s.selecao); for (c, px) in s.skins.envios(aberta) { gpu::textura_parte(menu::T_BICHOS, 0, (c % 8 * 64) as u32, (corpo::SKINS + c / 8 * 64) as u32, 64, px); }
         if let Some(a) = &mut audio { a.quadro(&mut s); } else { s.jogo.sons.clear(); }
+        { let quer = s.mods & 1 != 0 && s.pacotes[0]; if quer && fnaf.is_none() { let ok = fnaf_do_pacote(&mut cenario, audio.as_mut()); fnaf = Some(ok); if !ok { s.pacotes = [false; 2]; } antes = unsafe { plat_ms() }; } crate::fnaf::liga(quer && fnaf == Some(true)); }
         if r.salvar { pode = arquivo.grava(&mut disco, &s.texto_salvo()); registra(if pode { "salvo" } else { "AVISO nao salvou" }); }
         if s.no_mundo && (r.sair || r.pedido == Some(Pedido::Volta) || r.salvar && ms - mundo_em > 1000 || ms - mundo_em > 60_000) { mundo_em = ms; registra(if salvos[mundo].0.grava(&mut Arquivos(MUNDOS[mundo]), &s.jogo.texto_salvo()) { "mundo salvo" } else { "AVISO o mundo nao foi salvo" }); }
         if let Some(p) = r.pedido {
@@ -204,6 +215,7 @@ extern "C" fn jogo_laco() {
         let limite = if completo { 8_000 } else { 30_000 }; let ini_mundo = unsafe { plat_us() }; let mut tem = || unsafe { plat_us() }.wrapping_sub(ini_mundo) < limite;
         let mut falta = true; while tem() { falta = s.jogo.carrega(); if !falta { break; } }
         let prontas = cenario.atualiza(&mut s.jogo, &mut tem); cenario.reserva.vira_quadro();
+        s.carregando = s.no_mundo && (falta || !prontas) && !completo;
         if !completo && !falta && prontas { completo = true; registra(&format!("{} pronto em {} ms: {} malhas, {} KiB na GPU", if s.no_mundo { "mundo" } else { "titulo" }, ms - carga_em, cenario.refeitas, cenario.reserva.usado / 1024)); }
         fitas.tick(if s.no_mundo { s.jogo.tempo_total } else { (s.ms / 50) as u32 }, |k, x, y, l, d| gpu::textura_parte(gui::T_BLOCOS, k, x, y, l, d));
         if let Some(a) = &mut audio { a.enche(); }

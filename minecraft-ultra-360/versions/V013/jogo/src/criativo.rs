@@ -1,7 +1,12 @@
 //! O inventário do criativo como no Java: abas em cima e embaixo, grade de 9 por 5 com rolagem, busca e a aba de sobrevivência.
 use crate::{blocos::*, inventario::Vaga, itens::*};
 use alloc::{string::{String, ToString}, vec::Vec};
-pub const BUSCA: u8 = 5; pub const SOBREVIVENCIA: u8 = 11; pub const ABAS: u8 = 12;
+pub const BUSCA: u8 = 5; pub const SOBREVIVENCIA: u8 = 11; pub const ABAS: u8 = 12; /// Primeira aba dos mods e quantas o FNaF Universe traz
+pub const ABA_MOD: u8 = 12; const DO_MOD: u8 = 4;
+/// Quantas abas há agora.
+pub fn abas() -> u8 { ABAS + if crate::fnaf::fnaf().is_some() { DO_MOD } else { 0 } }
+/// Nome, item do desenho e coluna de uma aba. As dos mods ficam numa segunda página.
+pub fn aba(i: u8) -> (alloc::string::String, (u16, u16), i32) { match crate::fnaf::fnaf().filter(|_| i >= ABA_MOD) { Some(f) => { let n = usize::from(i - ABA_MOD).min(3); let d = crate::fnaf::catalogo().iter().find(|c| usize::from(c.0) == n).map_or((340, 0), |c| (c.1, c.2)); (f.abas[n].clone(), d, n as i32) } None => { let a = ABA[usize::from(i.min(11))]; (a.0.into(), a.1, a.2) } } }
 /// Nome, item que ilustra, coluna; as seis primeiras ficam em cima.
 pub const ABA: [(&str, (u16, u16), i32); 12] = [("Blocos de construção", (TIJOLOS, 0), 0), ("Blocos coloridos", (LA, 9), 1), ("Blocos naturais", (GRAMA, 0), 2), ("Blocos funcionais", (BANCADA, 0), 3), ("Blocos de redstone", (331, 0), 4), ("Buscar itens", (340, 0), 6),
     ("Ferramentas e utilidades", (278, 0), 0), ("Combate", (276, 0), 1), ("Comidas", (260, 0), 2), ("Ingredientes", (265, 0), 3), ("Ovos de geração", (383, 6), 4), ("Inventário de sobrevivência", (BAU, 0), 6)];
@@ -24,10 +29,11 @@ impl Catalogo {
         if !self.abas.is_empty() { return; }
         let existe = |id: u16| itens.v.contains_key(&id) || eh_bloco(id) && id < FIM_BLOCOS && !fora(id) && !r.de(e(id, 0)).nome.is_empty();
         self.abas = LISTAS.iter().map(|l| lista(l).into_iter().filter(|q| existe(q.0) && (q.0 != 383 || q.1 < 8 || crate::mobs::mobs().is_some())).map(|(i, d)| p(i, d, 1)).collect()).collect();
+        if abas() > ABAS { self.abas.push(Vec::new()); for n in 0..DO_MOD { self.abas.push(crate::fnaf::catalogo().into_iter().filter(|c| c.0 == n).map(|c| p(c.1, c.2, 1)).collect()); } }
         let resto: Vec<u16> = (1..FIM_BLOCOS).filter(|i| existe(*i) && !self.abas.iter().flatten().any(|q| q.id == *i)).collect(); for i in resto { self.abas[if eh_bloco(i) { 0 } else { 9 }].push(p(i, 0, 1)); }
         for n in 0..self.abas.len() { for k in 0..self.abas[n].len() { let i = self.abas[n][k]; if !self.nomes.iter().any(|q| q.0 == i) { self.nomes.push((i, simples(&itens.nome(i, r)))); } } } self.procura();
     }
-    pub fn vai(&mut self, aba: u8) { self.aba = aba % ABAS; self.linha = 0; }
+    pub fn vai(&mut self, aba: u8) { self.aba = aba % abas(); self.linha = 0; }
     pub fn itens(&self) -> &[Pilha] { if self.aba == BUSCA { &self.achados } else { self.abas.get(self.aba as usize).map_or(&[], |v| v) } }
     /// Quantas linhas ainda há para rolar.
     pub fn sobra(&self) -> usize { self.itens().len().div_ceil(9).saturating_sub(5) }

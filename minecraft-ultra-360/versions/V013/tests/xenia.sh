@@ -15,7 +15,7 @@ espera "ULTRA360 titulo pronto" 30 || echo "o titulo nao terminou"; sleep 1; fot
 for _ in 1 2 3 4; do toca g; done; toca j; toca g; toca j; tecla w .2; tecla Right .2; tecla e .2; tecla j .3; foto 1_controle; solta j; solta e; solta Right; solta w; toca k 1.2
 toca t; toca j; toca h; toca h; toca g; toca g; toca h; foto 3_ajustes; toca k
 espera "ULTRA360 medida" 20; toca g; toca g; toca j; foto 4_testes; toca j .5; espera "ULTRA360 FIM rodada 2" 20 || echo "A nao repetiu os testes"; toca k; toca k
-for _ in 1 2 3 4; do toca t; done; toca j; toca j; toca j; espera "ULTRA360 mundo pronto" 40 || echo "o mundo nao terminou"; tecla w .2; toca f; tecla Right .5; solta Right; sleep .6; foto 2_movimento; solta w; toca 3; tecla Up 1.2; solta Up; tecla e 3; solta e; foto 2_quebra
+for _ in 1 2 3 4; do toca t; done; toca j; toca j; toca j; espera "ULTRA360 mundo pronto" 40 || echo "o mundo nao terminou"; sleep 2; tecla w .2; toca f; tecla Right .5; solta Right; sleep .6; foto 2_movimento; solta w; toca 3; tecla Up 1.2; solta Up; tecla e 3; solta e; foto 2_quebra
 toca i; sleep .4; foto 3_mochila; toca k; toca z; sleep .3; foto 2_terceira; toca z; toca z
 toca x; foto 5_pausa; toca t; toca j; for _ in $(seq 75); do [ "$(grep -c "ULTRA360 titulo pronto" "$O/xenia.log")" -ge 2 ] && break; sleep .2; done; sleep 1; sleep ${DURA:-0}
 tecla z .2; tecla x .3; solta x; solta z

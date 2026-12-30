@@ -1,5 +1,5 @@
 //! Estado do programa a cada quadro: quem controla, telas, ticks, vibração e quando salvar.
-use crate::{config::PadSettings, horizon::pad::{self, Button, Edges, PadState, Pulse, Rumble}, horizon::relogio::Timer, criativo::ABAS, inventario::{Janela, Vaga, anda}, jogo::{Comandos, Jogo}, menu::{self, Pedido, Resumo}, skins::Galeria};
+use crate::{config::PadSettings, horizon::pad::{self, Button, Edges, PadState, Pulse, Rumble}, horizon::relogio::Timer, criativo::abas, inventario::{Janela, Vaga, anda}, jogo::{Comandos, Jogo}, menu::{self, Pedido, Resumo}, skins::Galeria};
 use alloc::{format, string::String, vec::Vec};
 
 /// O controle como o Xbox entrega.
@@ -59,7 +59,10 @@ pub struct Sessao {
     /// Mundo sendo criado: criativo, dificuldade, semente
     pub novo: (bool, u8, i64),
     /// Mods ligados, um bit por um
-    pub mods: u32,
+    pub mods: u32, /// Pacotes de mod achados na pasta do jogo
+    pub pacotes: [bool; 2],
+    /// A tela ainda mostra "Construindo o terreno": o mundo espera, para ninguém morrer sem ver.
+    pub carregando: bool,
     pub skins: Galeria,
     /// A folha do menu do pacote está na GPU
     pub arte: bool,
@@ -111,7 +114,7 @@ impl Sessao {
             false
         });
         Self {
-            config, jogo: if cfg!(test) { Jogo::novo(360) } else { menu::cenario() }, pagina: Pagina::Titulo, pads: [None; 4], dono: None, pausado: true, selecao: 0, hotbar, vaga: 0, rolou: 0, claridade, volumes, medidas, trocou: -9999, visao: 0, no_mundo: false, mundos: [None; 3], vaga_mundo: 0, novo: (false, 2, 0), mods, skins: Galeria::nova(), arte: false, perfil: String::new(), intro: (0, ms), sair: false, pedido: None, feitos_vistos: 0, aviso: None, segura_b: 0, largar: false, pulou: false, aberturas: aberturas.saturating_add(1), ticks: 0, quadros: 0, ultima: None, medida: Medida { desde: ms, ..Default::default() },
+            config, jogo: if cfg!(test) { Jogo::novo(360) } else { menu::cenario() }, pagina: Pagina::Titulo, pads: [None; 4], dono: None, pausado: true, selecao: 0, hotbar, pacotes: [false; 2], carregando: false, vaga: 0, rolou: 0, claridade, volumes, medidas, trocou: -9999, visao: 0, no_mundo: false, mundos: [None; 3], vaga_mundo: 0, novo: (false, 2, 0), mods, skins: Galeria::nova(), arte: false, perfil: String::new(), intro: (0, ms), sair: false, pedido: None, feitos_vistos: 0, aviso: None, segura_b: 0, largar: false, pulou: false, aberturas: aberturas.saturating_add(1), ticks: 0, quadros: 0, ultima: None, medida: Medida { desde: ms, ..Default::default() },
             eventos: Vec::new(), motores: [None; 4], timer: Timer::new(20.0, ms), edges: Default::default(), teclas: [false; 4], pulso: None, repete: None, muda_em: None, ms,
         }
     }
@@ -176,7 +179,7 @@ impl Sessao {
         let Some(j) = self.jogo.posse.janela else { return }; let v = j.vagas(); let q = v[self.vaga.min(v.len() - 1)].0;
         if let Janela::Criativo(a) = j { match (b, q) {
             // a ordem é a que se vê: de cima, da esquerda para a direita, e depois embaixo
-            (Button::LeftBumper | Button::RightBumper, _) => { let n = if b == Button::RightBumper { 1 } else { ABAS - 1 }; self.jogo.posse.troca_aba((a + n) % ABAS); self.vaga = self.jogo.posse.janela.map_or(0, |j| j.comeco(self.hotbar)); return; }
+            (Button::LeftBumper | Button::RightBumper, _) => { let n = if b == Button::RightBumper { 1 } else { abas() - 1 }; self.jogo.posse.troca_aba((a + n) % abas()); self.vaga = self.jogo.posse.janela.map_or(0, |j| j.comeco(self.hotbar)); return; }
             (Button::DPadDown, Vaga::Cat(36..)) if self.jogo.posse.cat.rola(1) => return, (Button::DPadUp, Vaga::Cat(0..9)) if self.jogo.posse.cat.rola(-1) => return, _ => {}
         } }
         match b {
@@ -189,7 +192,7 @@ impl Sessao {
         self.ticks += 1;
         let pulou = core::mem::take(&mut self.pulou); let mover = if self.jogando() { pad::move_vector(p.left, self.config.move_deadzone) } else { None }.unwrap_or([0.0; 2]);
         self.teclas = pad::eight_direction_keys_held(mover, self.teclas);
-        if self.pagina == Pagina::Mover {
+        if self.carregando { self.largar = Default::default(); } else if self.pagina == Pagina::Mover {
             let l = self.config.trigger_threshold;
             let antes = self.jogo.vida.vida;
             self.jogo.tick(&Comandos { mover, pular: p.held(Button::South) || pulou, atacar: p.triggers[1] >= l, usar: p.triggers[0] >= l, largar: core::mem::take(&mut self.largar) }, self.hotbar);
@@ -344,8 +347,10 @@ mod testes {
         t.toca(0x2000); for _ in 0..6 { t.toca(2); } let s = t.toca(0x1000); assert!(s.sair && s.salvar);
     }
     #[test]
+    fn o_mundo_espera_a_tela_de_carregar() { let mut t = Sim::nova(None); t.um(b(0), 32); t.s.entra(Jogo::novo(360)); t.s.pagina = Pagina::Mover; t.s.carregando = true; let n = t.s.jogo.tempo_total; t.um(b(0), 1000); assert_eq!(t.s.jogo.tempo_total, n); t.s.carregando = false; while t.s.jogo.carrega() {} t.um(b(0), 1000); assert!(t.s.jogo.tempo_total > n); }
+    #[test]
     fn mods_desligados_e_guardados() {
-        let mut t = Sim::nova(None); t.um(b(0), 32); assert_eq!(t.s.mods, 0); t.toca(2); t.toca(2); t.toca(0x1000); assert_eq!(t.s.pagina, Pagina::Mods); t.toca(0x1000); assert_eq!(t.s.mods, 0, "mod que não está no XEX não liga");
+        let mut t = Sim::nova(None); t.um(b(0), 32); assert_eq!(t.s.mods, 0); t.toca(2); t.toca(2); t.toca(0x1000); assert_eq!(t.s.pagina, Pagina::Mods); t.toca(0x1000); assert_eq!(t.s.mods, 0, "mod sem pacote não liga"); t.s.pacotes = [true; 2]; t.toca(0x1000); assert_eq!(t.s.mods, 3, "o FNaF traz o Bookworm"); t.toca(0x1000); assert_eq!(t.s.mods, 2); t.toca(0x1000); t.toca(2); t.toca(0x1000); assert_eq!(t.s.mods, 0, "sem Bookworm não há FNaF");
         t.s.mods = 1; t.toca(0x2000); assert_eq!((t.s.pagina, t.s.selecao), (Pagina::Titulo, 2)); t.toca(8); assert_eq!(t.s.selecao, 7); let mut b2 = t.s.skins.ativa.clone(); b2.nome = "b.png".into(); b2.soma = 9; t.s.skins.abas[0].push(b2); t.toca(0x1000); t.toca(2); t.toca(0x1000); assert!(t.s.skins.muda); assert_eq!(t.s.skins.ativa.nome, "b.png"); t.toca(4); assert_eq!((t.s.skins.aba, menu::linhas(&t.s).len()), (1, 0)); t.toca(0x1000); t.toca(0x100); assert_eq!((t.s.skins.aba, t.s.selecao), (0, 1)); let n = Sessao::nova(0, Some(&t.s.texto_salvo())); assert_eq!(n.mods, 1);
     }
     #[test]

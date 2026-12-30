@@ -35,7 +35,7 @@ pub const PORTA: u16 = 64; pub const ESCADA_MAO: u16 = 65; pub const ESCADA_PEDR
 pub const ABOBORA: u16 = 86; pub const NETHERRACK: u16 = 87; pub const AREIA_ALMAS: u16 = 88; pub const LUMINOSA: u16 = 89; pub const ABOBORA_ACESA: u16 = 91; pub const TIJ_PEDRA: u16 = 98; pub const MELANCIA: u16 = 103; pub const PEDRA_FIM: u16 = 121; pub const LAJE_MADEIRA: u16 = 126; pub const MIN_ESMERALDA: u16 = 129;
 pub const QUARTZO: u16 = 155; pub const TERRACOTA: u16 = 159; pub const FOLHAS2: u16 = 161; pub const TRONCO2: u16 = 162; pub const LANTERNA: u16 = 169; pub const FENO: u16 = 170; pub const BARRO: u16 = 172; pub const CONCRETO: u16 = 251;
 /// Blocos que a 1.12.2 não tem ficam a partir de 500; os números de 256 a 499 são dos itens dela.
-pub const CEREJA_TRONCO: u16 = 500; pub const CEREJA_FOLHAS: u16 = 501; pub const CEREJA_TABUAS: u16 = 502; pub const PETALAS: u16 = 503; pub const MUDA_CEREJA: u16 = 504; pub const ARDOSIA: u16 = 505; pub const FIM_BLOCOS: u16 = 900; pub const FIO: u16 = 55; /// Camas por cor: 723 branca a 738 preta; a vermelha é a 26
+pub const CEREJA_TRONCO: u16 = 500; pub const CEREJA_FOLHAS: u16 = 501; pub const CEREJA_TABUAS: u16 = 502; pub const PETALAS: u16 = 503; pub const MUDA_CEREJA: u16 = 504; pub const ARDOSIA: u16 = 505; pub const FIM_BLOCOS: u16 = 960; pub const FIO: u16 = 55; /// Camas por cor: 723 branca a 738 preta; a vermelha é a 26
 pub const CAMAS: u16 = 723;
 pub const NENUFAR: u16 = 111; pub const VIDRO_COR: u16 = 95; pub const ARENITO_V: u16 = 179; pub const PRISMARINHO: u16 = 168; pub const BASALTO: u16 = 516; pub const OSSO: u16 = 216; pub const SLIME: u16 = 165; /// Planta de dois andares; 8 na variante é a metade de cima
 pub const ALTA: u16 = 175;
@@ -99,7 +99,7 @@ impl Registro {
         for (id, o) in [(FOLHAS, 1), (FOLHAS2, 1), (CEREJA_FOLHAS, 1), (AGUA, 1), (AGUA_CORRE, 1), (GELO, 3), (VIDRO, 0), (TEIA, 1), (VIDRO_COR, 0)] { m[id as usize].opaco = o; }
         for id in [AGUA, AGUA_CORRE, GELO, VIDRO_COR] { m[id as usize].transparente = true; }
         for (id, x) in [(GRAMA, Tinta::Grama), (CAPIM, Tinta::Grama), (CANA, Tinta::Grama), (ALTA, Tinta::Grama), (NENUFAR, Tinta::Folha), (FOLHAS, Tinta::Folha), (FOLHAS2, Tinta::Folha), (AGUA, Tinta::Agua), (AGUA_CORRE, Tinta::Agua)] { m[id as usize].tinta = x; }
-        crate::tabela::poe(&mut r); r.atualiza(); r
+        crate::tabela::poe(&mut r); crate::fnaf::poe(&mut r); r.atualiza(); r
     }
     /// Depois de registrar blocos de mod.
     pub fn atualiza(&mut self) { self.rapido = self.blocos.iter().map(|b| u16::from(b.opaco) | u16::from(b.luz) << 4 | u16::from(b.forma == Forma::Cubo && b.opaco == 15) << 8 | u16::from(b.forma == Forma::Cubo && b.opaco > 0) << 9).collect(); }
@@ -109,7 +109,7 @@ impl Registro {
     pub fn luz(&self, e: Estado) -> u8 { (self.r(e) >> 4 & 15) as u8 }
     /// Cubo inteiro que tapa a face do vizinho.
     pub fn tapa(&self, e: Estado) -> bool { self.r(e) & 0x100 != 0 }
-    pub fn solido(&self, e: Estado) -> bool { id(e) == NENUFAR || match self.de(e).forma { Forma::Portao => meta(e) & 4 == 0, Forma::Ar | Forma::Cruz | Forma::Liquido | Forma::Tocha | Forma::EscadaMao | Forma::Camada | Forma::Plantacao | Forma::Fogo | Forma::Chao | Forma::Fio | Forma::Alavanca | Forma::Botao | Forma::Placa | Forma::Trilho | Forma::Vinha | Forma::Gancho | Forma::Linha => false, _ => true } }
+    pub fn solido(&self, e: Estado) -> bool { id(e) == NENUFAR || match self.de(e).forma { Forma::Portao => meta(e) & 4 == 0, Forma::Ar | Forma::Cruz | Forma::Liquido | Forma::Tocha | Forma::EscadaMao | Forma::Camada | Forma::Plantacao | Forma::Fogo | Forma::Chao | Forma::Fio | Forma::Alavanca | Forma::Botao | Forma::Placa | Forma::Trilho | Forma::Vinha | Forma::Gancho | Forma::Linha => false, Forma::Outra => crate::fnaf::caixa(e, true).is_some(), _ => true } }
     /// Faz sombra nos cantos e na face que encosta: todo cubo inteiro, menos vidro (regra do Java).
     pub fn escurece(&self, e: Estado) -> bool { self.r(e) & 0x200 != 0 }
     /// Um bloco novo pode ocupar este lugar.

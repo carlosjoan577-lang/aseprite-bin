@@ -82,6 +82,8 @@ impl Registro {
         match id(e) { 218 => DO_NORTE[(m & 7).min(5) as usize], TRONCO | TRONCO2 | CEREJA_TRONCO | FENO | BASALTO | OSSO => eixo(m), QUARTZO if m == 3 => (1, 1), QUARTZO if m == 4 => (1, 0), i if (235..=250).contains(&i) => (0, (m & 3) as u8), _ => (0, 0) }
     }
     /// Caixas do bloco em 1/16, para colisão, mira e desenho.
+    /// As caixas em que se bate. Só os blocos dos mods têm uma diferente da que se mira.
+    pub fn batidas(&self, e: Estado, olha: Olha, f: &mut dyn FnMut([u8; 3], [u8; 3])) { if self.de(e).forma != Forma::Outra { self.caixas(e, olha, f); } else if let Some([a, b]) = crate::fnaf::caixa(e, true) { f(a, b); } }
     pub fn caixas(&self, e: Estado, olha: Olha, f: &mut dyn FnMut([u8; 3], [u8; 3])) {
         let m = meta(e); let mut girada = |g: Giro, a: [u8; 3], b: [u8; 3]| { let (p, q) = (gira(g, a.map(f32::from)), gira(g, b.map(f32::from))); f(core::array::from_fn(|i| p[i].min(q[i]) as u8), core::array::from_fn(|i| p[i].max(q[i]) as u8)); };
         match self.de(e).forma {
@@ -94,7 +96,8 @@ impl Registro {
             _ => {}
         }
         match self.de(e).forma {
-            Forma::Cubo | Forma::Outra | Forma::Farol => f([0; 3], [16; 3]),
+            Forma::Outra => { if let Some([a, b]) = crate::fnaf::caixa(e, false) { f(a, b); } }
+            Forma::Cubo | Forma::Farol => f([0; 3], [16; 3]),
             Forma::Laje => if m & 8 != 0 { f([0, 8, 0], [16; 3]) } else { f([0; 3], [16, 8, 16]) },
             Forma::Escada => {
                 let (a, b) = if m & 4 != 0 { (8, 0) } else { (0, 8) }; f([0, a, 0], [16, a + 8, 16]); let lado = [5usize, 4, 3, 2][(m & 3) as usize]; let k = canto(self, e, olha); let esq = [0, 0, 4, 5, 3, 2][lado];

@@ -1,5 +1,5 @@
 //! Comportamento dos mobs do pacote: metas por prioridade com travas, como no Java, combate entre criaturas, doma, montaria e quem nasce onde.
-use crate::{bichos::*, blocos::*, itens::{Pilha, p as pilha}, jogador::move_caixa, jogo::{Comandos, Jogo}, mat4::{Mat4, direcao, escala, gira, move_por, vezes}, mobs::{self, Anima, C, Dados, ESCALA_PAREDE, Especie, Fase, MONTAVEL, Meta, NAO_QUEIMA, NC, QUEIMA_NO_SOL}, mundo::BlockPos, tex};
+use crate::{bichos::*, fnaf, blocos::*, itens::{Pilha, p as pilha}, jogador::move_caixa, jogo::{Comandos, Jogo}, mat4::{Mat4, direcao, escala, gira, move_por, vezes}, mobs::{self, Anima, C, Dados, ESCALA_PAREDE, Especie, Fase, MONTAVEL, Meta, NAO_QUEIMA, NC, QUEIMA_NO_SOL}, mundo::BlockPos, tex};
 use alloc::{format, string::String, vec::Vec};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Alvo { #[default] Nada, Jogador, Bicho(u32) }
@@ -9,18 +9,24 @@ pub struct Extra {
     pub id: u32, pub var: u8, pub clima: u8, /// Tamanho do slime: 1, 2 ou 4
     pub tam: u8, pub dono: bool, pub senta: bool, pub bravo: u32, pub alvo: Alvo, /// Quem machucou por último e há quantos ticks
     pub por: Alvo, pub por_t: u32, ativas: u128, pub destino: Option<[f64; 3]>, pub acao: Acao, pub acao_t: u32, olha_t: u32, recarga: u32, rajada: u32, seco: u32, /// Quanto o cavalo já confia, de 0 a 100
-    pub calma: u8, salta: bool, sem_ver: u32, pub picou: u32, some: bool,
+    pub calma: u8, salta: bool, sem_ver: u32, pub picou: u32, some: bool, /// Quanto andou desde o último som de passo
+    pub passo: f32,
 }
 impl Extra { pub fn filho(&self, o: &Self) -> Self { Self { var: self.var, clima: self.clima, dono: self.dono && o.dono, ..Self::default() } } }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Acao { #[default] Nada, Senta, Dorme, Finge, Coaxa, Ruge, Fareja, Cava, Conjura, Mira, Enrola, Come }
+pub enum Acao { #[default] Nada, Senta, Dorme, Finge, Coaxa, Ruge, Fareja, Cava, Conjura, Mira, Enrola, Come, /// Dos animatrônicos: no colo do jogador e rastejando num duto
+    Susto, Duto }
 #[derive(Clone, Copy, Debug)]
 pub struct Visto { id: u32, tipo: Tipo, pos: [f64; 3], tam: (f64, f64), fam: u64, bebe: bool, dono: bool }
 struct Golpe { em: u32, dano: f32, de: [f64; 3], quem: u32, forca: f64, sobe: f64 }
 /// O que os mobs dividem entre si em cada tick.
 #[derive(Default)]
 pub struct Central { vistos: Vec<Visto>, golpes: Vec<Golpe>, ultimo: u32, pub montado: u32, pub cmd: Comandos, /// Quem bateu no jogador e em quem ele bateu, para os lobos
-    agressor: (u32, u32), vitima: (u32, u32), pub desmonta: bool }
+    agressor: (u32, u32), vitima: (u32, u32), pub desmonta: bool, /// Cadeira em que o jogador está; `montado` fica em `BANCO`
+    banco: Option<BlockPos>, /// Animatrônico agarrado no jogador
+    no_colo: u32 }
+/// Número de montaria de quem está sentado num bloco.
+pub const BANCO: u32 = u32::MAX;
 const fn igual(a: &str, b: &str) -> bool { let (a, b) = (a.as_bytes(), b.as_bytes()); if a.len() != b.len() { return false; } let mut i = 0; while i < a.len() { if a[i] != b[i] { return false; } i += 1; } true }
 /// Número de um mob pelo nome do Java, resolvido na compilação.
 pub const fn mob(n: &str) -> Tipo { let mut i = 0; while i < mobs::NOMES.len() { if igual(mobs::NOMES[i], n) { return Tipo(i as u8); } i += 1; } panic!("mob que não existe") }
@@ -47,14 +53,14 @@ impl Bicho {
     /// Este usa a IA daqui; os animais de sempre e o creeper ficam com a deles.
     pub fn nova_ia(&self) -> bool { mobs::mobs().is_some() && !matches!(self.tipo.0, 0..=3 | 6) }
     pub fn fase<'a>(&self, e: &'a Especie) -> &'a Fase { let n = if self.cresce < 0 { 1 } else if self.x.dono { 2 } else if self.x.alvo != Alvo::Nada || self.x.bravo > 0 { 3 } else { 0 }; e.fases[n].as_ref().or(e.fases[0].as_ref()).expect("toda espécie tem a fase comum") }
-    fn marca(&self, m: u32) -> bool { mobs::mobs().is_some_and(|k| self.fase(&k.esp[self.tipo.0 as usize]).tem(m)) }
+    fn marca(&self, m: u32) -> bool { mobs::mobs().is_some_and(|k| self.fase(k.de(self.tipo)).tem(m)) }
     pub fn nao_queima(&self) -> bool { self.tipo.0 >= 8 && self.marca(NAO_QUEIMA) }
     pub fn queima_no_sol(&self) -> bool { matches!(self.tipo, Tipo::Zumbi | Tipo::Esqueleto) || self.tipo.0 >= 8 && self.marca(QUEIMA_NO_SOL) }
     pub fn sobe_parede(&self) -> bool { self.tipo == Tipo::Aranha || self.tipo.0 >= 8 && self.marca(ESCALA_PAREDE) }
-    pub fn nao_cai(&self) -> bool { matches!(self.tipo, Tipo::Galinha | GATO | JAGUATIRICA | GOLEM_FERRO | BONECO_NEVE | MAGMA | BLAZE | SHULKER | BRISA | GOLEM_COBRE | RANGENTE) || self.tipo.0 >= 8 && mobs::mobs().is_some_and(|k| self.fase(&k.esp[self.tipo.0 as usize]).meio == 2) }
+    pub fn nao_cai(&self) -> bool { matches!(self.tipo, Tipo::Galinha | GATO | JAGUATIRICA | GOLEM_FERRO | BONECO_NEVE | MAGMA | BLAZE | SHULKER | BRISA | GOLEM_COBRE | RANGENTE) || self.tipo.0 >= 8 && mobs::mobs().is_some_and(|k| self.fase(k.de(self.tipo)).meio == 2) }
     pub fn gelatina(&self) -> bool { matches!(self.tipo, SLIME | MAGMA | CUBO_ENXOFRE) }
     /// Bichos de água, de céu e comuns somem de longe; os outros animais ficam.
-    pub fn passageiro(&self) -> bool { self.tipo.0 >= 8 && !self.x.dono && mobs::mobs().is_some_and(|k| { let f = k.esp[self.tipo.0 as usize].fases[0].as_ref().unwrap(); f.meio == 1 || self.tipo == MORCEGO }) }
+    pub fn passageiro(&self) -> bool { self.tipo.0 >= 8 && !self.x.dono && mobs::mobs().is_some_and(|k| { let f = k.de(self.tipo).fases[0].as_ref().unwrap(); f.meio == 1 || self.tipo == MORCEGO }) }
     /// O que aparece na mão.
     pub fn segura(&self) -> Option<Pilha> { Some(pilha(match self.tipo { Tipo::Esqueleto | ERRANTE | ATOLADO | RESSECADO | SAQUEADOR => 261, ESQ_WITHER => 272, VINDICADOR => 258, PIGLIN_ZUMBI | PIGLIN => 283, PIGLIN_BRUTO => 286, VEX => 267, _ => return None }, 0, 1)).filter(|_| self.cresce >= 0 && self.vida > 0.0) }
 }
@@ -66,8 +72,12 @@ impl Jogo {
     /// Antes dos mobs pensarem: dá número a quem não tem e tira o retrato de todos.
     pub fn ve_todos(&mut self, v: &mut [Bicho]) {
         for b in v.iter_mut() { if b.x.id == 0 { self.ia.ultimo += 1; b.x.id = self.ia.ultimo; } } self.ia.vistos.clear(); let Some(m) = mobs::mobs() else { return };
-        self.ia.vistos.extend(v.iter().filter(|b| b.vida > 0.0).map(|b| Visto { id: b.x.id, tipo: b.tipo, pos: b.pos, tam: b.tamanho(), fam: b.fase(&m.esp[b.tipo.0 as usize]).familia & !JOGADOR, bebe: b.cresce < 0, dono: b.x.dono }));
-        if let Some(b) = v.iter().find(|b| b.x.id == self.ia.montado && b.vida > 0.0) { if self.vida.morto || core::mem::take(&mut self.ia.desmonta) { let p = b.pos; self.desce(p); } } else if self.ia.montado != 0 { self.ia.montado = 0; }
+        self.ia.vistos.extend(v.iter().filter(|b| b.vida > 0.0).map(|b| Visto { id: b.x.id, tipo: b.tipo, pos: b.pos, tam: b.tamanho(), fam: b.fase(m.de(b.tipo)).familia & !JOGADOR, bebe: b.cresce < 0, dono: b.x.dono }));
+        if let Some(b) = v.iter().find(|b| b.x.id == self.ia.montado && b.vida > 0.0) { if self.vida.morto || core::mem::take(&mut self.ia.desmonta) { let p = b.pos; self.desce(p); } } else if self.ia.montado != 0 { match self.ia.banco.filter(|_| self.ia.montado == BANCO) {
+            Some(p) => if self.vida.morto || core::mem::take(&mut self.ia.desmonta) || !fnaf::movel_de(self.mundo.bloco(p)).is_some_and(|m| m.senta) { self.ia.banco = None; self.desce([f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]); }
+            None => self.ia.montado = 0,
+        } }
+        if self.ia.no_colo != 0 && !v.iter().any(|b| b.x.id == self.ia.no_colo && b.vida > 0.0) { self.ia.no_colo = 0; }
         self.ia.agressor.1 += 1; self.ia.vitima.1 += 1;
     }
     fn desce(&mut self, p: [f64; 3]) { self.ia.montado = 0; let j = &mut self.jogador; j.vel = [0.0; 3]; j.queda = 0.0; j.pos = [p[0] + 1.2, p[1] + 0.1, p[2]]; if self.mundo.reg.solido(self.mundo.bloco(bloco_em(j.pos))) || self.mundo.reg.solido(self.mundo.bloco(bloco_em([j.pos[0], j.pos[1] + 1.0, j.pos[2]]))) { j.pos = [p[0], p[1] + 0.5, p[2]]; } j.antes = j.pos; }
@@ -78,7 +88,7 @@ impl Jogo {
     pub fn anota_vitima(&mut self, id: u32) { self.ia.vitima = (id, 0); }
     /// Variante, clima, tamanho e filhote de quem acabou de aparecer.
     pub fn enfeita_bicho(&mut self, b: &mut Bicho) {
-        let Some(m) = mobs::mobs() else { return }; let e = &m.esp[b.tipo.0 as usize]; let q = bloco_em(b.pos); let bio = self.mundo.chunk(q.x >> 4, q.z >> 4).map_or(1, |c| c.bioma[((q.z & 15) << 4 | q.x & 15) as usize]); b.x.clima = m.biomas.get(&bio).map_or(1, |v| v.0); let clima = b.x.clima;
+        let Some(m) = mobs::mobs() else { return }; let e = m.de(b.tipo); let q = bloco_em(b.pos); let bio = self.mundo.chunk(q.x >> 4, q.z >> 4).map_or(1, |c| c.bioma[((q.z & 15) << 4 | q.x & 15) as usize]); b.x.clima = m.biomas.get(&bio).map_or(1, |v| v.0); let clima = b.x.clima;
         let n = e.variantes.min(200); b.x.var = match b.tipo {
             RAPOSA => u8::from(matches!(bio, 12 | 26 | 30 | 178)), SAPO => [0, 0, 2, 1][clima as usize & 3], COELHO => match bio { 12 | 26 | 30 | 178..=181 => if self.acaso(5) == 0 { 3 } else { 1 }, 2 => 4, _ => [0, 0, 0, 0, 0, 2, 2, 2, 5, 5][self.acaso(10) as usize] }, LOBO => match bio { 4 | 132 => 8, 30 => 1, 32 => 3, 23 => 4, 35 | 36 | 163 => 6, 37 | 38 => 7, 178 => 5, 27 | 155 => 2, _ => 0 },
             AXOLOTE => if self.acaso(1200) == 0 { 4 } else { self.acaso(4) as u8 }, SHULKER => 16, VACOGUMELO | GOLEM_COBRE => 0, PANDA => { let r = self.acaso(16); [0, 0, 0, 0, 0, 1, 2, 3, 5, 5, 5, 5, 5, 6, 4, 0][r as usize] } ALDEAO | ALDEAO_ZUMBI => (match bio { 2 => 1, 21 | 23 => 2, 35 | 36 | 163 => 3, 12 | 26 | 30 | 178..=181 => 4, 6 => 5, 5 | 32 => 6, _ => 0 }) | (self.acaso(14) as u8) << 4,
@@ -89,7 +99,7 @@ impl Jogo {
     fn alvo_de(&self, b: &Bicho, podia: bool) -> Option<([f64; 3], (f64, f64))> { match b.x.alvo { Alvo::Nada => None, Alvo::Jogador => podia.then_some((self.jogador.pos, (0.6, 1.8))), Alvo::Bicho(n) => self.ia.vistos.iter().find(|v| v.id == n).map(|v| (v.pos, v.tam)) } }
     /// Um tick de um mob do pacote. Falso se ele some.
     pub fn pensa(&mut self, b: &mut Bicho, mao: usize) -> bool {
-        let Some(m) = mobs::mobs() else { return true }; let esp = &m.esp[b.tipo.0 as usize]; let aqui = bloco_em(b.pos); let l = self.mundo.luz(aqui); let claro = i32::from(l >> 4).max(i32::from(l & 15) - self.escuro()); let podia = !self.vida.morto && !self.criativo && self.dificuldade > 0; let j = self.jogador.pos;
+        let Some(m) = mobs::mobs() else { return true }; let esp = m.de(b.tipo); let aqui = bloco_em(b.pos); let l = self.mundo.luz(aqui); let claro = i32::from(l >> 4).max(i32::from(l & 15) - self.escuro()); let podia = !self.vida.morto && !self.criativo && self.dificuldade > 0; let j = self.jogador.pos;
         let molhado = agua(self.mundo.bloco(bloco_em([b.pos[0], b.pos[1] + b.tamanho().1 * 0.4, b.pos[2]]))); let x = &mut b.x; x.por_t = x.por_t.saturating_add(1); x.bravo = x.bravo.saturating_sub(1); x.recarga = x.recarga.saturating_sub(1); if x.acao_t > 0 { x.acao_t -= 1; if x.acao_t == 0 { x.acao = Acao::Nada; } } x.salta = false;
         if x.picou > 0 { x.picou += 1; if x.picou > 1200 { b.vida = 0.0; b.morte = 1; return true; } }
         // o alvo que morreu, fugiu ou não pode mais ser atacado
@@ -106,7 +116,18 @@ impl Jogo {
         if b.tipo == SHULKER { b.caminho.clear(); b.x.destino = None; if b.x.por != Alvo::Nada && b.x.por_t == 1 && self.acaso(4) == 0 { self.teleporta(b, 8); } } self.anda_mob(b, &c); true
     }
     /// O que só uma espécie faz. Verdadeiro se já cuidou de tudo neste tick.
+    /// O jogador senta no bloco `p`: meio bloco acima do chão dele, menos a altura de quem senta.
+    pub fn senta_em(&mut self, p: BlockPos) { self.ia.banco = Some(p); self.ia.montado = BANCO; self.ia.desmonta = false; let j = &mut self.jogador; j.agachado = false; j.pos = [f64::from(p.x) + 0.5, f64::from(p.y) + 0.15, f64::from(p.z) + 0.5]; j.antes = j.pos; j.vel = [0.0; 3]; j.queda = 0.0; j.no_chao = true; }
+    /// Regras do `EntityAnimatronic`: de dia ficam parados, no duto rastejam devagar e o que dá susto agarra o jogador a menos de três blocos. Verdadeiro se o tick dele já acabou.
+    fn animatronico(&mut self, b: &mut Bicho, c: &Cena, k: &fnaf::Criatura) -> bool {
+        if self.mundo.bloco(c.aqui.mais([0, 1, 0])) != 0 { b.x.acao = Acao::Duto; b.x.acao_t = 2; } if k.marcas & fnaf::ANIMATRONICO == 0 { return false; }
+        if self.escuro() < 4 { if self.ia.no_colo == b.x.id { self.ia.no_colo = 0; } b.x.alvo = Alvo::Nada; b.x.ativas = 0; b.x.destino = None; b.caminho.clear(); self.fisica(b, 0.0); return true; }
+        if k.marcas & fnaf::SUSTO == 0 { return false; } if !c.podia { if self.ia.no_colo == b.x.id { self.ia.no_colo = 0; } return false; }
+        if self.ia.no_colo == 0 && c.d2 < 9.0 { self.ia.no_colo = b.x.id; let q = b.pos; self.toca_em(&fnaf::som_chamado("mob.tormented.scream"), q, 1.0); } if self.ia.no_colo != b.x.id { return false; }
+        let g = self.jogador.postura(1.0).0; let a = 0.2213 - f64::from(g).to_radians(); b.pos = [c.j[0] + 0.4 * libm::sin(a), c.j[1] + 1.4, c.j[2] + 0.4 * libm::cos(a)]; b.vel = [0.0; 3]; b.yaw = g; b.olha = [g, 0.0]; b.queda = 0.0; b.caminho.clear(); b.x.acao = Acao::Susto; b.x.acao_t = 2; true
+    }
     fn especial(&mut self, b: &mut Bicho, c: &Cena) -> bool {
+        if let Some(k) = fnaf::criatura(b.tipo) { return self.animatronico(b, c, k); }
         match b.tipo {
             ENDERMAN => {
                 if c.agua && b.idade % 20 == 0 { self.dano_simples(b, 1.0); if self.teleporta(b, 32) { b.x.alvo = Alvo::Nada; } }
@@ -131,7 +152,7 @@ impl Jogo {
         b.pos = [f64::from(q.x) + 0.5, f64::from(q.y), f64::from(q.z) + 0.5]; b.antes = b.pos; b.vel = [0.0; 3]; b.caminho.clear(); let l = b.tamanho(); self.nuvem(de, l.0 * 2.0, l.1, 16); self.nuvem(b.pos, l.0 * 2.0, l.1, 16); self.toca_em("teleporte", b.pos, 1.0); true
     }
     pub fn teleporta(&mut self, b: &mut Bicho, r: u32) -> bool { let q = b.pos; for _ in 0..16 { let mut v = || f64::from(self.acaso(2 * r + 1)) - f64::from(r); let (x, z) = (v(), v()); b.pos = [q[0] + x, q[1] + 4.0, q[2] + z]; if self.pousa(b, q) { return true; } } b.pos = q; false }
-    fn som_mob(&mut self, b: &Bicho, fim: &str) { self.sons_bicho(b.tipo.som(), fim, b.pos, b.cresce < 0 || b.gelatina() && b.x.tam < 2); }
+    fn som_mob(&mut self, b: &Bicho, fim: &str) { self.sons_bicho(b.tipo, fim, b.pos, b.cresce < 0 || b.gelatina() && b.x.tam < 2); }
     fn procura_alvo(&mut self, b: &mut Bicho, sim: u64, nao: u64, raio: f64, c: &Cena) -> bool {
         if (b.idade + b.x.id) % 10 != 0 { return false; } let o = b.olho(); let mut melhor = (raio * raio, Alvo::Nada);
         let ouro = b.tipo == PIGLIN && self.posse.armadura.iter().any(|i| (314..=317).contains(&i.id)); if sim & JOGADOR != 0 && c.podia && !ouro && !b.x.dono && c.d2 < melhor.0 && ve(&self.mundo, o, self.jogador.olho(1.0)) { melhor = (c.d2, Alvo::Jogador); }
@@ -139,7 +160,7 @@ impl Jogo {
         if melhor.1 != Alvo::Nada { b.x.alvo = melhor.1; b.caminho.clear(); if b.tipo == GUARDA { b.x.acao = Acao::Ruge; b.x.acao_t = 84; self.som_mob(b, "_raiva"); } } melhor.1 != Alvo::Nada
     }
     /// Manda andar, nadar ou voar até um ponto.
-    fn vai(&mut self, b: &mut Bicho, p: [f64; 3], v: f32, c: &Cena) { b.pressa = f64::from(v); if solto(c) { b.x.destino = Some(p); } else { b.x.destino = None; let n = b.idade.wrapping_add(b.x.id); if n % 12 == 0 || b.caminho.is_empty() && n % 4 == 0 { b.caminho = caminho(&self.mundo, c.aqui, bloco_em(p), 160); if b.caminho.is_empty() { b.caminho.push(bloco_em(p)); } } } }
+    fn vai(&mut self, b: &mut Bicho, p: [f64; 3], v: f32, c: &Cena) { b.pressa = f64::from(v); if solto(c) { b.x.destino = Some(p); } else { b.x.destino = None; let n = b.idade.wrapping_add(b.x.id); if n % 12 == 0 || b.caminho.is_empty() && n % 4 == 0 { b.caminho = caminho_de(&self.mundo, c.aqui, bloco_em(p), 160, b.tamanho().1 < 1.0); if b.caminho.is_empty() { b.caminho.push(bloco_em(p)); } } } }
     fn parado(b: &Bicho) -> bool { b.caminho.is_empty() && b.x.destino.is_none() }
     /// Um passeio: ponto sorteado no chão, na água ou no ar.
     fn passeio(&mut self, b: &mut Bicho, c: &Cena, r: u32, alto: u32, v: f32) -> bool {
@@ -198,6 +219,11 @@ impl Jogo {
     /// Persegue e ataca do jeito de cada espécie.
     fn ataca(&mut self, b: &mut Bicho, c: &Cena, v: f32) -> bool {
         let Some(a) = c.alvo else { return false }; let v = if v > 0.0 { v } else { 1.0 }; let d = d2(a.0, b.pos); let dificil = self.dificuldade == 3; Self::olha_para(b, [a.0[0], a.0[1] + a.1.1 * 0.8, a.0[2]]); let forte = if c.f.ataque > 0.0 { c.f.ataque } else { 3.0 };
+        if fnaf::criatura(b.tipo).is_some() { // acerta quando as caixas, com 0,9 de folga, se tocam; o dano não passa por armadura nem dificuldade
+            self.vai(b, a.0, v, c); let (l, h) = b.tamanho(); let r = (l + a.1.0) / 2.0 + 0.9; let p = b.pos; if (a.0[0] - p[0]).abs() < r && (a.0[2] - p[2]).abs() < r && a.0[1] < p[1] + h + 0.9 && a.0[1] + a.1.1 > p[1] - 0.9 && b.x.recarga == 0 {
+                b.x.recarga = 20; b.braco = 6; let dano = c.f.ataque; if dano > 0.0 { match b.x.alvo { Alvo::Jogador => { self.anota_agressor(b.x.id); self.machuca(dano, false); } _ => self.bate(b, dano, 0.0, 0.0) } }
+            } return true;
+        }
         // de longe: (alcance, ticks entre um e outro)
         let tiro = match b.tipo { Tipo::Esqueleto | ERRANTE => Some((15.0, if dificil { 20 } else { 40 })), ATOLADO | RESSECADO => Some((15.0, if dificil { 50 } else { 70 })), SAQUEADOR => Some((8.0, 50)), PIGLIN if b.x.id % 2 == 0 => Some((8.0, 50)), BLAZE => Some((40.0, 6)), GHAST => Some((64.0, 60)), BRUXA => Some((10.0, 60)), BONECO_NEVE => Some((10.0, 20)), LHAMA => Some((20.0, 40)), BRISA => Some((16.0, 50)), SHULKER => Some((16.0, 50)), GUARDIAO => Some((15.0, 80)), INVOCADOR => Some((12.0, 100)), _ => None };
         if let Some((r, t)) = tiro {
@@ -267,7 +293,7 @@ impl Jogo {
     }
     /// Item da mão em um mob do pacote.
     pub fn trata_mob(&mut self, n: usize, mao: usize) -> bool {
-        let Some(m) = mobs::mobs() else { return false }; let i = self.posse.inv[mao]; let b = &mut self.bichos[n]; let esp = &m.esp[b.tipo.0 as usize]; let f = b.fase(esp).clone(); let q = b.pos; let cheio = b.vida_cheia(); let pose = !i.vazia();
+        let Some(m) = mobs::mobs() else { return false }; let i = self.posse.inv[mao]; let b = &mut self.bichos[n]; let esp = m.de(b.tipo); let f = b.fase(esp).clone(); let q = b.pos; let cheio = b.vida_cheia(); let pose = !i.vazia();
         if i.id == 383 && i.dano == u16::from(b.tipo.0) && esp.fases[1].is_some() { let t = b.tipo; self.atende_ovo(t, q, true); self.consome(mao); return true; }
         if i.id == 383 { return false; }
         // doma
@@ -325,8 +351,8 @@ fn solto(c: &Cena) -> bool { let _ = c.esp; c.f.meio == 2 || c.agua && matches!(
 pub fn com_modelo(b: &Bicho) -> bool { mobs::mobs().is_some() && (b.tipo.0 >= 8 || matches!(b.tipo, Tipo::Vaca | Tipo::Porco | Tipo::Galinha) || b.cresce < 0 && matches!(b.tipo, Tipo::Ovelha | Tipo::Zumbi)) }
 /// Malha animada de um mob do pacote com os pés em `pes`. Devolve a mão.
 #[allow(clippy::too_many_arguments)]
-pub fn desenha(b: &Bicho, est: &mut Anima, montado: bool, pes: [f32; 3], parcial: f32, luz: f32, v: &mut Vec<crate::gui::Vert>, claro: &mut Vec<crate::gui::Vert>) -> Option<Mat4> {
-    let m = mobs::mobs()?; let n = b.tipo.0 as usize; let e = m.esp.get(n)?; let f = b.fase(e); let yaw = b.yaw_antes + volta(b.yaw - b.yaw_antes) * parcial; let vivo = b.vida > 0.0; let mut q: Dados = [0.0; NC]; let mut poe = |c: C, v: f32| q[c as usize] = v; let sim = |b: bool| if b { 1.0 } else { 0.0 };
+pub fn desenha(b: &Bicho, est: &mut Anima, montado: bool, pes: [f32; 3], parcial: f32, luz: f32, minimo: f32, v: &mut Vec<crate::gui::Vert>, claro: &mut Vec<crate::gui::Vert>) -> Option<Mat4> {
+    let m = mobs::mobs()?; let e = m.de(b.tipo); let f = b.fase(e); let yaw = b.yaw_antes + volta(b.yaw - b.yaw_antes) * parcial; let vivo = b.vida > 0.0; let mut q: Dados = [0.0; NC]; let mut poe = |c: C, v: f32| q[c as usize] = v; let sim = |b: bool| if b { 1.0 } else { 0.0 };
     let t = (b.idade as f32 + parcial) / 20.0; let passo = d2(b.pos, b.antes); let vel = libm::sqrt(passo) as f32 * 20.0; let raiva = b.x.alvo != Alvo::Nada || b.x.bravo > 0; let anda = b.quanto > 0.05; let a = b.x.acao; let nada = f.meio == 1 || f.meio == 3 && b.molhado;
     poe(C::LifeTime, t); poe(C::TimeStamp, b.idade as f32); poe(C::ModifiedDistanceMoved, b.anda - b.quanto * (1.0 - parcial)); poe(C::ModifiedMoveSpeed, b.quanto); poe(C::WalkDistance, b.anda * 0.25); poe(C::GroundSpeed, vel); poe(C::VerticalSpeed, ((b.pos[1] - b.antes[1]) * 20.0) as f32); poe(C::FrameAlpha, parcial);
     if vivo { let (x, y) = (b.olha[1].clamp(-40.0, 40.0), volta(b.olha[0] - yaw).clamp(-75.0, 75.0)); poe(C::TargetXRotation, x); poe(C::TargetYRotation, y); poe(C::HeadXRotation, x); poe(C::HeadYRotation, y); if solto_de(f, b) { poe(C::BodyXRotation, x); } } poe(C::BodyYRotation, yaw);
@@ -334,8 +360,8 @@ pub fn desenha(b: &Bicho, est: &mut Anima, montado: bool, pes: [f32; 3], parcial
     let senta = b.x.senta || a == Acao::Senta; poe(C::IsSitting, sim(senta)); poe(C::SitAmount, sim(senta)); poe(C::IsSleeping, sim(a == Acao::Dorme)); poe(C::LieAmount, sim(a == Acao::Dorme)); poe(C::IsPlayingDead, sim(a == Acao::Finge)); poe(C::IsCroaking, sim(a == Acao::Coaxa)); poe(C::IsRoaring, sim(a == Acao::Ruge)); poe(C::IsSniffing, sim(a == Acao::Fareja)); poe(C::IsDigging, sim(a == Acao::Cava)); poe(C::IsCasting, sim(a == Acao::Conjura)); poe(C::IsEating, sim(a == Acao::Come)); poe(C::IsCharging, sim(a == Acao::Mira || b.tipo == VEX && raiva)); poe(C::FacingTargetToRangeAttack, sim(b.ve && b.segura().is_some_and(|i| i.id == 261))); poe(C::IsAttacking, sim(b.braco > 0)); poe(C::IsDelayedAttacking, sim(b.braco > 0)); poe(C::IsUsingItem, sim(a == Acao::Mira)); poe(C::IsResting, 0.0); poe(C::IsGrazing, 0.0); poe(C::IsSaddled, sim(montado)); poe(C::TailAngle, if b.x.dono { 55.0 - (1.0 - (b.vida / b.vida_cheia()).min(1.0)) * 80.0 } else { 0.0 });
     let var = f32::from(b.x.var); match b.tipo { SLIME | MAGMA | CUBO_ENXOFRE => { poe(C::Variant, f32::from(b.x.tam.max(1))); let s = if b.no_chao { -0.1 } else { 0.5 }; poe(C::CurrentSquishValue, s); poe(C::PreviousSquishValue, s); } CAVALO => { poe(C::Variant, f32::from(b.x.var & 15)); poe(C::MarkVariant, f32::from(b.x.var >> 4)); } ALDEAO | ALDEAO_ZUMBI => { poe(C::MarkVariant, f32::from(b.x.var & 15)); poe(C::Variant, f32::from(b.x.var >> 4)); poe(C::SkinId, (b.x.id % 6) as f32); } _ => { poe(C::Variant, var); if b.tipo.0 < 4 { poe(C::MarkVariant, f32::from(b.x.clima.max(1))); } } }
     if b.tipo == TATU { poe(C::Propriedade, if a == Acao::Enrola { 5.0 } else { 4.0 }); } if b.tipo == Tipo::Ovelha { poe(C::IsSheared, sim(b.tosada)); }
-    let golpe = if b.braco > 0 { ((6 - b.braco.min(6)) as f32 + parcial) / 6.0 } else { 0.0 }; let estado = if senta { 2.0 } else if a == Acao::Dorme { 4.0 } else if anda && b.pressa > 1.25 { 1.0 } else { 3.0 }; let cai = if vivo { 0.0 } else { libm::sqrtf(((b.morte as f32 + parcial - 1.0) / 20.0 * 1.6).clamp(0.0, 1.0)) * core::f32::consts::FRAC_PI_2 }; let tinge = if b.golpe > 0 || !vivo { 0xFFFF_7070 } else { !0 }; let k = f.escala.max(0.05) / 16.0;
-    mobs::desenha(m, n, &mut q, est, [golpe, estado], |s| vezes(&move_por(pes), &vezes(&gira(1, (180.0 - yaw).to_radians()), &vezes(&gira(2, cai), &vezes(&escala([-k * s[0], -k * s[1], k * s[2]]), &move_por([0.0, -24.0, 0.0]))))), luz, tinge, v, claro)
+    let golpe = if b.braco > 0 { ((6 - b.braco.min(6)) as f32 + parcial) / 6.0 } else { 0.0 }; let estado = if b.tipo.0 >= fnaf::CRIATURAS { match a { Acao::Susto => 1.0, Acao::Duto => 2.0, _ => 0.0 } } else if senta { 2.0 } else if a == Acao::Dorme { 4.0 } else if anda && b.pressa > 1.25 { 1.0 } else { 3.0 }; let cai = if vivo { 0.0 } else { libm::sqrtf(((b.morte as f32 + parcial - 1.0) / 20.0 * 1.6).clamp(0.0, 1.0)) * core::f32::consts::FRAC_PI_2 }; let tinge = if b.golpe > 0 || !vivo { 0xFFFF_7070 } else { !0 }; let k = f.escala.max(0.05) / 16.0;
+    mobs::desenha(m.fonte(b.tipo, minimo), &mut q, est, [golpe, estado], |s| vezes(&move_por(pes), &vezes(&gira(1, (180.0 - yaw).to_radians()), &vezes(&gira(2, cai), &vezes(&escala([-k * s[0], -k * s[1], k * s[2]]), &move_por([0.0, -24.0, 0.0]))))), luz, tinge, v, claro)
 }
 fn solto_de(f: &Fase, b: &Bicho) -> bool { f.meio == 2 || b.molhado && matches!(f.meio, 1 | 3) }
 /// Campos a mais na linha salva: variante, clima, tamanho, dono, sentado, calma.
@@ -401,7 +427,7 @@ mod testes {
     fn todos_do_pacote_vivem() {
         let Ok(a) = std::env::var("MOBS_PACOTE") else { return }; let d = std::fs::read(a).unwrap(); let q: Vec<_> = (0..4).map(|k| { let d = d.clone(); std::thread::spawn(move || { let (mut m, ..) = mobs::abre(&d).unwrap(); ajusta(&mut m); guarda(m); let mut s = String::new(); for n in (k..85u8).step_by(4) {
             let t = Tipo(n); let mut g = plano(); g.nascem = false; g.tempo = 18000; let f = mobs::mobs().unwrap().esp[n as usize].fases[0].as_ref().unwrap(); if f.meio == 1 { for x in 2..14 { for z in -6..6 { for y in 0..4 { g.mundo.poe(BlockPos { x, y, z }, e(AGUA, 0)); } } } } let y = if f.meio == 1 { 1.5 } else { 4.0 }; g.atende_ovo(t, [6.5, y, 0.5], false); let ini = g.bichos[0].pos; if std::env::var("MOBS_SO").is_err() { g.cria(Tipo::Zumbi, [13.5, 4.0, 5.5]); g.cria(Tipo::Ovelha, [9.5, 4.0, -7.5]); } let (mut longe, mut tiros, mut dano, mut est, mut maior) = (0.0f64, 0, 0.0, Anima::default(), (0.0f32, 0));
-            for i in 0..1200 { passa(&mut g, 1); tiros += g.flechas.iter().filter(|f| f.idade == 1).count(); dano += 20.0 - g.vida.vida; g.vida.vida = 20.0; g.jogador.pos = [0.5, 4.0, 0.5]; g.jogador.vel = [0.0; 3]; if let Some(b) = g.bichos.iter().find(|b| b.tipo == t && b.vida > 0.0) { assert!(b.pos.iter().chain(&b.vel).all(|v| v.is_finite())); longe = longe.max(d2(b.pos, ini)); if i % 3 == 0 && com_modelo(b) { let (mut v, mut w) = (Vec::new(), Vec::new()); desenha(b, &mut est, false, [0.0, 0.0, -5.0], 0.5, 1.0, &mut v, &mut w); assert!(v.len() + w.len() > 0 || b.tipo == ENDERMAN, "{} sem malha", t.nome()); let k = v.iter().chain(&w).flat_map(|v| [v.p[0].abs(), v.p[1].abs(), (v.p[2] + 5.0).abs()]).fold(0.0f32, f32::max); if k > maior.0 { maior = (k, i); } } } }
+            for i in 0..1200 { passa(&mut g, 1); tiros += g.flechas.iter().filter(|f| f.idade == 1).count(); dano += 20.0 - g.vida.vida; g.vida.vida = 20.0; g.jogador.pos = [0.5, 4.0, 0.5]; g.jogador.vel = [0.0; 3]; if let Some(b) = g.bichos.iter().find(|b| b.tipo == t && b.vida > 0.0) { assert!(b.pos.iter().chain(&b.vel).all(|v| v.is_finite())); longe = longe.max(d2(b.pos, ini)); if i % 3 == 0 && com_modelo(b) { let (mut v, mut w) = (Vec::new(), Vec::new()); desenha(b, &mut est, false, [0.0, 0.0, -5.0], 0.5, 1.0, 0.0, &mut v, &mut w); assert!(v.len() + w.len() > 0 || b.tipo == ENDERMAN, "{} sem malha", t.nome()); let k = v.iter().chain(&w).flat_map(|v| [v.p[0].abs(), v.p[1].abs(), (v.p[2] + 5.0).abs()]).fold(0.0f32, f32::max); if k > maior.0 { maior = (k, i); } } } }
             s += &format!("{:<20} andou {:5.1} tiros {:3} dano {:4.0} vivos {} {} alcance {:.1} em {}\n", t.nome(), libm::sqrt(longe), tiros, dano, g.bichos.iter().filter(|b| b.tipo == t).count(), g.bichos.len(), maior.0, maior.1); } s }) }).collect(); let mut r = String::new(); for t in q { r += &t.join().unwrap(); } if let Ok(f) = std::env::var("MOBS_RELATORIO") { std::fs::write(f, r).unwrap(); }
     }
 }
