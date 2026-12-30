@@ -59,16 +59,16 @@ void Frontend::OpenMenu(bool start) {
 void Frontend::CloseMenu(uint16_t held) { menu_ = false; eat_ = held; if (audio_) audio_->SetPaused(paused_); }
 
 bool Frontend::UpdateMenu(const PadState& pad, double dt, uint16_t edge) {
-  acc_ = 0; const size_t n = p_.languages().size(), was = row_; const InputFrame f = menuMap_.Update(pad, dt);  // two columns, and "no subtitles" (n) below both
+  acc_ = 0; const size_t n = p_.languages().size(); const InputFrame f = menuMap_.Update(pad, dt);  // two columns, and "no subtitles" (n) below both
   if (f.up) row_ = row_ == n ? n - 1 - (n - 1) % 2 : row_ < 2 ? n : row_ - 2;
   else if (f.down) row_ = row_ == n ? 0 : row_ + 2 < n ? row_ + 2 : row_ / 2 < (n - 1) / 2 ? n - 1 : n;
   else if ((f.left || f.right) && row_ < n && (row_ ^ 1) < n) row_ ^= 1;
   if (edge & (pad::A | pad::Start)) {
     if (row_ == n) { if (p_.SubtitlesOn() || !p_.languageChosen()) p_.SetSubtitles(false); } else if (row_ != p_.language() || !p_.SubtitlesOn() || !p_.languageChosen()) p_.SetLanguage(row_);
-    CloseMenu(pad.buttons); return true;
+    CloseMenu(pad.buttons); return !start_;  // the game has no picture before its first tick: the menu's stays until then
   }
   if (!start_ && (edge & (pad::B | pad::R3 | pad::L3))) { CloseMenu(pad.buttons); return true; }
-  return edge || row_ != was;
+  return true;  // drawn every frame: at the start nothing else has put a picture on the screen yet
 }
 
 bool Frontend::Update(const PadState& in, double dt) {

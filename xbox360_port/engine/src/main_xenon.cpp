@@ -39,11 +39,11 @@ int main() {
   if (!game.Boot(&err)) { xsdk_log_write("boot failed: %s", err.c_str()); return 2; }
   game.OpenMenu(true);  // the subtitle language, before the first frame of the game
   xsdk_log_write("booted in %d ms", int((Now() - t) * 1000));
-  std::vector<DrawCmd> list; double last = Now(), report = last, worst = 0, busy = 0, wUpdate = 0, wDraw = 0, wPresent = 0; int frames = 0;
+  std::vector<DrawCmd> list; double last = Now(), report = last, worst = 0, busy = 0, wUpdate = 0, wDraw = 0, wPresent = 0; int frames = 0; bool shown = false;
   while (!game.exited()) {
     const double now = Now(), dt = now - last; last = now; PadState pad; XenonPollPad(&pad);
     const bool changed = game.Update(pad, dt); const double t1 = Now(); double t2 = t1, t3 = t1;
-    if (changed) { game.Draw(1, &list); t2 = Now(); if (!video->Present(list)) { xsdk_log_write("present failed"); return 3; } t3 = Now(); ++frames; }
+    if (changed) { game.Draw(1, &list); t2 = Now(); if (!video->Present(list)) { xsdk_log_write("present failed"); return 3; } t3 = Now(); ++frames; if (!shown) { shown = true; xsdk_log_write("first picture shown"); } }
     game.player().Trim(16u << 20);
     const double used = Now() - now; busy += used; if (used > worst) { worst = used; wUpdate = t1 - now; wDraw = t2 - t1; wPresent = t3 - t2; }
     if (now - report > 10) { const VkDrawStats& s = video->stats(); xsdk_log_write("%d frames, busy %d%%, worst %d ms (game %d, reading %d, drawing %d), %u draws, %u samples, meshes %u KB, layers %u KB, images %u KB, free %u KB", frames, int(busy * 100 / (now - report)), int(worst * 1000), int(wUpdate * 1000), int(wDraw * 1000), int(wPresent * 1000), unsigned(s.draws), unsigned(s.samples), unsigned(s.meshBytes >> 10), unsigned(s.layerBytes >> 10), unsigned(s.bitmapBytes >> 10), FreeKB()); report = now; frames = 0; worst = busy = 0; }

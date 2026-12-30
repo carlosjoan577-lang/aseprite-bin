@@ -148,7 +148,7 @@ static void TestMenu(const std::string& baked) {  // the language menu: before t
     Rec au; Frontend fe(fs, &au, cfg); std::string err; CHECK(fe.Boot(&err)); Player& p = fe.player(); if (p.languages().empty()) return;
     const size_t n = p.languages().size(); PadState pad; std::vector<DrawCmd> list; auto tap = [&](uint16_t b) { pad.buttons = b; fe.Update(pad, 1.0 / 60); pad.buttons = 0; fe.Update(pad, 1.0 / 60); };
     fe.OpenMenu(true); CHECK(fe.menuOpen()); CHECK(au.paused); CHECK(fe.menuRow() == 0); CHECK(!p.languageChosen());
-    for (int i = 0; i < 60; ++i) fe.Update(pad, 1.0 / 60); CHECK(p.tick() == 0); tap(pad::B); tap(pad::R3); CHECK(fe.menuOpen());  // nothing to go back to yet
+    for (int i = 0; i < 60; ++i) CHECK(fe.Update(pad, 1.0 / 60)); CHECK(p.tick() == 0); tap(pad::B); tap(pad::R3); CHECK(fe.menuOpen());  // nothing to go back to yet
     auto letters = [](const std::string& t) { size_t k = 0; for (const char c : t) k += c != ' ' && (uint8_t(c) & 0xC0) != 0x80; return k; };  // each must be drawn, in whatever language the row is
     std::set<size_t> rows; for (size_t i = 0; i < n; ++i) {
       while (fe.menuRow() != i) { const size_t was = fe.menuRow(); if ((i ^ was) & 1) tap(pad::Right); else tap(pad::Down); if (fe.menuRow() == was) break; }
@@ -162,6 +162,11 @@ static void TestMenu(const std::string& baked) {  // the language menu: before t
     for (int i = 0; i < 400 && !see("Titlescreen"); ++i) fe.Update(pad, 1.0 / 24); tap(pad::A); for (int i = 0; i < 400 && !see("playbutt"); ++i) fe.Update(pad, 1.0 / 24);
     CHECK(p.SubtitlesOn()); for (const char* b : {"startbtb", "startetp", "startstd", "startita", "startftc", "startctm"}) CHECK(see(b));  // every open episode takes a click
     CHECK(errors == 0);
+  }
+  {  // the console's loop draws only when Update() says so: the menu untouched, then no picture until the game has ticked
+    HostFs f3; Frontend fe(f3, nullptr, cfg); std::string err; CHECK(fe.Boot(&err)); fe.OpenMenu(true); PadState pad; std::vector<DrawCmd> list; int first = -1; size_t least = 1u << 30;
+    for (int i = 0; i < 120; ++i) { pad.buttons = i == 30 ? pad::A : 0; if (!fe.Update(pad, 1.0 / 60)) continue; if (first < 0) first = i; fe.Draw(1, &list); if (!fe.player().tick()) least = std::min(least, list.size()); }  // the game's own first two ticks are empty
+    CHECK(first == 0); CHECK(least > 0); CHECK(!fe.menuOpen()); CHECK(fe.player().tick() > 0);
   }
   { HostFs f2; Frontend fe(f2, nullptr, cfg); std::string err; CHECK(fe.Boot(&err)); fe.OpenMenu(true); CHECK(fe.menuRow() == 1); PadState pad; pad.buttons = pad::Start; fe.Update(pad, .02); CHECK(!fe.menuOpen()); fe.Update(pad, .02); pad.buttons = 0; fe.Update(pad, .02); CHECK(!fe.paused()); }  // next time: remembered, and Start does not leak into the game
   Rec au; Ctm g(baked, "/tmp/hstest_menu2", &au, nullptr); Player& p = g.fe->player(); PadState pad; auto tap = [&](uint16_t b) { pad.buttons = b; g.fe->Update(pad, 1.0 / 60); pad.buttons = 0; g.fe->Update(pad, 1.0 / 60); };
