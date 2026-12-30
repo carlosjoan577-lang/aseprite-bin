@@ -29,7 +29,19 @@ struct Clip { int x0 = 0, y0 = 0, x1 = 0, y1 = 0; };
 struct Char { uint32_t code, color; float size; bool bold; };
 struct Line { size_t from, to; float width; };
 
+// What a frame is made of when a GPU draws it: triangles in clip space, in order, cut where the state changes.
+// Everything blends with source + destination * (1 - source alpha); additive triangles have no alpha.
+struct Corner { float x, y, u, v; uint8_t color[4]; };  // colour: R, G, B, A, premultiplied
+struct TextStyle { float face[4], line[4], under[4], scale, bias, outline, soft, outline_alpha, uscale, ubias, has_under, ux, uy, alpha, zero; };
+struct Batch { int image, font, style; Clip clip; uint32_t first, count; };  // image -1 and font -1: plain colour
+struct Stream {
+    std::vector<Corner> corners;
+    std::vector<Batch> batches;
+    std::vector<TextStyle> styles;  // of the text batches
+};
+
 struct Surface {  // where a thread paints, and its scratch space
+    Stream* out = nullptr;  // records instead of painting
     uint32_t* px = nullptr;
     int w = 0;
     Clip box{};
@@ -129,6 +141,10 @@ public:
     void run(draw::Target& t, int job, Surface& s);
     int pixels(int job) const { return (jobs_[job].x1 - jobs_[job].x0) * (jobs_[job].y1 - jobs_[job].y0); }
     void render(draw::Target& t);  // the whole frame on this thread
+    bool record(Stream& s);        // the frame for a GPU instead; false when nothing changed since the last one
+    bool pixels(int image, std::vector<Bitmap>& levels);  // of an image that lives in the pack, all its levels
+    void background(float rgba[4]) const;
+    void forget(int image);        // drops what pixels() built
     // topmost drawable under a screen pixel that ok() accepts, -1 when there is none
     int hit(float x, float y, bool (*ok)(int node, void* arg), void* arg);
 
@@ -151,6 +167,8 @@ private:
     void tmp(Surface& t, const Item& it, const Node& n, const Draw& d);
     void legacy(Surface& t, const Item& it, const Node& n, const Draw& d);
     const Bitmap& level(Image& img, float scale);
+    const Bitmap* level(const Surface& t, Image& img, float scale) { return t.out ? nullptr : &level(img, scale); }
+    void measure(const Item& it);
 
     uint32_t state_of(const Item& it) const;
 
@@ -161,6 +179,7 @@ private:
     std::vector<Clip> jobs_;
     uint32_t frame_ = 1;
     Affine eye_;
+    Surface pen_;
 };
 
 }  // namespace ui

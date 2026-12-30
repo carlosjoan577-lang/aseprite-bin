@@ -85,10 +85,48 @@ inline bool measured(Surface& t, const Clip& b) {
     return true;
 }
 
-void blit(Surface& t, const Affine& m, const Quad& q, const Bitmap* img, float texel, const Tint& c, const Clip& clip) {
+// --- recording for a GPU
+
+void put(Corner*& o, float x, float y, float u, float v, uint32_t rgba) {
+    o->x = x * (2.0f / kW) - 1; o->y = y * (2.0f / kH) - 1; o->u = u; o->v = v;
+    for (int i = 0; i < 4; ++i) o->color[i] = uint8_t(rgba >> (24 - 8 * i));
+    ++o;
+}
+
+Corner* room(Stream& s, int image, int font, int style, const Clip& clip, uint32_t corners) {
+    Batch* b = s.batches.empty() ? nullptr : &s.batches.back();
+    const uint32_t at = uint32_t(s.corners.size());
+    if (!b || b->image != image || b->font != font || b->style != style || b->clip.x0 != clip.x0 || b->clip.y0 != clip.y0 || b->clip.x1 != clip.x1 || b->clip.y1 != clip.y1) {
+        s.batches.push_back({image, font, style, clip, at, 0});
+        b = &s.batches.back();
+    }
+    b->count += corners;
+    s.corners.resize(at + corners);
+    return &s.corners[at];
+}
+
+void quad(Corner* o, const Affine& m, const Quad& q, float iu, float iv, uint32_t rgba) {
+    static const uint8_t order[6] = {0, 1, 2, 1, 3, 2};
+    for (int k : order) {
+        const float x = k & 1 ? q.x + q.w : q.x, y = k & 2 ? q.y + q.h : q.y;
+        put(o, m.px(x, y), m.py(x, y), (k & 1 ? q.u1 : q.u0) * iu, (k & 2 ? q.v0 : q.v1) * iv, rgba);
+    }
+}
+
+// What an image is painted from: its number for the GPU, or one of its levels.
+struct Paint { int index; float w, h; const Bitmap* level; };
+
+void blit(Surface& t, const Affine& m, const Quad& q, const Paint* from, const Tint& c, const Clip& clip) {
     if (!c.a || q.w == 0 || q.h == 0) return;
     Clip b;
-    if (!bounds(m, q.x, q.y, q.w, q.h, clip, b) || measured(t, b)) return;
+    if (!bounds(m, q.x, q.y, q.w, q.h, clip, b)) return;
+    if (t.out) {
+        quad(room(*t.out, from ? from->index : -1, -1, -1, clip, 6), m, q, from ? 1 / from->w : 0, from ? 1 / from->h : 0, c.r << 24 | c.g << 16 | c.b << 8 | c.a);
+        return;
+    }
+    if (measured(t, b)) return;
+    const Bitmap* img = from ? from->level : nullptr;
+    const float texel = img ? float(img->w) / from->w : 1;
     float det = m.a * m.d - m.b * m.c;
     if (std::fabs(det) < 1e-12f) return;
     float ia = m.d / det, ib = -m.b / det, ic = -m.c / det, id = m.a / det;
@@ -176,6 +214,16 @@ SdfStyle sdf_style(const Material& mt, const Font& f, uint32_t color, float px_p
     return s;
 }
 
+void use(Surface& t, const Font& f, const SdfStyle& s) {
+    if (!t.out) return;
+    TextStyle o{};
+    for (int i = 0; i < 4; ++i) { o.face[i] = s.face[i]; o.line[i] = s.line[i]; o.under[i] = s.underlay ? s.under[i] : 0; }
+    o.scale = s.scale; o.bias = s.bias; o.outline = s.outline; o.soft = s.soft; o.outline_alpha = s.outline_alpha;
+    o.uscale = s.uscale; o.ubias = s.ubias; o.has_under = s.underlay; o.ux = s.ux / float(f.w); o.uy = s.uy / float(f.h); o.alpha = s.alpha;
+    std::vector<TextStyle>& all = t.out->styles;
+    if (all.empty() || std::memcmp(&all.back(), &o, sizeof o)) all.push_back(o);
+}
+
 float sample8(const Font& f, float u, float v) {
     u -= 0.5f; v -= 0.5f;
     int x = int(std::floor(u)), y = int(std::floor(v));
@@ -189,14 +237,19 @@ float sample8(const Font& f, float u, float v) {
 }
 
 // (x, y): pen position on the baseline, k: local units per atlas texel, shear: italics.
-void glyph(Surface& t, const Affine& m, const Font& f, const Glyph& g, float x, float y, float k, float shear,
+void glyph(Surface& t, const Affine& m, const Font& f, int font, const Glyph& g, float x, float y, float k, float shear,
            const SdfStyle& s, const Clip& clip) {
     if (g.w <= 0 || g.h <= 0) return;
     float pad = f.grad - 1;
     Affine n = m * Affine{k, 0, shear * k, k, x, y};
     float lx = g.bx - pad, ly = g.by - g.h - pad, lw = g.w + 2 * pad, lh = g.h + 2 * pad;
     Clip b;
-    if (!bounds(n, lx, ly, lw, lh, clip, b) || measured(t, b)) return;
+    if (!bounds(n, lx, ly, lw, lh, clip, b)) return;
+    if (t.out) {
+        quad(room(*t.out, -1, font, int(t.out->styles.size()) - 1, clip, 6), n, {lx, ly, lw, lh, g.u - pad, g.v - pad, g.u - pad + lw, g.v - pad + lh}, 1.0f / f.w, 1.0f / f.h, ~0u);
+        return;
+    }
+    if (measured(t, b)) return;
     float det = n.a * n.d - n.b * n.c;
     if (std::fabs(det) < 1e-12f) return;
     float ia = n.d / det, ib = -n.b / det, ic = -n.c / det, id = n.a / det;
@@ -543,6 +596,56 @@ uint32_t Menu::state_of(const Item& it) const {
     return h.h;
 }
 
+// Auto sized text is measured again only when it changes.
+void Menu::measure(const Item& it) {
+    if (it.node < 0) return;
+    const Node& n = nodes[it.node];
+    const Draw& d = draws[n.draw];
+    if ((d.kind != kTmp && d.kind != kText) || !(d.flags & 2)) return;
+    Hash h;
+    h.word(n.rect.w); h.word(n.rect.h); h.word(d.res);
+    for (uint32_t v : d.w) h.word(v);
+    h.add(d.text.data(), d.text.size());
+    if (d.fit > 0 && d.fit_of == h.h) return;
+    d.fit_of = h.h;
+    Surface probe;
+    paint(probe, it);
+}
+
+bool Menu::record(Stream& s) {
+    if (!dirty && !live) return false;
+    dirty = live;
+    s.corners.clear(); s.batches.clear(); s.styles.clear();
+    gather();
+    pen_.out = &s;
+    for (const Item& it : items_) { measure(it); paint(pen_, it); }
+    return true;
+}
+
+bool Menu::pixels(int image, std::vector<Bitmap>& levels) {
+    Image& i = images[image];
+    levels.clear();
+    if (i.far || !i.mip[0].px) return false;
+    int want = 0;
+    float scale = 1;
+    while (want < 5 && (i.w >> (want + 1)) >= 8 && (i.h >> (want + 1)) >= 8) { ++want; scale *= 0.5f; }
+    if (want) level(i, scale * 0.6f);
+    for (int l = 0; l <= want; ++l) levels.push_back(i.mip[l]);
+    return true;
+}
+
+void Menu::background(float o[4]) const {  // of the camera
+    const uint32_t c = live ? camera.back : 0x00314D79u;
+    for (int i = 0; i < 3; ++i) o[i] = float(c >> (live ? 24 - 8 * i : 16 - 8 * i) & 255) / 255;
+    o[3] = 1;
+}
+
+void Menu::forget(int image) {
+    Image& i = images[image];
+    std::vector<uint32_t>().swap(i.store);
+    for (int l = 1; l < 6; ++l) i.mip[l] = {};
+}
+
 // Finds what differs from the last frame and leaves the rectangles to repaint in jobs_.
 int Menu::begin(draw::Target& t) {
     bool all = t.w != kW || t.h != kH || size_t(kW) * kH != t.px.size();
@@ -561,18 +664,7 @@ int Menu::begin(draw::Target& t) {
         for (const Item& it : items_) {  // read what is missing before several threads need it
             int res = it.node < 0 ? meshes[~it.node].res : draws[nodes[it.node].draw].kind == kSprite || draws[nodes[it.node].draw].kind == kImage ? draws[nodes[it.node].draw].res : -1;
             if (res >= 0) load(images[res]);
-            if (it.node < 0) continue;
-            const Node& n = nodes[it.node];
-            const Draw& d = draws[n.draw];
-            if ((d.kind != kTmp && d.kind != kText) || !(d.flags & 2)) continue;
-            Hash h;  // auto sized text is measured again only when it changes
-            h.word(n.rect.w); h.word(n.rect.h); h.word(d.res);
-            for (uint32_t v : d.w) h.word(v);
-            h.add(d.text.data(), d.text.size());
-            if (d.fit > 0 && d.fit_of == h.h) continue;
-            d.fit_of = h.h;
-            Surface probe;
-            paint(probe, it);
+            measure(it);
         }
         return int(jobs_.size());
     }
@@ -756,6 +848,17 @@ void tri(Surface& t, const Affine& m, const Vertex* v, const Bitmap* img, bool a
 void Menu::paint(Surface& t, const Item& it) {
     if (it.node < 0) {
         const Mesh& q = meshes[~it.node];
+        if (t.out) {
+            const size_t n = q.v.size() / 3 * 3;
+            if (!n) return;
+            Corner* o = room(*t.out, q.res, -1, -1, it.clip, uint32_t(n));
+            for (size_t i = 0; i < n; ++i) {
+                const Vertex& v = q.v[i];
+                const uint32_t a = v.color & 255;
+                put(o, it.m.px(v.x, v.y), it.m.py(v.x, v.y), v.u, v.v, mul255(v.color >> 24, a) << 24 | mul255(v.color >> 16 & 255, a) << 16 | mul255(v.color >> 8 & 255, a) << 8 | (q.add ? 0 : a));
+            }
+            return;
+        }
         const Bitmap* b = q.res >= 0 ? &level(images[q.res], 1) : nullptr;
         if (t.px) for (size_t i = 0; i + 2 < q.v.size(); i += 3) tri(t, it.m, &q.v[i], b, q.add, it.clip);
         return;
@@ -777,13 +880,13 @@ void Menu::slice(Surface& t, const Item& it, Image& img, const Affine& m, const 
     float l = bd[0] / ppu, b = bd[1] / ppu, rr = bd[2] / ppu, tp = bd[3] / ppu;
     if (l + rr > r.w && l + rr > 0) { float s = r.w / (l + rr); l *= s; rr *= s; }
     if (b + tp > r.h && b + tp > 0) { float s = r.h / (b + tp); b *= s; tp *= s; }
-    const Bitmap& bm = level(img, std::sqrt(std::fabs(m.a * m.d - m.b * m.c)) / ppu);
+    const Paint from{int(&img - images.data()), float(img.w), float(img.h), level(t, img, std::sqrt(std::fabs(m.a * m.d - m.b * m.c)) / ppu)};
     float x[4] = {r.x, r.x + l, r.x + r.w - rr, r.x + r.w}, y[4] = {r.y, r.y + b, r.y + r.h - tp, r.y + r.h};
     float u[4] = {0, bd[0], img.w - bd[2], float(img.w)}, v[4] = {float(img.h), img.h - bd[1], bd[3], 0};
     for (int j = 0; j < 3; ++j)
         for (int i = 0; i < 3; ++i) {
             if ((i == 1 && j == 1 && !centre) || x[i + 1] <= x[i] || y[j + 1] <= y[j]) continue;
-            blit(t, m, {x[i], y[j], x[i + 1] - x[i], y[j + 1] - y[j], u[i], v[j + 1], u[i + 1], v[j]}, &bm, float(bm.w) / img.w, c, it.clip);
+            blit(t, m, {x[i], y[j], x[i + 1] - x[i], y[j + 1] - y[j], u[i], v[j + 1], u[i + 1], v[j]}, &from, c, it.clip);
         }
 }
 
@@ -801,7 +904,7 @@ void Menu::image(Surface& t, const Item& it, const Node& n, const Draw& d) {
             slice(t, it, *img, it.m * Affine{fx, 0, 0, fy, 0, 0}, {-img->pivot_x * w, -img->pivot_y * h, w, h}, img->ppu, true, c);
             return;
         }
-        const Bitmap& b = level(*img, k / img->ppu);
+        const Paint from{d.res, float(img->w), float(img->h), level(t, *img, k / img->ppu)};
         Quad q{-img->pivot_x * w, -img->pivot_y * h, w, h, 0, 0, float(img->w), float(img->h)};
         if (d.flags & 2) std::swap(q.u0, q.u1);
         if (d.flags & 4) std::swap(q.v0, q.v1);
@@ -821,14 +924,14 @@ void Menu::image(Surface& t, const Item& it, const Node& n, const Draw& d) {
             const float ppu = img->ppu;
             for (const auto& y : t.up)
                 for (const auto& x : t.across)
-                    blit(t, it.m, {q.x + x.at, q.y + y.at, x.size, y.size, x.from * ppu, img->h - (y.from + y.size) * ppu, (x.from + x.size) * ppu, img->h - y.from * ppu}, &b, float(b.w) / img->w, c, it.clip);
+                    blit(t, it.m, {q.x + x.at, q.y + y.at, x.size, y.size, x.from * ppu, img->h - (y.from + y.size) * ppu, (x.from + x.size) * ppu, img->h - y.from * ppu}, &from, c, it.clip);
             return;
         }
-        blit(t, it.m, q, &b, float(b.w) / img->w, c, it.clip);
+        blit(t, it.m, q, &from, c, it.clip);
         return;
     }
     Rect r = n.rect;
-    if (!img) { blit(t, it.m, {r.x, r.y, r.w, r.h, 0, 0, 0, 0}, nullptr, 1, c, it.clip); return; }
+    if (!img) { blit(t, it.m, {r.x, r.y, r.w, r.h, 0, 0, 0, 0}, nullptr, c, it.clip); return; }
     uint32_t type = d.w[0];
     const float* bd = img->border;
     if (type == 1 && (bd[0] + bd[1] + bd[2] + bd[3] > 0)) {
@@ -852,18 +955,17 @@ void Menu::image(Surface& t, const Item& it, const Node& n, const Draw& d) {
             q.h *= a;
         }
     }
-    const Bitmap& bm = level(*img, k * std::max(std::fabs(r.w) / img->w, std::fabs(r.h) / img->h));
-    float tx = float(bm.w) / img->w;
+    const Paint from{d.res, float(img->w), float(img->h), level(t, *img, k * std::max(std::fabs(r.w) / img->w, std::fabs(r.h) / img->h))};
     if (d.effect) {
         Tint e = tint_of((d.effect_color & ~255u) | mul255(d.effect_color & 255, d.color & 255), n.tint);
         for (int i = 0; i < (d.effect == 2 ? 4 : 1); ++i) {
             Quad o = q;
             o.x += i & 2 ? -d.effect_x : d.effect_x;
             o.y += i & 1 ? -d.effect_y : d.effect_y;
-            blit(t, it.m, o, &bm, tx, e, it.clip);
+            blit(t, it.m, o, &from, e, it.clip);
         }
     }
-    blit(t, it.m, q, &bm, tx, c, it.clip);
+    blit(t, it.m, q, &from, c, it.clip);
 }
 
 void Menu::tmp(Surface& t, const Item& it, const Node& n, const Draw& d) {
@@ -895,7 +997,7 @@ void Menu::tmp(Surface& t, const Item& it, const Node& n, const Draw& d) {
         return ok && h <= ah + 1e-3f;
     };
     float size = d.f(4);
-    if (d.flags & 2 && t.px) size = d.fit;
+    if (d.flags & 2 && (t.px || t.out)) size = d.fit;
     else if (d.flags & 2) {
         float lo = d.f(5), hi = d.f(6);
         if (layout(hi)) lo = hi;
@@ -931,14 +1033,15 @@ void Menu::tmp(Surface& t, const Item& it, const Node& n, const Draw& d) {
                 if (!have || col != last || c.bold != bold || c.size != last_size) {
                     st = sdf_style(mt, f, col, px * c.size, c.bold);
                     have = true; last = col; bold = c.bold; last_size = c.size;
+                    use(t, f, st);
                 }
-                glyph(t, it.m, f, *g, x, y, k * c.size, shear, st, it.clip);
+                glyph(t, it.m, f, d.res, *g, x, y, k * c.size, shear, st, it.clip);
             }
             x += advance(c, size);
         }
         if (style & 4) {  // underline
             uint32_t col = d.color;
-            blit(t, it.m, {x0, y - 8.75f * k, x - x0, 3.5f * k, 0, 0, 0, 0}, nullptr, 1, tint_of(col, n.tint), it.clip);
+            blit(t, it.m, {x0, y - 8.75f * k, x - x0, 3.5f * k, 0, 0, 0, 0}, nullptr, tint_of(col, n.tint), it.clip);
         }
         y -= step;
     }
@@ -965,7 +1068,7 @@ void Menu::legacy(Surface& t, const Item& it, const Node& n, const Draw& d) {
         for (const Line& l : lines) ok &= l.width <= n.rect.w + 1e-3f;
         return ok && height(sz) <= n.rect.h + 1e-3f;
     };
-    if (!mesh && d.flags & 2 && t.px) size = d.fit;
+    if (!mesh && d.flags & 2 && (t.px || t.out)) size = d.fit;
     else if (!mesh && d.flags & 2) {
         int lo = int(d.f(3)), hi = int(d.f(4));
         while (lo < hi) { int mid = (lo + hi + 1) / 2; if (fits(float(mid))) lo = mid; else hi = mid - 1; }
@@ -997,7 +1100,8 @@ void Menu::legacy(Surface& t, const Item& it, const Node& n, const Draw& d) {
                     uint32_t src = force ? *force : s[i].color, col = 0;
                     for (int sh = 0; sh < 32; sh += 8) col |= mul255(src >> sh & 255, n.tint >> sh & 255) << sh;
                     SdfStyle st = sdf_style(plain, f, col, px * s[i].size, s[i].bold);
-                    glyph(t, it.m, f, *g, x, y, k * s[i].size, d.w[0] & 2 ? 0.2f : 0, st, it.clip);
+                    use(t, f, st);
+                    glyph(t, it.m, f, d.res, *g, x, y, k * s[i].size, d.w[0] & 2 ? 0.2f : 0, st, it.clip);
                 }
                 x += advance(s[i], size);
             }

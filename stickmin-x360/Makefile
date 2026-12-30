@@ -16,7 +16,7 @@ GLSLANG        ?= glslangValidator
 TITLE          := --title-id 0x53445333 --title-name "Supreme Duelist Stickman"
 XPREFIX        := $(XSDK_TOOLCHAIN)/bin/powerpc-xsdk-elf-
 
-FLAGS := -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -I$(BOX2D_DIR)/include -I$(BOX2D_DIR)/src -Isrc -I$(GEN)
+FLAGS := -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -I$(BOX2D_DIR)/include -I$(BOX2D_DIR)/src -Isrc -I$(GEN) -I$(OUT)/shaders
 B2SRC  = $(shell find $(BOX2D_DIR)/src -name '*.cpp' ! -path '*/rope/*')
 
 .PHONY: xex host ppc check package clean
@@ -43,8 +43,7 @@ $(OUT)/$(1)/libbox2d.a: $(BOX2D_DIR)/include/box2d/box2d.h
 endef
 
 PPC_PREFIX ?= powerpc-linux-gnu-
-XEXFLAGS := -std=gnu++17 -mcpu=cell -fno-pic -I$(XSDK)/include -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include \
-            -I$(OUT)/xex
+XEXFLAGS := -std=gnu++17 -mcpu=cell -fno-pic -I$(XSDK)/include -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include
 
 $(eval $(call objs,host,$(CXX),,ar))
 $(eval $(call objs,ppc,$(PPC_PREFIX)g++,,$(PPC_PREFIX)ar))
@@ -68,21 +67,32 @@ $(XSDK_LIB) $(XSDK)/build/host/libxsc.so &:
 $(V4X_LIB): $(XSDK_LIB)
 	$(MAKE) -C $(V4X) XSDK=$(abspath $(XSDK)) TOOLCHAIN=$(abspath $(XPREFIX)) build/libvulkan4xenon.a
 
-$(OUT)/xex/screen_shaders.h $(OUT)/xex/screen_shaders.c &: $(wildcard src/xbox/shaders/*) $(XSDK)/build/host/libxsc.so
+# The GPU's side runs on the PC too, on any Vulkan driver.
+SHADERS := src/gpu/ui.vert src/gpu/image.frag src/gpu/text.frag
+$(OUT)/shaders/ui_shaders.h $(OUT)/shaders/ui_shaders.c &: $(SHADERS) $(XSDK)/build/host/libxsc.so
 	@mkdir -p $(@D)
 	python3 $(V4X)/tools/build_shaders.py --xost $(XSDK)/xenos-toolchain --glslang $$(which $(GLSLANG)) \
-	  --output $(OUT)/xex/screen_shaders src/xbox/shaders/screen.vert src/xbox/shaders/screen.frag
-$(OUT)/xex/screen_shaders.o: $(OUT)/xex/screen_shaders.c
-	$(XPREFIX)gcc -std=gnu17 -O2 -mcpu=cell -fno-pic -I$(XSDK)/include -I$(V4X)/include \
-	  -I$(V4X)/third_party/vulkan-headers/include -c $< -o $@
-$(OUT)/xex/xbox/video.o: $(OUT)/xex/screen_shaders.h
+	  --output $(OUT)/shaders/ui_shaders $(SHADERS)
+SHADERFLAGS := -std=gnu17 -O2 -I$(XSDK)/include -I$(V4X)/include -I$(V4X)/third_party/vulkan-headers/include
+$(OUT)/xex/ui_shaders.o: $(OUT)/shaders/ui_shaders.c
+	@mkdir -p $(@D)
+	$(XPREFIX)gcc $(SHADERFLAGS) -mcpu=cell -fno-pic -c $< -o $@
+$(OUT)/host/ui_shaders.o: $(OUT)/shaders/ui_shaders.c
+	@mkdir -p $(@D)
+	$(CC) $(SHADERFLAGS) -c $< -o $@
+$(OUT)/host/gpu/gpu.o $(OUT)/xex/gpu/gpu.o: $(OUT)/shaders/ui_shaders.h $(wildcard src/gpu/*.h)
+$(OUT)/host/gpu/shot.o $(OUT)/host/menu_vulkan.o $(OUT)/xex/xbox/video.o: $(wildcard src/gpu/*.h)
 $(OUT)/xex/main_xex.o $(OUT)/xex/xbox/platform.o $(OUT)/xex/xbox/video.o: $(wildcard src/xbox/*.h)
+$(OUT)/host/menu_vulkan.o: src/menu_host.cpp $(wildcard src/*.h src/vm/*.h)
+	$(CXX) $(FLAGS) -DSTICK_VULKAN -c $< -o $@
+$(OUT)/menu-vulkan: $(addprefix $(OUT)/host/,menu_vulkan.o gpu/gpu.o gpu/shot.o ui_shaders.o detmath.o $(VMOBJ) libbox2d.a)
+	$(CXX) $(WRAP) $^ -lvulkan -o $@
 $(OUT)/xex/selftest.o: src/main_xex.cpp $(wildcard src/*.h src/vm/*.h src/xbox/*.h)
 	@mkdir -p $(@D)
 	$(XPREFIX)g++ $(FLAGS) $(XEXFLAGS) -DSTICK_SELFTEST -w -c $< -o $@
 
 XEXOBJ := $(addprefix $(OUT)/xex/,xbox/platform.o pack.o sim.o draw.o detmath.o $(VMOBJ) libbox2d.a)
-$(OUT)/default.elf: $(OUT)/xex/main_xex.o $(OUT)/xex/xbox/video.o $(OUT)/xex/screen_shaders.o $(XEXOBJ) $(V4X_LIB) $(XSDK_LIB)
+$(OUT)/default.elf: $(OUT)/xex/main_xex.o $(OUT)/xex/xbox/video.o $(OUT)/xex/gpu/gpu.o $(OUT)/xex/ui_shaders.o $(XEXOBJ) $(V4X_LIB) $(XSDK_LIB)
 $(OUT)/selftest.elf: $(OUT)/xex/selftest.o $(XEXOBJ) $(XSDK_LIB)
 $(OUT)/default.elf $(OUT)/selftest.elf:
 	$(XPREFIX)g++ -mcpu=cell -fno-pic -static -nostdlib -T $(XSDK)/src/xsdk.ld -Wl,-Map,$@.map $(WRAP) \

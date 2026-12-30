@@ -1,4 +1,5 @@
 // Host driver of the recompiled menu: menu_host menu.xpk code.xpk [+seconds | path | shot:file.ppm | hash:name | verify:seconds | dump | fight | targets]...
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -7,6 +8,10 @@
 #include <fstream>
 #include <iterator>
 
+#ifdef STICK_VULKAN
+#include "gpu/gpu.h"
+#include "gpu/shot.h"
+#endif
 #include "vm/unity.h"
 
 static std::FILE* art;
@@ -108,6 +113,49 @@ int main(int argc, char** argv) {
             std::printf("verify %ld frames, %ld wrong, %.1f%% repainted\n", frames, wrong, double(area) / double(frames) / 9216);
             bad |= wrong != 0;
         }
+        else if (!std::strncmp(s, "bench:", 6)) {  // milliseconds per frame of the game and of the painting
+            using clock = std::chrono::steady_clock;
+            double game = 0, paint = 0, worst = 0;
+            const int frames = int(std::atof(s + 6) * 30);
+            for (int n = 0; n < frames; ++n) {
+                auto t0 = clock::now();
+                unity::step(1.0f / 30);
+                auto t1 = clock::now();
+                menu.render(t);
+                auto t2 = clock::now();
+                const double g = std::chrono::duration<double, std::milli>(t1 - t0).count();
+                game += g; worst = std::max(worst, g);
+                paint += std::chrono::duration<double, std::milli>(t2 - t1).count();
+            }
+            std::printf("bench game %.2f ms (worst %.2f), painting %.2f ms\n", game / frames, worst, paint / frames);
+        }
+#ifdef STICK_VULKAN
+        else if (!std::strncmp(s, "vk:", 3)) {  // the same frame by both renderers: writes the GPU's, reports how they differ
+            draw::Target v;
+            const char* why = gpu::shot(menu, v);
+            if (why) { std::printf("vulkan: %s\n", why); return 1; }
+            menu.dirty = true;
+            menu.render(t);
+            uint64_t sum = 0;
+            int far = 0, most = 0;
+            for (size_t k = 0; k < t.px.size(); ++k) {
+                int d = 0;
+                for (int b = 8; b < 32; b += 8) { const int e = std::abs(int(t.px[k] >> b & 255) - int(v.px[k] >> b & 255)); sum += uint32_t(e); d = std::max(d, e); }
+                most = std::max(most, d);
+                far += d > 24;
+            }
+            const gpu::Stats g = gpu::stats();
+            std::printf("vulkan %s: mean difference %.3f, most %d, %.2f%% of the pixels past 24; %u triangles, %u draws, %u textures, %.1f MB, %u loaded\n", s + 3,
+                        double(sum) / double(t.px.size() * 3), most, 100.0 * far / double(t.px.size()), g.corners / 3, g.draws, g.textures, double(g.bytes) / 1048576, g.loads);
+            for (int which = 0; which < 2; ++which) {
+                std::FILE* f = std::fopen((std::string(s + 3) + (which ? ".cpu.ppm" : "")).c_str(), "wb");
+                if (!f) return 1;
+                std::fprintf(f, "P6\n%d %d\n255\n", t.w, t.h);
+                for (uint32_t p : (which ? t : v).px) { std::fputc(p >> 8 & 255, f); std::fputc(p >> 16 & 255, f); std::fputc(p >> 24, f); }
+                std::fclose(f);
+            }
+        }
+#endif
         else if (!std::strncmp(s, "shot:", 5)) {
             auto t0 = std::chrono::steady_clock::now();
             menu.render(t);
